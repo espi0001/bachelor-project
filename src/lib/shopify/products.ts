@@ -19,6 +19,8 @@ export type Product = {
   title: string;
   handle: string;
   status: "ACTIVE" | "ARCHIVED" | "DRAFT" | "UNLISTED";
+  /** Shopify Standard Product Taxonomy ID, e.g. "gid://shopify/TaxonomyCategory/aa-1". Null if the store set none. */
+  categoryId: string | null;
   images: ProductImage[];
 };
 
@@ -50,6 +52,9 @@ const PRODUCT_FIELDS = /* GraphQL */ `
     title
     handle
     status
+    category {
+      id
+    }
     media(first: $imagesFirst) {
       nodes {
         ... on MediaImage {
@@ -96,6 +101,7 @@ type ProductNode = {
   title: string;
   handle: string;
   status: Product["status"];
+  category: { id: string } | null;
   media: {
     nodes: {
       // Empty object for non-image media (video, 3D models).
@@ -122,6 +128,7 @@ function toProduct(node: ProductNode): Product {
     title: node.title,
     handle: node.handle,
     status: node.status,
+    categoryId: node.category?.id ?? null,
     images: node.media.nodes.flatMap((media) =>
       media.id && media.image
         ? [

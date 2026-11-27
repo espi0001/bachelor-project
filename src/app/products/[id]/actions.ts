@@ -50,9 +50,14 @@ export type SourceImageUploadResult =
     }
   | { ok: false; error: string };
 
-type Generator = (image: Blob, visualToneOfVoice: string | null) => Promise<PhotoroomResult>;
+type Generator = (
+  image: Blob,
+  visualToneOfVoice: string | null,
+  categoryId: string | null,
+) => Promise<PhotoroomResult>;
 
-// Only lifestyle images use the visual tone of voice. A packshot must look neutral, whatever the store's style.
+// Only lifestyle images use the visual tone of voice and the category (apparel goes on a model).
+// A packshot must look neutral, whatever the store's style or the product type.
 const generators: Record<ImageType, Generator> = {
   packshot: generatePackshot,
   lifestyleImage: generateLifestyleImage,
@@ -144,7 +149,7 @@ export async function generateImage(
     sourceImageUrl = source.previewUrl;
 
     // 4. Generate.
-    const result = await generators[type](source.photoroomImage, store.visual_tone_of_voice);
+    const result = await generators[type](source.photoroomImage, store.visual_tone_of_voice, product.categoryId);
 
     // 5. Save the file. The path starts with the store, and the random name means it cannot be guessed.
     // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.
