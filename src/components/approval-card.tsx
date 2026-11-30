@@ -174,7 +174,7 @@ export function ApprovalCard({
             {productTitle ?? "This product was deleted in Shopify."}
           </p>
           {shownGeneratedAt && (
-            <p className="typography-body-sm text-secondary">
+            <p className="typography-caption-sm text-secondary">
               Generated{" "}
               <time dateTime={shownGeneratedAt.toISOString()}>{GENERATED_AT_FORMAT.format(shownGeneratedAt)}</time>
             </p>
