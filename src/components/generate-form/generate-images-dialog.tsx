@@ -6,6 +6,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
@@ -42,6 +43,7 @@ export function GenerateImagesDialog({
   disabledReason?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
   const titleRef = useRef<HTMLHeadingElement>(null);
   // Each type's Change button, so focus can go back to it when the user leaves the source picker.
   const changeButtonRefs = useRef<Partial<Record<ImageType, HTMLButtonElement | null>>>({});
@@ -168,7 +170,11 @@ export function GenerateImagesDialog({
         ref={dialogRef}
         aria-labelledby="generate-dialog-title"
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
-        onClose={() => setPickingFor(null)}
+        // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
+        onClose={() => {
+          setPickingFor(null);
+          if (Object.values(changes).includes("uploaded")) router.refresh();
+        }}
         // Mobile: a full-screen drawer. h-dvh, not h-screen, so the footer is not hidden behind the browser's toolbar,
         // and max-h/max-w-none because the browser's own dialog styles keep a margin to the window edge.
         // sm and up: one fixed size for every step, so the dialog does not jump. The width keeps the approval cards side by side.
