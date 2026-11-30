@@ -11,7 +11,7 @@ import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { addProductImage, removeProductImage } from "@/lib/shopify/media";
-import { getProduct, getProductTitles } from "@/lib/shopify/products";
+import { getProductCategory, getProductTitles } from "@/lib/shopify/products";
 import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 
@@ -414,7 +414,7 @@ export async function regenerateImage(
   let categoryId: string | null = null;
   if (type !== "packshot") {
     try {
-      const product = await getProduct(image.shopify_domain, image.shopify_product_id);
+      const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
       if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
         return { ok: false, error: "This image type no longer fits the product's category." };
       }

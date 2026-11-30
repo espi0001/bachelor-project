@@ -1,5 +1,5 @@
 /**
- * Fetches products from a Shopify store via the Admin API: all products, one by ID, or the titles of several.
+ * Fetches products from a Shopify store via the Admin API: all products, one by ID, one's category, or the titles of several.
  */
 
 import "server-only";
@@ -184,6 +184,32 @@ export async function getProduct(shopDomain: string, productId: string): Promise
     imagesFirst: IMAGES_PER_PRODUCT,
   });
   return data.product ? toProduct(data.product) : null;
+}
+
+const PRODUCT_CATEGORY_QUERY = /* GraphQL */ `
+  query ProductCategory($id: ID!) {
+    product(id: $id) {
+      category {
+        id
+      }
+    }
+  }
+`;
+
+type ProductCategoryQueryResult = { product: Pick<ProductNode, "category"> | null };
+
+/**
+ * Fetches only a product's category, without its images. Returns null if the product doesn't exist in this
+ * store; `categoryId` is null if the product exists but has no category.
+ */
+export async function getProductCategory(
+  shopDomain: string,
+  productId: string,
+): Promise<Pick<Product, "categoryId"> | null> {
+  const data = await shopifyAdminFetch<ProductCategoryQueryResult>(shopDomain, PRODUCT_CATEGORY_QUERY, {
+    id: productId,
+  });
+  return data.product ? { categoryId: data.product.category?.id ?? null } : null;
 }
 
 // Shopify's nodes(ids:) accepts at most 250 IDs per query.
