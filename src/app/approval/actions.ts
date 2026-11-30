@@ -1,16 +1,18 @@
 'use server';
 /**
- * Server actions for the approval page: approve a draft image and upload it to Shopify,
- * retry a failed upload, reject an image, or undo a rejection.
+ * Server actions for the approval card: approve a draft image and upload it to Shopify, retry a failed upload,
+ * reject an image, undo a rejection, or generate the image again.
  */
 
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { generateAndUploadImage } from "@/lib/generated-image";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
 import { ShopifyAuthError } from "@/lib/shopify/client";
+import { downloadShopifyImage } from "@/lib/shopify/images";
 import { addProductImage, removeProductImage } from "@/lib/shopify/media";
 import { getProductTitles } from "@/lib/shopify/products";
-import { createSignedImageUrls } from "@/lib/supabase/storage";
+import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 
 export type ApprovalResult =
@@ -21,6 +23,26 @@ export type ApprovalResult =
       /** True if the image was approved but is not in Shopify, so the card should offer Retry. */
       uploadFailed?: boolean;
     };
+
+export type RegenerateResult =
+  | {
+      ok: true;
+      /** Signed link to the new file. Null if it is saved but no link could be made; the card then says so. */
+      imageUrl: string | null;
+      /** The new file's path, which the card sends with its next action (see STALE_IMAGE_ERROR). */
+      storagePath: string;
+    }
+  | { ok: false; error: string };
+
+/**
+ * Generate again puts a new file on the same row, so an image ID alone does not say which file the user saw.
+ * Approve, Reject and Generate again therefore also send the storage path the card shows, and only act if the row
+ * still has it. Otherwise another tab or user could approve a file nobody reviewed. The path is no secret: the signed
+ * link the browser already has contains it. Also used when the image was not found or has already been handled, so
+ * the message does not reveal whether an ID exists in another store.
+ */
+const STALE_IMAGE_ERROR =
+  "The image was not found, was generated again, or has already been handled. Reload the page to see it.";
 
 /** What the upload needs to know about an image and its store. */
 type ImageToUpload = {
@@ -38,18 +60,21 @@ function isImageId(value: string): boolean {
 /**
  * Approves a draft image and adds it to its product in Shopify.
  * If the upload fails, the image stays approved without a Shopify media ID, so it can be retried.
+ * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
-export async function approveImage(imageIdFromBrowser: string): Promise<ApprovalResult> {
-  // 1. Validate input from the browser.
+export async function approveImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
+  // 1. Validate input from the browser. The path is only compared, so a changed value just matches nothing.
   const imageId = String(imageIdFromBrowser);
   if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+  const shownPath = String(shownPathFromBrowser);
 
   // 2. Who is asking?
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
   // 3. Approve and mark the upload as started. Only one request can move an image out of 'draft', so a double
-  // click or a second tab cannot upload the same image twice. The join is the org check.
+  // click or a second tab cannot upload the same image twice. The join is the org check, and the path check makes
+  // sure the file uploaded is the one the user approved.
   let image: ImageToUpload;
   try {
     const [approved] = await sql<ImageToUpload[]>`
@@ -60,9 +85,10 @@ export async function approveImage(imageIdFromBrowser: string): Promise<Approval
         AND gi.store_id = s.id
         AND s.auth_org_id = ${orgId}
         AND gi.status = 'draft'
+        AND gi.storage_path = ${shownPath}
       RETURNING gi.shopify_product_id, gi.type, gi.storage_path, s.shopify_domain
     `;
-    if (!approved) return { ok: false, error: "The image was not found or has already been handled." };
+    if (!approved) return { ok: false, error: STALE_IMAGE_ERROR };
     image = approved;
   } catch (e) {
     console.error(`Approving image ${imageId} failed:`, e);
@@ -240,11 +266,13 @@ async function recordUpload(
  * An image that is being uploaded cannot be rejected: it may be in Shopify a few seconds later.
  * The file stays in Storage, so the decision can be looked up later.
  * The image ID comes from the browser, so the update only matches an image in the org's own store.
+ * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
-export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalResult> {
-  // 1. Validate input from the browser.
+export async function rejectImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
+  // 1. Validate input from the browser. The path is only compared, so a changed value just matches nothing.
   const imageId = String(imageIdFromBrowser);
   if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+  const shownPath = String(shownPathFromBrowser);
 
   try {
     // 2. Who is asking?
@@ -261,6 +289,7 @@ export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalR
       WHERE gi.id = ${imageId}
         AND gi.store_id = s.id
         AND s.auth_org_id = ${orgId}
+        AND gi.storage_path = ${shownPath}
         AND (
           gi.status = 'draft'
           OR (
@@ -272,11 +301,9 @@ export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalR
       RETURNING gi.id
     `;
 
-    // Wrong ID, another org's image, uploading or already handled: the user gets the same answer for all,
-    // so the message does not reveal whether an ID exists in another store.
-    if (updated.length === 0) {
-      return { ok: false, error: "The image was not found, is being uploaded, or has already been handled." };
-    }
+    // Wrong ID, another org's image, uploading, already handled or generated again: the user gets the same answer
+    // for all, so the message does not reveal whether an ID exists in another store.
+    if (updated.length === 0) return { ok: false, error: STALE_IMAGE_ERROR };
   } catch (e) {
     // Details go to the server log only; the user gets a short message.
     console.error(`Rejecting image ${imageId} failed:`, e);
@@ -324,4 +351,133 @@ export async function undoReject(imageIdFromBrowser: string): Promise<ApprovalRe
   }
 
   return { ok: true };
+}
+
+/** What generating an image again needs to know about it and its store. */
+type ImageToRegenerate = {
+  type: string;
+  shopify_product_id: string;
+  source_image_url: string | null;
+  source_storage_path: string | null;
+  store_id: string;
+  visual_tone_of_voice: string | null;
+};
+
+/**
+ * Generates a draft or rejected image again from the same source and type, with the store's current visual tone of
+ * voice. The new file replaces the old one on the same row, which becomes a draft again; the old file is deleted.
+ * If generating fails, the row and its file are left as they were.
+ * The image ID comes from the browser, so every query only matches an image in the org's own store.
+ * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
+ */
+export async function regenerateImage(
+  imageIdFromBrowser: string,
+  shownPathFromBrowser: string,
+): Promise<RegenerateResult> {
+  // 1. Validate input from the browser. The path is only compared, so a changed value just matches nothing.
+  const imageId = String(imageIdFromBrowser);
+  if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+  const shownPath = String(shownPathFromBrowser);
+
+  // 2. Who is asking?
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Select an organization first." };
+
+  // 3. Read what to generate. Only a draft or rejected image: an approved one may be in Shopify.
+  let image: ImageToRegenerate;
+  try {
+    const [row] = await sql<ImageToRegenerate[]>`
+      SELECT gi.type, gi.shopify_product_id, gi.source_image_url, gi.source_storage_path,
+             s.id AS store_id, s.visual_tone_of_voice
+      FROM generated_image gi
+      JOIN store s ON s.id = gi.store_id
+      WHERE gi.id = ${imageId}
+        AND s.auth_org_id = ${orgId}
+        AND gi.status IN ('draft', 'rejected')
+        AND gi.storage_path = ${shownPath}
+    `;
+    // Checked here too, so a stale card does not spend a Photoroom generation that step 6 would throw away.
+    if (!row) return { ok: false, error: STALE_IMAGE_ERROR };
+    image = row;
+  } catch (e) {
+    console.error(`Reading image ${imageId} to generate it again failed:`, e);
+    return { ok: false, error: "The image could not be generated again. Try again." };
+  }
+  // The type column is checked in the app, not the database, so a type that was removed cannot be generated.
+  const type = image.type;
+  if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
+
+  // 4. Fetch the source. It is the one saved on the row, so it is not checked against the product again: the
+  // product may even be deleted, as long as the file still exists.
+  let source: Blob;
+  try {
+    if (image.source_storage_path) source = await downloadSourceImage(image.source_storage_path);
+    else if (image.source_image_url) source = await downloadShopifyImage(image.source_image_url);
+    else throw new Error("The row has no source"); // generated_image_one_source_check rules this out.
+  } catch (e) {
+    console.error(`Fetching the source of image ${imageId} failed:`, e);
+    return { ok: false, error: "The original image is no longer available." };
+  }
+
+  // 5. Generate and save the new file next to the old one.
+  let newPath: string;
+  try {
+    newPath = await generateAndUploadImage({
+      source,
+      type,
+      storeId: image.store_id,
+      productId: image.shopify_product_id,
+      visualToneOfVoice: image.visual_tone_of_voice,
+    });
+  } catch (e) {
+    console.error(`Generating image ${imageId} again failed:`, e);
+    return { ok: false, error: "The image could not be generated again. Try again." };
+  }
+
+  // 6. Point the row at the new file, if it is still a draft or rejected and still has the file the user saw: it may
+  // have been approved or generated again in another tab while Photoroom worked. Postgres checks the WHERE again on
+  // the locked row, so of two runs at once only the first matches; the second deletes its own file and stops.
+  try {
+    const swapped = await sql`
+      UPDATE generated_image gi
+      SET storage_path = ${newPath}, status = 'draft'
+      FROM store s
+      WHERE gi.id = ${imageId}
+        AND gi.store_id = s.id
+        AND s.auth_org_id = ${orgId}
+        AND gi.status IN ('draft', 'rejected')
+        AND gi.storage_path = ${shownPath}
+    `;
+    if (swapped.count === 0) {
+      await deleteOrphan(newPath);
+      return { ok: false, error: STALE_IMAGE_ERROR };
+    }
+  } catch (e) {
+    console.error(`Saving the new file of image ${imageId} failed:`, e);
+    await deleteOrphan(newPath);
+    return { ok: false, error: "The image could not be generated again. Try again." };
+  }
+
+  // 7. Nothing points at the file the user saw any more.
+  await deleteOrphan(shownPath);
+
+  // 8. A signed link lets the card show the new file from the private bucket.
+  try {
+    const url = (await createSignedImageUrls([newPath])).get(newPath);
+    if (!url) throw new Error(`No signed link returned for ${newPath}`);
+    return { ok: true, imageUrl: url, storagePath: newPath };
+  } catch (e) {
+    // The image is generated and saved, so this is still a success.
+    console.error(`Signing ${newPath} failed:`, e);
+    return { ok: true, imageUrl: null, storagePath: newPath };
+  }
+}
+
+/** Deletes a file no row points at. If that fails, it is only logged: the user's action has already succeeded or failed. */
+async function deleteOrphan(path: string): Promise<void> {
+  try {
+    await deleteGeneratedImage(path);
+  } catch (e) {
+    console.error(`Could not delete ${path}. No row points at it, so it can be removed by hand:`, e);
+  }
 }

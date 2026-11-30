@@ -129,6 +129,7 @@ async function ApprovalContent() {
               draft.source_image_url ?? (draft.source_storage_path && sourceUrls.get(draft.source_storage_path)) ?? null
             }
             generatedUrl={imageUrls.get(draft.storage_path) ?? null}
+            storagePath={draft.storage_path}
           />
         </li>
       ))}
