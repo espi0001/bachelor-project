@@ -18,8 +18,11 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Kildebillede** (`sourceImage`) – det billede, et genereret billede laves ud fra: ét af produktets billeder i Shopify eller et billede uploadet fra brugerens enhed.
 *Undgå:* originalbillede, grundbillede, inputbillede
 
-**Livsstilsbillede** (`lifestyleImage`) – et billede, der viser produktet i brug eller i et miljø.
+**Livsstilsbillede** (`lifestyleImage`) – et billede, der viser produktet i brug eller i et miljø. Tøj og accessories vises på en AI-model. I appen: "Lifestyle".
 *Undgå:* stemningsbillede, lifestyle-billede
+
+**Modelbillede** (`onModel`) – et billede af tøj eller accessories på en AI-model i et neutralt studie. I appen: "On model".
+*Undgå:* studiebillede
 
 **Packshot** (`packshot`) – et billede af produktet alene på en neutral baggrund.
 *Undgå:* produktbillede (dækker alle billedtyper), studiebillede
@@ -27,5 +30,8 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Referencebillede** (`referenceImage`) – ét billede fra butikken, som billedmodellen bruger som inspiration til baggrunden.
 *Undgå:* inspirationsbillede, guidance image, eksempelbillede
 
-**Visual tone of voice** (`visualToneOfVoice`) – butikkens beskrivelse af, hvordan dens livsstilsbilleder skal se ud, som sendes med i prompten ved generering.
+**Lifestyle style** (`lifestyleStyle`) – en færdig stil, butikken vælger i Indstillinger (fx "Scandinavian minimal"). Den bestemmer prompten til livsstilsbilleder og, for tøj, scene og pose. Teksterne ligger i koden, ikke hos butikken.
+*Undgå:* preset, tema, stilprofil
+
+**Visual tone of voice** (`visualToneOfVoice`) – butikkens egen beskrivelse af, hvordan dens livsstilsbilleder skal se ud. Med en lifestyle style lægges den oven i stilens prompt; uden en er den hele prompten.
 *Undgå:* tone of voice (det er Instants tekst-tone), stilprofil, brand style

@@ -31,9 +31,14 @@ function getApiKey(): string {
 /**
  * Sends an image file to Photoroom's /v2/edit endpoint with the given options
  * (e.g. { "ghostMannequin.mode": "ai.auto" }) and returns the edited image.
+ * `headers` are extra request headers, e.g. the AI model version, which Photoroom reads from headers, not options.
  * Throws if Photoroom returns an error or the request times out.
  */
-export async function photoroomEdit(image: Blob, options: Record<string, string>): Promise<PhotoroomResult> {
+export async function photoroomEdit(
+  image: Blob,
+  options: Record<string, string>,
+  headers: Record<string, string> = {},
+): Promise<PhotoroomResult> {
   // We always send the file, never a URL for Photoroom to fetch: Photoroom sometimes got errors from Shopify's CDN
   // that our server does not get, and it cannot reach a local Supabase (127.0.0.1) in development.
   // A file goes as multipart form data (imageFile), with the options as form fields.
@@ -46,7 +51,8 @@ export async function photoroomEdit(image: Blob, options: Record<string, string>
 
   const res = await fetch(PHOTOROOM_EDIT_URL, {
     method: "POST",
-    headers: { "x-api-key": getApiKey() },
+    // The API key goes last so an extra header can never replace it.
+    headers: { ...headers, "x-api-key": getApiKey() },
     body,
     cache: "no-store",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

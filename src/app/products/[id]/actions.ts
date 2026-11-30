@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { generateAndUploadImage } from "@/lib/generated-image";
-import { isImageType, type ImageType } from "@/lib/image-types";
+import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { getProduct, productIdFromUrl, productUrlId } from "@/lib/shopify/products";
 import {
@@ -114,14 +114,21 @@ export async function generateImage(
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    const [store] = await sql<{ id: string; shopify_domain: string; visual_tone_of_voice: string | null }[]>`
-      SELECT id, shopify_domain, visual_tone_of_voice FROM store WHERE auth_org_id = ${orgId} LIMIT 1
+    const [store] = await sql<
+      { id: string; shopify_domain: string; lifestyle_style: string | null; visual_tone_of_voice: string | null }[]
+    >`
+      SELECT id, shopify_domain, lifestyle_style, visual_tone_of_voice FROM store WHERE auth_org_id = ${orgId} LIMIT 1
     `;
     if (!store) return { ok: false, error: "No store connected." };
 
     // 3. The product must exist in this org's store, and the source must belong to it.
     const product = await getProduct(store.shopify_domain, productId);
     if (!product) return { ok: false, error: "The product was not found in your store." };
+
+    // The category comes from Shopify, not the browser. It may also have changed since the page was loaded.
+    if (!imageTypesForCategory(product.categoryId).includes(type)) {
+      return { ok: false, error: "This image type does not fit the product's category. Reload the page." };
+    }
 
     const source = await resolveSource(sourceFromBrowser, store.id, product);
     if (!source) return { ok: false, error: "Source image not found." };
@@ -133,6 +140,8 @@ export async function generateImage(
       type,
       storeId: store.id,
       productId: product.id,
+      categoryId: product.categoryId,
+      lifestyleStyle: store.lifestyle_style,
       visualToneOfVoice: store.visual_tone_of_voice,
     });
 

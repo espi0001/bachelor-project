@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
+import { imageTypesForCategory } from "@/lib/image-types";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProduct, productIdFromUrl, type Product } from "@/lib/shopify/products";
@@ -99,7 +100,12 @@ async function ProductDetail({ urlId }: { urlId: string }) {
             Product images
           </h2>
           {/* Works without Shopify images too: the source can be uploaded from the device (BA-150). */}
-          <GenerateImagesDialog productUrlId={urlId} productTitle={product.title} sourceImages={product.images} />
+          <GenerateImagesDialog
+            productUrlId={urlId}
+            productTitle={product.title}
+            imageTypes={imageTypesForCategory(product.categoryId)}
+            sourceImages={product.images}
+          />
         </div>
 
         {imageCount === 0 ? (

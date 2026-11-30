@@ -7,15 +7,22 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { ImageType } from "@/lib/image-types";
 import type { PhotoroomResult } from "@/lib/photoroom/client";
-import { generateLifestyleImage, generatePackshot } from "@/lib/photoroom/generate";
+import { generateLifestyleImage, generateOnModel, generatePackshot } from "@/lib/photoroom/generate";
+import { isLifestyleStyle, type LifestyleSettings } from "@/lib/photoroom/lifestyle-styles";
 import { productUrlId } from "@/lib/shopify/products";
 import { uploadGeneratedImage } from "@/lib/supabase/storage";
 
-type Generator = (image: Blob, visualToneOfVoice: string | null) => Promise<PhotoroomResult>;
+type Generator = (
+  image: Blob,
+  lifestyle: LifestyleSettings,
+  categoryId: string | null,
+) => Promise<PhotoroomResult>;
 
-// Only lifestyle images use the visual tone of voice. A packshot must look neutral, whatever the store's style.
+// Only lifestyle images use the lifestyle style, the visual tone of voice and the category (apparel goes on a model).
+// Packshots and on-model images must look neutral, whatever the store's style.
 const GENERATORS: Record<ImageType, Generator> = {
   packshot: generatePackshot,
+  onModel: generateOnModel,
   lifestyleImage: generateLifestyleImage,
 };
 
@@ -37,6 +44,8 @@ export async function generateAndUploadImage({
   type,
   storeId,
   productId,
+  categoryId,
+  lifestyleStyle,
   visualToneOfVoice,
 }: {
   source: Blob;
@@ -44,9 +53,14 @@ export async function generateAndUploadImage({
   storeId: string;
   /** Full Shopify ID, e.g. "gid://shopify/Product/8123456789". */
   productId: string;
+  /** The product's Shopify category, or null if it has none. */
+  categoryId: string | null;
+  /** As saved on the store. An id the code no longer knows counts as no style. */
+  lifestyleStyle: string | null;
   visualToneOfVoice: string | null;
 }): Promise<string> {
-  const result = await GENERATORS[type](source, visualToneOfVoice);
+  const style = isLifestyleStyle(lifestyleStyle) ? lifestyleStyle : null;
+  const result = await GENERATORS[type](source, { style, visualToneOfVoice }, categoryId);
 
   // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.
   const contentType = result.contentType.split(";")[0].trim().toLowerCase();

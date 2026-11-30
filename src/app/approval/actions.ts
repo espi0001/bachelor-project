@@ -7,11 +7,11 @@
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { generateAndUploadImage } from "@/lib/generated-image";
-import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
+import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { addProductImage, removeProductImage } from "@/lib/shopify/media";
-import { getProductTitles } from "@/lib/shopify/products";
+import { getProductCategory, getProductTitles } from "@/lib/shopify/products";
 import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 
@@ -189,7 +189,7 @@ async function sendToShopify(
     if (!url) throw new Error(`No signed link returned for ${image.storage_path}`);
 
     // BA-153: the alt text says the image is AI-generated, so shoppers and screen reader users can tell.
-    const typeLabel = isImageType(image.type) ? IMAGE_TYPE_LABELS[image.type] : image.type;
+    const typeLabel = isImageType(image.type) ? IMAGE_TYPE_ALT_TEXTS[image.type] : image.type;
     const mediaId = await addProductImage(
       image.shopify_domain,
       image.shopify_product_id,
@@ -360,12 +360,14 @@ type ImageToRegenerate = {
   source_image_url: string | null;
   source_storage_path: string | null;
   store_id: string;
+  shopify_domain: string;
+  lifestyle_style: string | null;
   visual_tone_of_voice: string | null;
 };
 
 /**
- * Generates a draft or rejected image again from the same source and type, with the store's current visual tone of
- * voice. The new file replaces the old one on the same row, which becomes a draft again; the old file is deleted.
+ * Generates a draft or rejected image again from the same source and type, with the store's current lifestyle
+ * style and visual tone of voice. The new file replaces the old one on the same row, which becomes a draft again; the old file is deleted.
  * If generating fails, the row and its file are left as they were.
  * The image ID comes from the browser, so every query only matches an image in the org's own store.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
@@ -388,7 +390,7 @@ export async function regenerateImage(
   try {
     const [row] = await sql<ImageToRegenerate[]>`
       SELECT gi.type, gi.shopify_product_id, gi.source_image_url, gi.source_storage_path,
-             s.id AS store_id, s.visual_tone_of_voice
+             s.id AS store_id, s.shopify_domain, s.lifestyle_style, s.visual_tone_of_voice
       FROM generated_image gi
       JOIN store s ON s.id = gi.store_id
       WHERE gi.id = ${imageId}
@@ -406,6 +408,22 @@ export async function regenerateImage(
   // The type column is checked in the app, not the database, so a type that was removed cannot be generated.
   const type = image.type;
   if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
+
+  // Read from Shopify now, since the category may have changed. Packshots fit every category, so they skip the call.
+  // A deleted product has no category, so its lifestyle image is made without a model.
+  let categoryId: string | null = null;
+  if (type !== "packshot") {
+    try {
+      const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
+      if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
+        return { ok: false, error: "This image type no longer fits the product's category." };
+      }
+      categoryId = product?.categoryId ?? null;
+    } catch (e) {
+      console.error(`Reading the category for image ${imageId} failed:`, e);
+      return { ok: false, error: "The image could not be generated again. Try again." };
+    }
+  }
 
   // 4. Fetch the source. It is the one saved on the row, so it is not checked against the product again: the
   // product may even be deleted, as long as the file still exists.
@@ -427,6 +445,8 @@ export async function regenerateImage(
       type,
       storeId: image.store_id,
       productId: image.shopify_product_id,
+      categoryId,
+      lifestyleStyle: image.lifestyle_style,
       visualToneOfVoice: image.visual_tone_of_voice,
     });
   } catch (e) {
