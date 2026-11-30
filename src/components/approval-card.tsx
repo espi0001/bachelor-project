@@ -160,6 +160,7 @@ export function ApprovalCard({
               label={state === "uploadFailed" ? "Retry upload" : "Approve"}
               pendingLabel="Uploading…"
               onResult={handleUpload}
+              key={`${isRejected}-${isUploaded}`}
               // A rejected image must be undone first; the server refuses to approve it.
               disabled={isUploaded || isRejected}
             />
