@@ -33,6 +33,8 @@ export type GenerateImageResult =
       imageId: string;
       /** Signed link to the generated file. */
       imageUrl: string;
+      /** Where the file is in Storage. The card sends it with Approve, Reject and Generate again. */
+      storagePath: string;
       /** The source image it was generated from, shown next to it for comparison. */
       sourceImageUrl: string;
     }
@@ -163,7 +165,7 @@ export async function generateImage(
   try {
     const url = (await createSignedImageUrls([path])).get(path);
     if (!url) throw new Error(`No signed link returned for ${path}`);
-    return { ok: true, imageId, imageUrl: url, sourceImageUrl };
+    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
     return { ok: false, error: "The image was saved, but its preview could not be loaded." };

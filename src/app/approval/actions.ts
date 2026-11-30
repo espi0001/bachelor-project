@@ -29,8 +29,20 @@ export type RegenerateResult =
       ok: true;
       /** Signed link to the new file. Null if it is saved but no link could be made; the card then says so. */
       imageUrl: string | null;
+      /** The new file's path, which the card sends with its next action (see STALE_IMAGE_ERROR). */
+      storagePath: string;
     }
   | { ok: false; error: string };
+
+/**
+ * Generate again puts a new file on the same row, so an image ID alone does not say which file the user saw.
+ * Approve, Reject and Generate again therefore also send the storage path the card shows, and only act if the row
+ * still has it. Otherwise another tab or user could approve a file nobody reviewed. The path is no secret: the signed
+ * link the browser already has contains it. Also used when the image was not found or has already been handled, so
+ * the message does not reveal whether an ID exists in another store.
+ */
+const STALE_IMAGE_ERROR =
+  "The image was not found, was generated again, or has already been handled. Reload the page to see it.";
 
 /** What the upload needs to know about an image and its store. */
 type ImageToUpload = {
@@ -48,18 +60,21 @@ function isImageId(value: string): boolean {
 /**
  * Approves a draft image and adds it to its product in Shopify.
  * If the upload fails, the image stays approved without a Shopify media ID, so it can be retried.
+ * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
-export async function approveImage(imageIdFromBrowser: string): Promise<ApprovalResult> {
-  // 1. Validate input from the browser.
+export async function approveImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
+  // 1. Validate input from the browser. The path is only compared, so a changed value just matches nothing.
   const imageId = String(imageIdFromBrowser);
   if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+  const shownPath = String(shownPathFromBrowser);
 
   // 2. Who is asking?
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
   // 3. Approve and mark the upload as started. Only one request can move an image out of 'draft', so a double
-  // click or a second tab cannot upload the same image twice. The join is the org check.
+  // click or a second tab cannot upload the same image twice. The join is the org check, and the path check makes
+  // sure the file uploaded is the one the user approved.
   let image: ImageToUpload;
   try {
     const [approved] = await sql<ImageToUpload[]>`
@@ -70,9 +85,10 @@ export async function approveImage(imageIdFromBrowser: string): Promise<Approval
         AND gi.store_id = s.id
         AND s.auth_org_id = ${orgId}
         AND gi.status = 'draft'
+        AND gi.storage_path = ${shownPath}
       RETURNING gi.shopify_product_id, gi.type, gi.storage_path, s.shopify_domain
     `;
-    if (!approved) return { ok: false, error: "The image was not found or has already been handled." };
+    if (!approved) return { ok: false, error: STALE_IMAGE_ERROR };
     image = approved;
   } catch (e) {
     console.error(`Approving image ${imageId} failed:`, e);
@@ -250,11 +266,13 @@ async function recordUpload(
  * An image that is being uploaded cannot be rejected: it may be in Shopify a few seconds later.
  * The file stays in Storage, so the decision can be looked up later.
  * The image ID comes from the browser, so the update only matches an image in the org's own store.
+ * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
-export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalResult> {
-  // 1. Validate input from the browser.
+export async function rejectImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
+  // 1. Validate input from the browser. The path is only compared, so a changed value just matches nothing.
   const imageId = String(imageIdFromBrowser);
   if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+  const shownPath = String(shownPathFromBrowser);
 
   try {
     // 2. Who is asking?
@@ -271,6 +289,7 @@ export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalR
       WHERE gi.id = ${imageId}
         AND gi.store_id = s.id
         AND s.auth_org_id = ${orgId}
+        AND gi.storage_path = ${shownPath}
         AND (
           gi.status = 'draft'
           OR (
@@ -282,11 +301,9 @@ export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalR
       RETURNING gi.id
     `;
 
-    // Wrong ID, another org's image, uploading or already handled: the user gets the same answer for all,
-    // so the message does not reveal whether an ID exists in another store.
-    if (updated.length === 0) {
-      return { ok: false, error: "The image was not found, is being uploaded, or has already been handled." };
-    }
+    // Wrong ID, another org's image, uploading, already handled or generated again: the user gets the same answer
+    // for all, so the message does not reveal whether an ID exists in another store.
+    if (updated.length === 0) return { ok: false, error: STALE_IMAGE_ERROR };
   } catch (e) {
     // Details go to the server log only; the user gets a short message.
     console.error(`Rejecting image ${imageId} failed:`, e);
@@ -351,11 +368,16 @@ type ImageToRegenerate = {
  * voice. The new file replaces the old one on the same row, which becomes a draft again; the old file is deleted.
  * If generating fails, the row and its file are left as they were.
  * The image ID comes from the browser, so every query only matches an image in the org's own store.
+ * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
-export async function regenerateImage(imageIdFromBrowser: string): Promise<RegenerateResult> {
-  // 1. Validate input from the browser.
+export async function regenerateImage(
+  imageIdFromBrowser: string,
+  shownPathFromBrowser: string,
+): Promise<RegenerateResult> {
+  // 1. Validate input from the browser. The path is only compared, so a changed value just matches nothing.
   const imageId = String(imageIdFromBrowser);
   if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+  const shownPath = String(shownPathFromBrowser);
 
   // 2. Who is asking?
   const { orgId } = await auth();
@@ -372,8 +394,10 @@ export async function regenerateImage(imageIdFromBrowser: string): Promise<Regen
       WHERE gi.id = ${imageId}
         AND s.auth_org_id = ${orgId}
         AND gi.status IN ('draft', 'rejected')
+        AND gi.storage_path = ${shownPath}
     `;
-    if (!row) return { ok: false, error: "The image was not found or has already been handled." };
+    // Checked here too, so a stale card does not spend a Photoroom generation that step 6 would throw away.
+    if (!row) return { ok: false, error: STALE_IMAGE_ERROR };
     image = row;
   } catch (e) {
     console.error(`Reading image ${imageId} to generate it again failed:`, e);
@@ -410,50 +434,42 @@ export async function regenerateImage(imageIdFromBrowser: string): Promise<Regen
     return { ok: false, error: "The image could not be generated again. Try again." };
   }
 
-  // 6. Point the row at the new file, if it is still a draft or rejected: it may have been approved in another tab
-  // while Photoroom worked. RETURNING only gives new values, so the CTE reads the old path. FOR UPDATE makes two
-  // runs at once take turns, and the second then reads the first one's path, so each deletes the file it replaced.
-  let oldPath: string;
+  // 6. Point the row at the new file, if it is still a draft or rejected and still has the file the user saw: it may
+  // have been approved or generated again in another tab while Photoroom worked. Postgres checks the WHERE again on
+  // the locked row, so of two runs at once only the first matches; the second deletes its own file and stops.
   try {
-    const [swapped] = await sql<{ old_storage_path: string }[]>`
-      WITH old AS (
-        SELECT gi.id, gi.storage_path
-        FROM generated_image gi
-        JOIN store s ON s.id = gi.store_id
-        WHERE gi.id = ${imageId}
-          AND s.auth_org_id = ${orgId}
-          AND gi.status IN ('draft', 'rejected')
-        FOR UPDATE OF gi
-      )
+    const swapped = await sql`
       UPDATE generated_image gi
       SET storage_path = ${newPath}, status = 'draft'
-      FROM old
-      WHERE gi.id = old.id
-      RETURNING old.storage_path AS old_storage_path
+      FROM store s
+      WHERE gi.id = ${imageId}
+        AND gi.store_id = s.id
+        AND s.auth_org_id = ${orgId}
+        AND gi.status IN ('draft', 'rejected')
+        AND gi.storage_path = ${shownPath}
     `;
-    if (!swapped) {
+    if (swapped.count === 0) {
       await deleteOrphan(newPath);
-      return { ok: false, error: "The image was approved or removed while it was being generated." };
+      return { ok: false, error: STALE_IMAGE_ERROR };
     }
-    oldPath = swapped.old_storage_path;
   } catch (e) {
     console.error(`Saving the new file of image ${imageId} failed:`, e);
     await deleteOrphan(newPath);
     return { ok: false, error: "The image could not be generated again. Try again." };
   }
 
-  // 7. Nothing points at the old file any more.
-  await deleteOrphan(oldPath);
+  // 7. Nothing points at the file the user saw any more.
+  await deleteOrphan(shownPath);
 
   // 8. A signed link lets the card show the new file from the private bucket.
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url };
+    return { ok: true, imageUrl: url, storagePath: newPath };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null };
+    return { ok: true, imageUrl: null, storagePath: newPath };
   }
 }
 

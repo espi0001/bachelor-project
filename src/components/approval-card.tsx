@@ -43,6 +43,8 @@ type ApprovalCardProps = {
   originalUrl: string | null;
   /** Null if the file is missing in Storage, so no signed link could be made. Replaced on the card by Generate again. */
   generatedUrl: string | null;
+  /** The file shown, sent with Approve, Reject and Generate again so they refuse if the row has a newer file. */
+  storagePath: string;
 };
 
 /** The size an image takes in the card. On an enlargeable image it goes on the button around it. */
@@ -60,6 +62,7 @@ export function ApprovalCard({
   productTitle,
   originalUrl,
   generatedUrl,
+  storagePath,
 }: ApprovalCardProps) {
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
@@ -72,6 +75,7 @@ export function ApprovalCard({
   const isRejected = state === "rejected";
   // Generate again swaps the file on the same row, so the card swaps the image instead of the parent re-rendering it.
   const [imageUrl, setImageUrl] = useState(generatedUrl);
+  const [shownPath, setShownPath] = useState(storagePath);
   // Approve and Reject wait while a new image is generated: the one they would act on is about to be replaced.
   const [isRegenerating, setIsRegenerating] = useState(false);
   // Only used to tell screen reader users that a new image arrived, since the badge may not change.
@@ -86,6 +90,7 @@ export function ApprovalCard({
   function handleRegenerate(result: RegenerateResult) {
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
+    setShownPath(result.storagePath);
     // The new image has not been reviewed, so it is a draft again, also if the old one was rejected.
     change("draft", "regenerated");
   }
@@ -177,7 +182,7 @@ export function ApprovalCard({
             {/* One button that changes label and action, not two buttons swapped by a condition: React then keeps
                 its state when a failed Approve turns the card into "Upload failed", so the error stays visible. */}
             <ActionButton
-              action={state === "uploadFailed" ? retryUpload.bind(null, imageId) : approveImage.bind(null, imageId)}
+              action={state === "uploadFailed" ? retryUpload.bind(null, imageId) : approveImage.bind(null, imageId, shownPath)}
               variant="primary"
               label={state === "uploadFailed" ? "Retry upload" : "Approve"}
               pendingLabel="Uploading…"
@@ -190,7 +195,7 @@ export function ApprovalCard({
                 try again" is the natural next step after rejecting. */}
             {state !== "uploadFailed" && (
               <ActionButton
-                action={regenerateImage.bind(null, imageId)}
+                action={regenerateImage.bind(null, imageId, shownPath)}
                 variant="secondary"
                 label="Generate again"
                 pendingLabel="Generating…"
@@ -201,7 +206,7 @@ export function ApprovalCard({
             )}
             {/* Reject turns into Undo on the same button, so keyboard focus stays on it after rejecting. */}
             <ActionButton
-              action={isRejected ? undoReject.bind(null, imageId) : rejectImage.bind(null, imageId)}
+              action={isRejected ? undoReject.bind(null, imageId) : rejectImage.bind(null, imageId, shownPath)}
               variant="secondary"
               label={isRejected ? "Undo reject" : "Reject"}
               pendingLabel={isRejected ? "Undoing…" : "Rejecting…"}
