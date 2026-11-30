@@ -45,7 +45,17 @@ type ApprovalCardProps = {
   generatedUrl: string | null;
   /** The file shown, sent with Approve, Reject and Generate again so they refuse if the row has a newer file. */
   storagePath: string;
+  /** When the image was generated. Left out in the generate dialog, where every image was just made. */
+  generatedAt?: Date;
 };
+
+// Vercel runs in UTC, so the time zone is set here to show the time the shop sees. A fixed zone also makes the server
+// and browser render the same text, so hydration does not mismatch.
+const GENERATED_AT_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/Copenhagen",
+});
 
 /** The size an image takes in the card. On an enlargeable image it goes on the button around it. */
 const IMAGE_SIZE_CLASSES = "w-full @3xl:w-44";
@@ -63,6 +73,7 @@ export function ApprovalCard({
   originalUrl,
   generatedUrl,
   storagePath,
+  generatedAt,
 }: ApprovalCardProps) {
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
@@ -76,6 +87,7 @@ export function ApprovalCard({
   // Generate again swaps the file on the same row, so the card swaps the image instead of the parent re-rendering it.
   const [imageUrl, setImageUrl] = useState(generatedUrl);
   const [shownPath, setShownPath] = useState(storagePath);
+  const [shownGeneratedAt, setShownGeneratedAt] = useState(generatedAt);
   // Approve and Reject wait while a new image is generated: the one they would act on is about to be replaced.
   const [isRegenerating, setIsRegenerating] = useState(false);
   // Only used to tell screen reader users that a new image arrived, since the badge may not change.
@@ -91,6 +103,8 @@ export function ApprovalCard({
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
     setShownPath(result.storagePath);
+    // Only a card that shows a date gets the new one; the dialog shows none.
+    if (shownGeneratedAt) setShownGeneratedAt(result.generatedAt);
     // The new image has not been reviewed, so it is a draft again, also if the old one was rejected.
     change("draft", "regenerated");
   }
@@ -159,6 +173,12 @@ export function ApprovalCard({
           <p className="typography-body-sm text-secondary">
             {productTitle ?? "This product was deleted in Shopify."}
           </p>
+          {shownGeneratedAt && (
+            <p className="text-sm text-secondary">
+              Generated{" "}
+              <time dateTime={shownGeneratedAt.toISOString()}>{GENERATED_AT_FORMAT.format(shownGeneratedAt)}</time>
+            </p>
+          )}
           {/* Announced when it changes, so screen reader users hear the result of the button they clicked. */}
           <div aria-live="polite">
             {isUploaded ? (
