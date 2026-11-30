@@ -1,38 +1,55 @@
 'use client';
-/** A button on an approval card that runs a server action (Approve, Reject, Undo) and shows an error if it fails. */
+/** A button on an approval card that runs a server action (Approve, Reject, Undo, Generate again) and shows an error if it fails. */
 
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import type { ButtonVariant } from "@/components/ui/button-styles";
-import type { ApprovalResult } from "@/app/approval/actions";
 
-type ActionButtonProps = {
+/** The shape every action's result shares. A success may carry more, e.g. the new image link from Generate again. */
+type ActionResult = { ok: true } | { ok: false; error: string };
+
+type ActionButtonProps<Result extends ActionResult> = {
   /** A server action with the image ID already bound, e.g. `approveImage.bind(null, imageId)`. */
-  action: () => Promise<ApprovalResult>;
+  action: () => Promise<Result>;
   variant: ButtonVariant;
   label: string;
   /** Shown while the action runs, e.g. "Rejecting…". */
   pendingLabel: string;
-  /** Called with the result, for callers that keep their own state (the generate dialog). */
-  onResult?: (result: ApprovalResult) => void;
+  /** Called with the result, for callers that keep their own state (the card and the generate dialog). */
+  onResult?: (result: Result) => void;
+  /** Called when the action starts and when it ends, so the card can disable its other buttons meanwhile. */
+  onPendingChange?: (isPending: boolean) => void;
   /** True when the image's outcome no longer allows this action, e.g. Approve on a rejected image. */
   disabled?: boolean;
 };
 
-export function ActionButton({ action, variant, label, pendingLabel, onResult, disabled = false }: ActionButtonProps) {
+export function ActionButton<Result extends ActionResult>({
+  action,
+  variant,
+  label,
+  pendingLabel,
+  onResult,
+  onPendingChange,
+  disabled = false,
+}: ActionButtonProps<Result>) {
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   function run() {
     setError(null);
+    onPendingChange?.(true);
     startTransition(async () => {
       try {
         const result = await action();
-        if (!result.ok) setError(result.error);
+        // Widened to the shared shape, because TypeScript does not narrow a generic type on `ok`.
+        const checked: ActionResult = result;
+        if (!checked.ok) setError(checked.error);
         onResult?.(result);
       } catch {
         // The call itself failed (e.g. lost connection or the app was redeployed).
         setError("Could not reach the server. Try again.");
+      } finally {
+        onPendingChange?.(false);
       }
     });
   }

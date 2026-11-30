@@ -7,14 +7,8 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { generateAndUploadImage } from "@/lib/generated-image";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
-import {
-  generateLifestyleImage,
-  generateOnModel,
-  generatePackshot,
-} from "@/lib/photoroom/generate";
-import { isLifestyleStyle, type LifestyleSettings } from "@/lib/photoroom/lifestyle-styles";
-import type { PhotoroomResult } from "@/lib/photoroom/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { getProduct, productIdFromUrl, productUrlId } from "@/lib/shopify/products";
 import {
@@ -30,7 +24,6 @@ import {
   createSourceImageUploadUrl,
   deleteGeneratedImage,
   downloadSourceImage,
-  uploadGeneratedImage,
 } from "@/lib/supabase/storage";
 
 export type GenerateImageResult =
@@ -40,6 +33,8 @@ export type GenerateImageResult =
       imageId: string;
       /** Signed link to the generated file. */
       imageUrl: string;
+      /** Where the file is in Storage. The card sends it with Approve, Reject and Generate again. */
+      storagePath: string;
       /** The source image it was generated from, shown next to it for comparison. */
       sourceImageUrl: string;
     }
@@ -54,28 +49,6 @@ export type SourceImageUploadResult =
       uploadUrl: string;
     }
   | { ok: false; error: string };
-
-type Generator = (
-  image: Blob,
-  lifestyle: LifestyleSettings,
-  categoryId: string | null,
-) => Promise<PhotoroomResult>;
-
-// Only lifestyle images use the lifestyle style, the visual tone of voice and the category (apparel goes on a model).
-// Packshots and on-model images must look neutral, whatever the store's style.
-const generators: Record<ImageType, Generator> = {
-  packshot: generatePackshot,
-  onModel: generateOnModel,
-  lifestyleImage: generateLifestyleImage,
-};
-
-/** File extension per content type. Matches allowed_mime_types on the "generated-images" bucket. */
-const EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/webp": "webp",
-  "image/avif": "avif",
-};
 
 /**
  * Creates a link the browser uploads a source image from the user's device to. The server picks the path, under the
@@ -161,24 +134,18 @@ export async function generateImage(
     if (!source) return { ok: false, error: "Source image not found." };
     sourceImageUrl = source.previewUrl;
 
-    // 4. Generate.
-    // A style id the code no longer knows (renamed or removed) counts as no style.
-    const lifestyle: LifestyleSettings = {
-      style: isLifestyleStyle(store.lifestyle_style) ? store.lifestyle_style : null,
+    // 4. Generate and save the file.
+    path = await generateAndUploadImage({
+      source: source.photoroomImage,
+      type,
+      storeId: store.id,
+      productId: product.id,
+      categoryId: product.categoryId,
+      lifestyleStyle: store.lifestyle_style,
       visualToneOfVoice: store.visual_tone_of_voice,
-    };
-    const result = await generators[type](source.photoroomImage, lifestyle, product.categoryId);
+    });
 
-    // 5. Save the file. The path starts with the store, and the random name means it cannot be guessed.
-    // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.
-    const contentType = result.contentType.split(";")[0].trim().toLowerCase();
-    const extension = EXTENSIONS[contentType];
-    if (!extension) throw new Error(`Photoroom returned an unsupported content type: ${result.contentType}`);
-
-    path = `${store.id}/${productUrlId(product.id)}/${randomUUID()}.${extension}`;
-    await uploadGeneratedImage(path, result.data, contentType);
-
-    // 6. Save the row. If that fails, delete the file again so no file is left without a row.
+    // 5. Save the row. If that fails, delete the file again so no file is left without a row.
     try {
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
@@ -203,11 +170,11 @@ export async function generateImage(
     return { ok: false, error: "The image could not be generated. Try again." };
   }
 
-  // 7. The image is saved. A signed link lets the browser show it from the private bucket.
+  // 6. The image is saved. A signed link lets the browser show it from the private bucket.
   try {
     const url = (await createSignedImageUrls([path])).get(path);
     if (!url) throw new Error(`No signed link returned for ${path}`);
-    return { ok: true, imageId, imageUrl: url, sourceImageUrl };
+    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
     return { ok: false, error: "The image was saved, but its preview could not be loaded." };
