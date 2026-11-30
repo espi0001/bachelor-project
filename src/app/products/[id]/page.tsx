@@ -10,6 +10,7 @@ import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
 import { imageTypesForCategory } from "@/lib/image-types";
+import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProduct, productIdFromUrl, type Product } from "@/lib/shopify/products";
@@ -29,6 +30,15 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
       </Suspense>
     </div>
   );
+}
+
+/** Says which visual tone of voice a lifestyle image will use. A style id the code no longer knows counts as no style. */
+function lifestyleHint(savedStyle: string | null, ownDetails: string | null): string {
+  const style = isLifestyleStyle(savedStyle) ? LIFESTYLE_STYLES[savedStyle].label : null;
+  const hasOwnDetails = Boolean(ownDetails?.trim());
+  if (style) return `Uses your visual tone of voice: ${style}${hasOwnDetails ? " and your own details" : ""}.`;
+  if (hasOwnDetails) return "Uses your visual tone of voice: your own details.";
+  return "No visual tone of voice is set. You can add one in Settings.";
 }
 
 async function ProductDetail({ urlId }: { urlId: string }) {
@@ -105,6 +115,7 @@ async function ProductDetail({ urlId }: { urlId: string }) {
             productTitle={product.title}
             imageTypes={imageTypesForCategory(product.categoryId)}
             sourceImages={product.images}
+            lifestyleHint={lifestyleHint(store.lifestyle_style, store.visual_tone_of_voice)}
           />
         </div>
 

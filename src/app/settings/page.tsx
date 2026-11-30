@@ -65,7 +65,7 @@ async function SettingsContent() {
           content: (
             <SettingsCard
               title="Visual tone of voice"
-              description="How your lifestyle images should look. Pick a style, and add your own details if you like."
+              description="Used only for lifestyle images. Packshots and on-model images always have a neutral look. Changes apply to images you generate from now on."
             >
               {/* The text is saved on the store row, so it needs a connected store. */}
               {store ? (
