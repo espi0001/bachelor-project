@@ -1,10 +1,9 @@
 'use server';
 /**
  * Server actions for the approval page: approve a draft image and upload it to Shopify,
- * retry a failed upload, or reject an image.
+ * retry a failed upload, reject an image, or undo a rejection.
  */
 
-import { refresh } from "next/cache";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
@@ -71,12 +70,8 @@ export async function approveImage(imageIdFromBrowser: string): Promise<Approval
   }
 
   // 4. Upload. From here on the image is approved, whatever happens to the upload.
-  const result = await uploadToShopify(imageId, orgId, image);
-
-  // 5. Load the page again, also when the upload failed: the row is no longer a draft, so the card
-  // must change to "Upload failed" with Retry now, not only after a reload.
-  refresh();
-  return result;
+  // No refresh(): the card shows the result itself and stays until the next page load.
+  return uploadToShopify(imageId, orgId, image);
 }
 
 /** Uploads an approved image again after an earlier upload failed. */
@@ -115,11 +110,8 @@ export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalR
     return { ok: false, error: "The upload could not be retried. Try again." };
   }
 
-  const result = await uploadToShopify(imageId, orgId, image);
-
-  // 4. Load the page again, so the card disappears on success, or shows the latest state on failure.
-  refresh();
-  return result;
+  // 4. Upload. No refresh(): the card shows the result itself and stays until the next page load.
+  return uploadToShopify(imageId, orgId, image);
 }
 
 /**
@@ -291,7 +283,45 @@ export async function rejectImage(imageIdFromBrowser: string): Promise<ApprovalR
     return { ok: false, error: "The image could not be rejected. Try again." };
   }
 
-  // 4. Load the page again, so the rejected card disappears.
-  refresh();
+  // No refresh(): the card stays with Undo until the next page load.
+  return { ok: true };
+}
+
+/**
+ * Turns a rejected image back into a draft, so it can be approved or rejected again.
+ * Always back to draft, also if it was a failed upload before: Approve uploads it just like Retry would.
+ * The image ID comes from the browser, so the update only matches an image in the org's own store.
+ */
+export async function undoReject(imageIdFromBrowser: string): Promise<ApprovalResult> {
+  // 1. Validate input from the browser.
+  const imageId = String(imageIdFromBrowser);
+  if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+
+  try {
+    // 2. Who is asking?
+    const { orgId } = await auth();
+    if (!orgId) return { ok: false, error: "Select an organization first." };
+
+    // 3. One statement checks access and updates. Only a rejected image matches, so a double click is harmless.
+    const updated = await sql<{ id: string }[]>`
+      UPDATE generated_image gi
+      SET status = 'draft'
+      FROM store s
+      WHERE gi.id = ${imageId}
+        AND gi.store_id = s.id
+        AND s.auth_org_id = ${orgId}
+        AND gi.status = 'rejected'
+      RETURNING gi.id
+    `;
+
+    // Same answer for a wrong ID, another org's image or one that is not rejected, so no ID is revealed.
+    if (updated.length === 0) {
+      return { ok: false, error: "The image was not found or is no longer rejected." };
+    }
+  } catch (e) {
+    console.error(`Undoing the rejection of image ${imageId} failed:`, e);
+    return { ok: false, error: "The rejection could not be undone. Try again." };
+  }
+
   return { ok: true };
 }

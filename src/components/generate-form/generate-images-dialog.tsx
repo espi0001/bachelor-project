@@ -6,6 +6,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
@@ -42,6 +43,7 @@ export function GenerateImagesDialog({
   disabledReason?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
   const titleRef = useRef<HTMLHeadingElement>(null);
   // Each type's Change button, so focus can go back to it when the user leaves the source picker.
   const changeButtonRefs = useRef<Partial<Record<ImageType, HTMLButtonElement | null>>>({});
@@ -168,7 +170,11 @@ export function GenerateImagesDialog({
         ref={dialogRef}
         aria-labelledby="generate-dialog-title"
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
-        onClose={() => setPickingFor(null)}
+        // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
+        onClose={() => {
+          setPickingFor(null);
+          if (Object.values(changes).includes("uploaded")) router.refresh();
+        }}
         // Mobile: a full-screen drawer. h-dvh, not h-screen, so the footer is not hidden behind the browser's toolbar,
         // and max-h/max-w-none because the browser's own dialog styles keep a margin to the window edge.
         // sm and up: one fixed size for every step, so the dialog does not jump. The width keeps the approval cards side by side.
@@ -392,28 +398,21 @@ export function GenerateImagesDialog({
                 <Button onClick={close}>Done</Button>
               </div>
             }
-            // Make the results keyboard-scrollable when no card has remaining actions.
+            // Make the results keyboard-scrollable when no card has an enabled button left. A rejected card still
+            // has Undo, so only an uploaded card counts as done.
             scrollLabel={
-              results.some(
-                (result) =>
-                  result.ok &&
-                  changes[result.imageId] !== "uploaded" &&
-                  changes[result.imageId] !== "rejected",
-              )
-                ? undefined
-                : "Results"
+              results.some((result) => result.ok && changes[result.imageId] !== "uploaded") ? undefined : "Results"
             }
           >
             <ul className="flex flex-col gap-4">
               {results.map((result) => {
-                const change = result.ok ? changes[result.imageId] : undefined;
                 return (
                   <li key={result.ok ? result.imageId : result.type}>
                     {result.ok ? (
                       <ApprovalCard
                         imageId={result.imageId}
-                        uploadFailed={change === "uploadFailed"}
-                        outcome={change === "uploadFailed" ? undefined : change}
+                        // A new image is always a draft. The card tracks a failed upload itself from here on.
+                        uploadFailed={false}
                         onChange={(next) => setChanges((current) => ({ ...current, [result.imageId]: next }))}
                         typeLabel={IMAGE_TYPE_LABELS[result.type]}
                         headingLevel="h3"
