@@ -1,26 +1,29 @@
+'use client';
 /**
- * One generated image to approve or reject: the original next to the generated image, its type, product and actions.
- * Used on the approval page and in the generate dialog's last step.
+ * One generated image to approve, reject or un-reject: the original next to the generated image, its type, product
+ * and actions. Used on the approval page and in the generate dialog's last step.
  */
 
+import { useState } from "react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/action-button";
-import { approveImage, rejectImage, retryUpload, type ApprovalResult } from "@/app/approval/actions";
+import { approveImage, rejectImage, retryUpload, undoReject, type ApprovalResult } from "@/app/approval/actions";
 
-/** What happened to an image on this card, for callers that keep their own state (the generate dialog). */
-export type ApprovalChange = "uploaded" | "rejected" | "uploadFailed";
+/** What happened to an image on this card, for callers that track it too (the generate dialog). */
+export type ApprovalChange = "uploaded" | "rejected" | "uploadFailed" | "undone";
+
+/** Where the image is on this card. "draft" also covers a rejection that was undone. */
+type CardState = "draft" | "uploaded" | "rejected" | "uploadFailed";
 
 type ApprovalCardProps = {
   imageId: string;
   /** True while the image is being uploaded, e.g. started from another tab. Shows no buttons, since the server refuses them. */
   uploading?: boolean;
-  /** True if the image is approved but its upload to Shopify failed. Shows Retry instead of Approve. */
+  /** True if the image is approved but its upload to Shopify failed when the card was loaded. Shows Retry instead of Approve. */
   uploadFailed: boolean;
-  /** When set, the card shows the result instead of the buttons. */
-  outcome?: "uploaded" | "rejected";
-  /** Called after Approve, Retry or Reject changed the image. The approval page leaves it out and refreshes instead. */
+  /** Called after Approve, Retry, Reject or Undo changed the image. */
   onChange?: (change: ApprovalChange) => void;
   /** Shown as the heading, e.g. "Packshot". */
   typeLabel: string;
@@ -40,7 +43,6 @@ export function ApprovalCard({
   imageId,
   uploading = false,
   uploadFailed,
-  outcome,
   onChange,
   typeLabel,
   headingLevel: Heading = "h2",
@@ -49,14 +51,26 @@ export function ApprovalCard({
   generatedUrl,
 }: ApprovalCardProps) {
   const productName = productTitle ?? "Deleted product";
+  // The card keeps its own state, so a handled image stays visible with its result until the next page load.
+  const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
+  const isUploaded = state === "uploaded";
+  const isRejected = state === "rejected";
 
-  function handleUpload(result: ApprovalResult) {
-    if (result.ok) onChange?.("uploaded");
-    else if (result.uploadFailed) onChange?.("uploadFailed");
+  function change(next: CardState, reported: ApprovalChange) {
+    setState(next);
+    onChange?.(reported);
   }
 
-  function handleReject(result: ApprovalResult) {
-    if (result.ok) onChange?.("rejected");
+  function handleUpload(result: ApprovalResult) {
+    if (result.ok) change("uploaded", "uploaded");
+    else if (result.uploadFailed) change("uploadFailed", "uploadFailed");
+  }
+
+  function handleRejectOrUndo(result: ApprovalResult) {
+    if (!result.ok) return;
+    // Undo always gives a draft, also for a failed upload that was rejected (see undoReject).
+    if (isRejected) change("draft", "undone");
+    else change("rejected", "rejected");
   }
 
   return (
@@ -103,15 +117,15 @@ export function ApprovalCard({
           <p className="typography-body-sm text-secondary">
             {productTitle ?? "This product was deleted in Shopify."}
           </p>
-          {/* Announced when it changes, because the buttons that were clicked disappear at the same time. */}
+          {/* Announced when it changes, so screen reader users hear the result of the button they clicked. */}
           <div aria-live="polite">
-            {outcome === "uploaded" ? (
+            {isUploaded ? (
               <Badge variant="success">Uploaded to Shopify</Badge>
-            ) : outcome === "rejected" ? (
+            ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
             ) : uploading ? (
               <Badge variant="warning">Uploading…</Badge>
-            ) : uploadFailed ? (
+            ) : state === "uploadFailed" ? (
               <Badge variant="error">Upload failed</Badge>
             ) : (
               // Hard-coded until the requirement checks exist.
@@ -120,25 +134,34 @@ export function ApprovalCard({
           </div>
         </div>
 
-        {!outcome && !uploading && (
+        {!uploading && (
           <div className="flex flex-col gap-2 @3xl:w-40">
             {/* One button that changes label and action, not two buttons swapped by a condition: React then keeps
                 its state when a failed Approve turns the card into "Upload failed", so the error stays visible. */}
             <ActionButton
-              action={uploadFailed ? retryUpload.bind(null, imageId) : approveImage.bind(null, imageId)}
+              action={state === "uploadFailed" ? retryUpload.bind(null, imageId) : approveImage.bind(null, imageId)}
               variant="primary"
-              label={uploadFailed ? "Retry upload" : "Approve"}
+              label={state === "uploadFailed" ? "Retry upload" : "Approve"}
               pendingLabel="Uploading…"
-              onResult={onChange && handleUpload}
+              onResult={handleUpload}
+              // A rejected image must be undone first; the server refuses to approve it.
+              disabled={isUploaded || isRejected}
             />
-            {/* Not wired up yet. Hidden on a failed upload, which is already approved. */}
-            {!uploadFailed && <Button variant="secondary">Generate again</Button>}
+            {/* Not wired up yet. Hidden on a failed upload, which is already approved. Disabled once handled;
+                may change when the button is wired up. */}
+            {state !== "uploadFailed" && (
+              <Button variant="secondary" disabled={isUploaded || isRejected}>
+                Generate again
+              </Button>
+            )}
+            {/* Reject turns into Undo on the same button, so keyboard focus stays on it after rejecting. */}
             <ActionButton
-              action={rejectImage.bind(null, imageId)}
+              action={isRejected ? undoReject.bind(null, imageId) : rejectImage.bind(null, imageId)}
               variant="secondary"
-              label="Reject"
-              pendingLabel="Rejecting…"
-              onResult={onChange && handleReject}
+              label={isRejected ? "Undo reject" : "Reject"}
+              pendingLabel={isRejected ? "Undoing…" : "Rejecting…"}
+              onResult={handleRejectOrUndo}
+              disabled={isUploaded}
             />
           </div>
         )}

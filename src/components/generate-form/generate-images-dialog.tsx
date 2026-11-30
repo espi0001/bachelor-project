@@ -392,28 +392,21 @@ export function GenerateImagesDialog({
                 <Button onClick={close}>Done</Button>
               </div>
             }
-            // Make the results keyboard-scrollable when no card has remaining actions.
+            // Make the results keyboard-scrollable when no card has an enabled button left. A rejected card still
+            // has Undo, so only an uploaded card counts as done.
             scrollLabel={
-              results.some(
-                (result) =>
-                  result.ok &&
-                  changes[result.imageId] !== "uploaded" &&
-                  changes[result.imageId] !== "rejected",
-              )
-                ? undefined
-                : "Results"
+              results.some((result) => result.ok && changes[result.imageId] !== "uploaded") ? undefined : "Results"
             }
           >
             <ul className="flex flex-col gap-4">
               {results.map((result) => {
-                const change = result.ok ? changes[result.imageId] : undefined;
                 return (
                   <li key={result.ok ? result.imageId : result.type}>
                     {result.ok ? (
                       <ApprovalCard
                         imageId={result.imageId}
-                        uploadFailed={change === "uploadFailed"}
-                        outcome={change === "uploadFailed" ? undefined : change}
+                        // A new image is always a draft. The card tracks a failed upload itself from here on.
+                        uploadFailed={false}
                         onChange={(next) => setChanges((current) => ({ ...current, [result.imageId]: next }))}
                         typeLabel={IMAGE_TYPE_LABELS[result.type]}
                         headingLevel="h3"
