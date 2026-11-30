@@ -87,7 +87,10 @@ async function OverviewContent({ searchParams }: Pick<PageProps<"/overview">, "s
     );
   }
 
-  const reviewed = products.map((product) => ({ product, issues: imageIssues(product.images) }));
+  const reviewed = products.map((product) => ({
+    product,
+    issues: imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage }),
+  }));
   const failing = reviewed.filter((row) => row.issues.some((issue) => issue.severity === "error"));
   const attention = reviewed.filter((row) => row.issues.some((issue) => issue.severity === "attention"));
   const withIssues = reviewed.filter((row) => row.issues.length > 0);

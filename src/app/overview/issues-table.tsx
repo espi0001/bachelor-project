@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Icon } from "@/components/ui/icon";
 import { productUrlId, type Product } from "@/lib/shopify/products";
-import { issueLabel, issueTitle, type ImageIssue } from "./image-requirements";
+import { issueLabel, type ImageIssue } from "./image-requirements";
 import {
   FILTER_LABEL,
   STATUS_LABEL,
@@ -71,8 +71,21 @@ export function IssuesTable({ rows, query }: IssuesTableProps) {
                 </th>
                 <td className="px-4 py-4 text-secondary dark:text-zinc-400">{STATUS_LABEL[product.status]}</td>
                 <td className="px-4 py-4 text-primary dark:text-zinc-100">{product.images.length}</td>
-                <td className="px-4 py-4 text-secondary dark:text-zinc-400" title={issueTitle(issues)}>
-                  {issueLabel(issues)}
+                <td className="px-4 py-4 text-secondary dark:text-zinc-400">
+                  {issues.length > 1 ? (
+                    <details>
+                      <summary className="cursor-pointer rounded-sm hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-instant-blue dark:hover:text-zinc-100 dark:focus-visible:outline-blue-400">
+                        {issueLabel(issues)}
+                      </summary>
+                      <ul className="mt-2 list-disc space-y-1 pl-4">
+                        {issues.map((issue) => (
+                          <li key={issue.text}>{issue.text}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : (
+                    issueLabel(issues)
+                  )}
                 </td>
                 <td className="px-4 py-4 text-right">
                   <ButtonLink href={`/products/${productUrlId(product.id)}`} variant="secondary">

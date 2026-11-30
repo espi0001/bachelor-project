@@ -20,6 +20,8 @@ export type Product = {
   handle: string;
   status: "ACTIVE" | "ARCHIVED" | "DRAFT" | "UNLISTED";
   images: ProductImage[];
+  /** True when Shopify has more media after this page, so the image list may be incomplete. */
+  mediaHasNextPage: boolean;
 };
 
 const PRODUCTS_PAGE_SIZE = 50;
@@ -51,6 +53,9 @@ const PRODUCT_FIELDS = /* GraphQL */ `
     handle
     status
     media(first: $imagesFirst) {
+      pageInfo {
+        hasNextPage
+      }
       nodes {
         ... on MediaImage {
           id
@@ -97,6 +102,7 @@ type ProductNode = {
   handle: string;
   status: Product["status"];
   media: {
+    pageInfo: { hasNextPage: boolean };
     nodes: {
       // Empty object for non-image media (video, 3D models).
       id?: string;
@@ -122,6 +128,7 @@ function toProduct(node: ProductNode): Product {
     title: node.title,
     handle: node.handle,
     status: node.status,
+    mediaHasNextPage: node.media.pageInfo.hasNextPage,
     images: node.media.nodes.flatMap((media) =>
       media.id && media.image
         ? [
