@@ -9,7 +9,7 @@ export type ProductImage = {
   id: string;
   url: string;
   altText: string | null;
-  /** Pixels. Null if Shopify hasn't finished processing the image yet. */
+  /** Pixels. Null when Shopify does not host the image, so the size is unknown. */
   width: number | null;
   height: number | null;
 };
@@ -22,6 +22,8 @@ export type Product = {
   /** Shopify Standard Product Taxonomy ID, e.g. "gid://shopify/TaxonomyCategory/aa-1". Null if the store set none. */
   categoryId: string | null;
   images: ProductImage[];
+  /** True when Shopify has more media after this page, so the image list may be incomplete. */
+  mediaHasNextPage: boolean;
 };
 
 const PRODUCTS_PAGE_SIZE = 50;
@@ -29,8 +31,8 @@ const PRODUCTS_PAGE_SIZE = 50;
 // single-product query gets every image in one request without paginating.
 const IMAGES_PER_PRODUCT = 250;
 // The list stays lower: Shopify rejects queries whose estimated cost is over 1,000 points, and the
-// estimate multiplies products by media. The list only needs the first image and the count.
-const IMAGES_PER_PRODUCT_IN_LIST = 50;
+// estimate multiplies products by media. Images after the first 50 are not returned.
+export const IMAGES_PER_PRODUCT_IN_LIST = 50;
 
 const PRODUCT_GID_PREFIX = "gid://shopify/Product/";
 
@@ -56,6 +58,9 @@ const PRODUCT_FIELDS = /* GraphQL */ `
       id
     }
     media(first: $imagesFirst) {
+      pageInfo {
+        hasNextPage
+      }
       nodes {
         ... on MediaImage {
           id
@@ -103,6 +108,7 @@ type ProductNode = {
   status: Product["status"];
   category: { id: string } | null;
   media: {
+    pageInfo: { hasNextPage: boolean };
     nodes: {
       // Empty object for non-image media (video, 3D models).
       id?: string;
@@ -128,6 +134,7 @@ function toProduct(node: ProductNode): Product {
     title: node.title,
     handle: node.handle,
     status: node.status,
+    mediaHasNextPage: node.media.pageInfo.hasNextPage,
     categoryId: node.category?.id ?? null,
     images: node.media.nodes.flatMap((media) =>
       media.id && media.image
