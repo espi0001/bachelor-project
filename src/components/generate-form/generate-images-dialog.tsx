@@ -50,7 +50,9 @@ export function GenerateImagesDialog({
   const titleRef = useRef<HTMLHeadingElement>(null);
   // Each type's Change button, so focus can go back to it when the user leaves the source picker.
   const changeButtonRefs = useRef<Partial<Record<ImageType, HTMLButtonElement | null>>>({});
-  const [selected, setSelected] = useState<ImageType[]>(["packshot"]);
+  const [selectedTypes, setSelectedTypes] = useState<ImageType[]>(["packshot"]);
+  // State survives a refresh of the product data, so a chosen type may no longer fit the product's category.
+  const selected = selectedTypes.filter((type) => imageTypes.includes(type));
   // The source per type, chosen separately for each. Starts as the product's first Shopify image, or none if it has
   // no images. Unchecking a type keeps its choice.
   const [sources, setSources] = useState<Record<ImageType, PickedSource | null>>(() => {
@@ -115,7 +117,7 @@ export function GenerateImagesDialog({
   }
 
   function toggle(type: ImageType, checked: boolean) {
-    setSelected((current) => (checked ? [...current, type] : current.filter((t) => t !== type)));
+    setSelectedTypes((current) => (checked ? [...current, type] : current.filter((t) => t !== type)));
   }
 
   async function generate() {
