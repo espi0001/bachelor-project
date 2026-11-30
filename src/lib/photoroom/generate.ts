@@ -21,8 +21,15 @@ const DEFAULT_LIFESTYLE_PROMPT =
  */
 const LIFESTYLE_BACKGROUND_MODEL = "background-studio-beta-2025-03-17";
 
-/** Space around the product, as a share of the image. The same for every image type, so they look alike. */
-const IMAGE_PADDING = "0.2";
+/**
+ * Space on each side of a packshot, as a share of the image. Leaves up to 84% of the width or height for the
+ * product, because Google recommends that the product fills 75-90% of the image.
+ * Docs: https://support.google.com/merchants/answer/6324350
+ */
+const PACKSHOT_PADDING = "0.08";
+
+/** Space on each side of the product in a lifestyle image without a model, so the scene has room. */
+const LIFESTYLE_PADDING = "0.2";
 
 /**
  * "Packshot" in our app: Photoroom's Ghost Mannequin, which redraws the garment without the model,
@@ -35,7 +42,7 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
     "ghostMannequin.mode": "ai.auto",
     "ghostMannequin.size": "PORTRAIT_HD_4_3",
     "background.color": "FFFFFF",
-    padding: IMAGE_PADDING,
+    padding: PACKSHOT_PADDING,
   });
 }
 
@@ -108,7 +115,7 @@ export function generateLifestyleImage(
       // Fixed placement instead of copying the source image's: the product is centred with space
       // around it in a portrait 3:4 image, the same format as the packshot.
       referenceBox: "subjectBox",
-      padding: IMAGE_PADDING,
+      padding: LIFESTYLE_PADDING,
       outputSize: "1536x2048",
     },
     { "pr-ai-background-model-version": LIFESTYLE_BACKGROUND_MODEL },
