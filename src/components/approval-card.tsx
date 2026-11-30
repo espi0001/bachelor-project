@@ -1,7 +1,7 @@
 'use client';
 /**
- * One generated image to approve, reject or un-reject: the original next to the generated image, its type, product
- * and actions. Used on the approval page and in the generate dialog's last step.
+ * One generated image to approve, reject or un-reject: the original next to the generated image (each can be
+ * enlarged), its type, product and actions. Used on the approval page and in the generate dialog's last step.
  */
 
 import { useState } from "react";
@@ -9,6 +9,7 @@ import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/action-button";
+import { ImagePreview } from "@/components/image-preview";
 import { approveImage, rejectImage, retryUpload, undoReject, type ApprovalResult } from "@/app/approval/actions";
 
 /** What happened to an image on this card, for callers that track it too (the generate dialog). */
@@ -37,7 +38,10 @@ type ApprovalCardProps = {
   generatedUrl: string | null;
 };
 
-const IMAGE_BOX_CLASSES = "aspect-square w-full rounded-md bg-subtle object-contain @3xl:w-44";
+/** The size an image takes in the card. On an enlargeable image it goes on the button around it. */
+const IMAGE_SIZE_CLASSES = "w-full @3xl:w-44";
+/** block: an inline image inside the button would leave a gap below it for text descenders. */
+const IMAGE_CLASSES = "block aspect-square w-full rounded-md bg-subtle object-contain";
 
 export function ApprovalCard({
   imageId,
@@ -51,6 +55,10 @@ export function ApprovalCard({
   generatedUrl,
 }: ApprovalCardProps) {
   const productName = productTitle ?? "Deleted product";
+  const originalAlt = `Original image of ${productName}`;
+  const generatedAlt = `Generated ${typeLabel.toLowerCase()} of ${productName}`;
+  // Shopify images go through the image optimizer. A signed Storage link expires, so it is not cached.
+  const isOriginalUnoptimized = !originalUrl?.startsWith("https://cdn.shopify.com/");
   // The card keeps its own state, so a handled image stays visible with its result until the next page load.
   const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
   const isUploaded = state === "uploaded";
@@ -81,15 +89,21 @@ export function ApprovalCard({
       <article className="flex flex-col gap-6 rounded-lg border border-default bg-surface p-6 @3xl:flex-row @3xl:items-center">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 @3xl:flex @3xl:gap-6">
           {originalUrl ? (
-            <Image
+            <ImagePreview
               src={originalUrl}
-              alt={`Original image of ${productName}`}
-              width={352}
-              height={352}
-              // Shopify images go through the image optimizer. A signed Storage link expires, so it is not cached.
-              unoptimized={!originalUrl.startsWith("https://cdn.shopify.com/")}
-              className={IMAGE_BOX_CLASSES}
-            />
+              alt={originalAlt}
+              unoptimized={isOriginalUnoptimized}
+              className={IMAGE_SIZE_CLASSES}
+            >
+              <Image
+                src={originalUrl}
+                alt={originalAlt}
+                width={352}
+                height={352}
+                unoptimized={isOriginalUnoptimized}
+                className={IMAGE_CLASSES}
+              />
+            </ImagePreview>
           ) : (
             <PreviewUnavailable />
           )}
@@ -99,14 +113,16 @@ export function ApprovalCard({
           </span>
           {generatedUrl ? (
             // unoptimized: a signed link expires, so the image optimizer should not fetch and cache it.
-            <Image
-              src={generatedUrl}
-              alt={`Generated ${typeLabel.toLowerCase()} of ${productName}`}
-              width={352}
-              height={352}
-              unoptimized
-              className={IMAGE_BOX_CLASSES}
-            />
+            <ImagePreview src={generatedUrl} alt={generatedAlt} unoptimized className={IMAGE_SIZE_CLASSES}>
+              <Image
+                src={generatedUrl}
+                alt={generatedAlt}
+                width={352}
+                height={352}
+                unoptimized
+                className={IMAGE_CLASSES}
+              />
+            </ImagePreview>
           ) : (
             <PreviewUnavailable />
           )}
@@ -174,7 +190,7 @@ export function ApprovalCard({
 function PreviewUnavailable() {
   return (
     <div
-      className={`${IMAGE_BOX_CLASSES} flex items-center justify-center p-2 text-center typography-caption text-secondary`}
+      className={`${IMAGE_SIZE_CLASSES} ${IMAGE_CLASSES} flex items-center justify-center p-2 text-center typography-caption text-secondary`}
     >
       Preview unavailable
     </div>
