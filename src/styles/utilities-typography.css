@@ -36,3 +36,9 @@
 @utility typography-caption {
     @apply text-base font-normal;
 }
+
+/* Caption/Small — 14 / 20 Regular. Not in the Figma style guide yet: secondary details such as a date on a card,
+   which should read smaller than the body text next to them. */
+@utility typography-caption-sm {
+    @apply text-sm font-normal;
+}

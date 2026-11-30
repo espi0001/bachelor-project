@@ -31,6 +31,8 @@ export type RegenerateResult =
       imageUrl: string | null;
       /** The new file's path, which the card sends with its next action (see STALE_IMAGE_ERROR). */
       storagePath: string;
+      /** When the new file was generated, so the card can update its date. */
+      generatedAt: Date;
     }
   | { ok: false; error: string };
 
@@ -457,21 +459,24 @@ export async function regenerateImage(
   // 6. Point the row at the new file, if it is still a draft or rejected and still has the file the user saw: it may
   // have been approved or generated again in another tab while Photoroom worked. Postgres checks the WHERE again on
   // the locked row, so of two runs at once only the first matches; the second deletes its own file and stops.
+  let generatedAt: Date;
   try {
-    const swapped = await sql`
+    const [swapped] = await sql<{ generated_at: Date }[]>`
       UPDATE generated_image gi
-      SET storage_path = ${newPath}, status = 'draft'
+      SET storage_path = ${newPath}, status = 'draft', generated_at = now()
       FROM store s
       WHERE gi.id = ${imageId}
         AND gi.store_id = s.id
         AND s.auth_org_id = ${orgId}
         AND gi.status IN ('draft', 'rejected')
         AND gi.storage_path = ${shownPath}
+      RETURNING gi.generated_at
     `;
-    if (swapped.count === 0) {
+    if (!swapped) {
       await deleteOrphan(newPath);
       return { ok: false, error: STALE_IMAGE_ERROR };
     }
+    generatedAt = swapped.generated_at;
   } catch (e) {
     console.error(`Saving the new file of image ${imageId} failed:`, e);
     await deleteOrphan(newPath);
@@ -485,11 +490,11 @@ export async function regenerateImage(
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url, storagePath: newPath };
+    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null, storagePath: newPath };
+    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt };
   }
 }
 
