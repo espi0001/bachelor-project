@@ -1,7 +1,7 @@
 'use client';
 /** Form on the Settings page where the store picks a lifestyle style and writes its visual tone of voice. */
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type SubmitEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/components/ui/error-message";
 import { LIFESTYLE_STYLE_IDS, LIFESTYLE_STYLES, type LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
@@ -28,18 +28,26 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
     saveVisualToneOfVoice,
     {},
   );
-  // Controlled on purpose: React resets an uncontrolled form after its action runs, which would put the
-  // old saved text back in the field. Also drives the character count. \r\n becomes \n, the same as the
+  // Controlled, so it can drive the character count and the "Saved." message. \r\n becomes \n, the same as the
   // save action does, so text saved before that fix still shows "Saved." after an unchanged save.
   const [text, setText] = useState((initialText ?? "").replace(/\r\n/g, "\n"));
-  // Controlled for the same reason as the text.
+  // Controlled, so it can be compared with the saved style.
   const [style, setStyle] = useState<LifestyleStyle | "">(initialStyle ?? "");
   // Only while the fields still hold what was saved. Editing after a save, or during one, hides it again.
   const isSaved =
     !isPending && state.savedText !== undefined && state.savedText === text.trim() && state.savedStyle === style;
 
+  // React resets a form after its action runs. That puts the radio buttons back to the style from page load,
+  // even though they are controlled. Running the action ourselves skips the reset.
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => formAction(formData));
+  }
+
   return (
-    <form action={formAction} className="flex flex-col gap-3">
+    // `action` is kept for submits made before the page has hydrated.
+    <form action={formAction} onSubmit={handleSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="storeId" value={storeId} />
       <fieldset className="flex flex-col gap-2">
         <legend className="typography-label text-primary dark:text-zinc-100">Style</legend>
