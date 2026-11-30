@@ -29,7 +29,7 @@ export function DialogStep({
     <div className="flex min-h-0 flex-1 flex-col">
       {/* On mobile there is no room to keep top and bottom fixed, so they scroll together with the list and only the
           footer stays. From sm up this wrapper does not scroll; the list below has its own scroll area. */}
-      <div className="flex min-h-0 flex-1 flex-col max-sm:-mx-1 max-sm:overflow-y-auto max-sm:px-1">
+      <div className="flex min-h-24 flex-1 flex-col max-sm:-mx-1 max-sm:overflow-y-auto max-sm:px-1 sm:contents">
         {top && <div className="shrink-0 pb-3">{top}</div>}
 
         {/* sm:min-h-24 keeps the list visible on low screens; the dialog itself scrolls instead.
