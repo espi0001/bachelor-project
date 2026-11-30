@@ -184,8 +184,13 @@ export function ApprovalCard({
               onResult={handleUpload}
               key={`${isRejected}-${isUploaded}`}
               // A rejected image must be undone first; the server refuses to approve it.
-              disabled={isUploaded || isRejected || isRegenerating}
+              disabled={isUploaded || isRejected || isRegenerating || (state !== "uploadFailed" && !imageUrl)}
             />
+            {state === "draft" && !imageUrl && !isRegenerating && (
+              <p className="typography-body-sm text-secondary">
+                Preview unavailable. Use Generate again to get a preview before approving.
+              </p>
+            )}
             {/* Hidden on a failed upload, which is already approved. Allowed on a rejected image: "not this one,
                 try again" is the natural next step after rejecting. */}
             {state !== "uploadFailed" && (
