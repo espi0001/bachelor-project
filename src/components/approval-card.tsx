@@ -1,19 +1,26 @@
 'use client';
 /**
- * One generated image to approve, reject or un-reject: the original next to the generated image (each can be
- * enlarged), its type, product and actions. Used on the approval page and in the generate dialog's last step.
+ * One generated image to approve, reject, un-reject or generate again: the original next to the generated image (each
+ * can be enlarged), its type, product and actions. Used on the approval page and in the generate dialog's last step.
  */
 
 import { useState } from "react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { ActionButton } from "@/components/action-button";
 import { ImagePreview } from "@/components/image-preview";
-import { approveImage, rejectImage, retryUpload, undoReject, type ApprovalResult } from "@/app/approval/actions";
+import {
+  approveImage,
+  regenerateImage,
+  rejectImage,
+  retryUpload,
+  undoReject,
+  type ApprovalResult,
+  type RegenerateResult,
+} from "@/app/approval/actions";
 
 /** What happened to an image on this card, for callers that track it too (the generate dialog). */
-export type ApprovalChange = "uploaded" | "rejected" | "uploadFailed" | "undone";
+export type ApprovalChange = "uploaded" | "rejected" | "uploadFailed" | "undone" | "regenerated";
 
 /** Where the image is on this card. "draft" also covers a rejection that was undone. */
 type CardState = "draft" | "uploaded" | "rejected" | "uploadFailed";
@@ -24,7 +31,7 @@ type ApprovalCardProps = {
   uploading?: boolean;
   /** True if the image is approved but its upload to Shopify failed when the card was loaded. Shows Retry instead of Approve. */
   uploadFailed: boolean;
-  /** Called after Approve, Retry, Reject or Undo changed the image. */
+  /** Called after Approve, Retry, Reject, Undo or Generate again changed the image. */
   onChange?: (change: ApprovalChange) => void;
   /** Shown as the heading, e.g. "Packshot". */
   typeLabel: string;
@@ -34,7 +41,7 @@ type ApprovalCardProps = {
   productTitle: string | null;
   /** A Shopify image, or a signed link to a source uploaded from the device. Null if that file is missing in Storage. */
   originalUrl: string | null;
-  /** Null if the file is missing in Storage, so no signed link could be made. */
+  /** Null if the file is missing in Storage, so no signed link could be made. Replaced on the card by Generate again. */
   generatedUrl: string | null;
 };
 
@@ -63,10 +70,24 @@ export function ApprovalCard({
   const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
   const isUploaded = state === "uploaded";
   const isRejected = state === "rejected";
+  // Generate again swaps the file on the same row, so the card swaps the image instead of the parent re-rendering it.
+  const [imageUrl, setImageUrl] = useState(generatedUrl);
+  // Approve and Reject wait while a new image is generated: the one they would act on is about to be replaced.
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  // Only used to tell screen reader users that a new image arrived, since the badge may not change.
+  const [lastChange, setLastChange] = useState<ApprovalChange | null>(null);
 
   function change(next: CardState, reported: ApprovalChange) {
     setState(next);
+    setLastChange(reported);
     onChange?.(reported);
+  }
+
+  function handleRegenerate(result: RegenerateResult) {
+    if (!result.ok) return;
+    setImageUrl(result.imageUrl);
+    // The new image has not been reviewed, so it is a draft again, also if the old one was rejected.
+    change("draft", "regenerated");
   }
 
   function handleUpload(result: ApprovalResult) {
@@ -111,11 +132,11 @@ export function ApprovalCard({
           <span aria-hidden="true" className="typography-heading-section text-secondary">
             →
           </span>
-          {generatedUrl ? (
+          {imageUrl ? (
             // unoptimized: a signed link expires, so the image optimizer should not fetch and cache it.
-            <ImagePreview src={generatedUrl} alt={generatedAlt} unoptimized className={IMAGE_SIZE_CLASSES}>
+            <ImagePreview src={imageUrl} alt={generatedAlt} unoptimized className={IMAGE_SIZE_CLASSES}>
               <Image
-                src={generatedUrl}
+                src={imageUrl}
                 alt={generatedAlt}
                 width={352}
                 height={352}
@@ -147,6 +168,7 @@ export function ApprovalCard({
               // Hard-coded until the requirement checks exist.
               <Badge variant="success">Label</Badge>
             )}
+            {lastChange === "regenerated" && <span className="sr-only">New image generated.</span>}
           </div>
         </div>
 
@@ -162,14 +184,20 @@ export function ApprovalCard({
               onResult={handleUpload}
               key={`${isRejected}-${isUploaded}`}
               // A rejected image must be undone first; the server refuses to approve it.
-              disabled={isUploaded || isRejected}
+              disabled={isUploaded || isRejected || isRegenerating}
             />
-            {/* Not wired up yet. Hidden on a failed upload, which is already approved. Disabled once handled;
-                may change when the button is wired up. */}
+            {/* Hidden on a failed upload, which is already approved. Allowed on a rejected image: "not this one,
+                try again" is the natural next step after rejecting. */}
             {state !== "uploadFailed" && (
-              <Button variant="secondary" disabled={isUploaded || isRejected}>
-                Generate again
-              </Button>
+              <ActionButton
+                action={regenerateImage.bind(null, imageId)}
+                variant="secondary"
+                label="Generate again"
+                pendingLabel="Generating…"
+                onResult={handleRegenerate}
+                onPendingChange={setIsRegenerating}
+                disabled={isUploaded}
+              />
             )}
             {/* Reject turns into Undo on the same button, so keyboard focus stays on it after rejecting. */}
             <ActionButton
@@ -178,7 +206,7 @@ export function ApprovalCard({
               label={isRejected ? "Undo reject" : "Reject"}
               pendingLabel={isRejected ? "Undoing…" : "Rejecting…"}
               onResult={handleRejectOrUndo}
-              disabled={isUploaded}
+              disabled={isUploaded || isRegenerating}
             />
           </div>
         )}
