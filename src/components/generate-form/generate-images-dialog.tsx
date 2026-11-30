@@ -34,6 +34,7 @@ export function GenerateImagesDialog({
   productTitle,
   imageTypes,
   sourceImages,
+  lifestyleHint,
   disabledReason,
 }: {
   productUrlId: string;
@@ -42,6 +43,8 @@ export function GenerateImagesDialog({
   imageTypes: readonly ImageType[];
   /** The product's images from Shopify, which the user can choose a source from. May be empty: then only upload works. */
   sourceImages: ProductImage[];
+  /** Shown under the Lifestyle type: which visual tone of voice the image will use. */
+  lifestyleHint: string;
   /** When set, the button is disabled and this text explains why. */
   disabledReason?: string;
 }) {
@@ -299,6 +302,7 @@ export function GenerateImagesDialog({
                 <ImageTypeOption
                   key={type}
                   label={IMAGE_TYPE_LABELS[type]}
+                  hint={type === "lifestyleImage" ? lifestyleHint : undefined}
                   checked={selected.includes(type)}
                   onCheckedChange={(checked) => toggle(type, checked)}
                   source={previewOf(sources[type])}

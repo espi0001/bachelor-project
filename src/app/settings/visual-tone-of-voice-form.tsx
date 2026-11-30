@@ -51,9 +51,6 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
       <input type="hidden" name="storeId" value={storeId} />
       <fieldset className="flex flex-col gap-2">
         <legend className="typography-label text-primary dark:text-zinc-100">Style</legend>
-        <p id="lifestyle-style-hint" className="typography-body-sm text-secondary dark:text-zinc-400">
-          Sets the look of your lifestyle images. Packshots and on-model images are not affected.
-        </p>
         <div className="grid gap-2 sm:grid-cols-2">
           {STYLE_OPTIONS.map((option) => (
             <label
@@ -66,7 +63,6 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
                 value={option.value}
                 checked={style === option.value}
                 onChange={() => setStyle(option.value)}
-                aria-describedby="lifestyle-style-hint"
                 className="mt-1 accent-instant-blue"
               />
               <span className="flex flex-col">
@@ -80,11 +76,11 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
 
       <div className="flex flex-col gap-1">
         <label htmlFor="visual-tone-of-voice" className="typography-label text-primary dark:text-zinc-100">
-          Visual tone of voice
+          Your own details (optional)
         </label>
         <p id="visual-tone-of-voice-hint" className="typography-body-sm text-secondary dark:text-zinc-400">
-          Optional. Add details to the style, like colours or things to avoid. With no style, describe the whole
-          look: mood, light, background and colours.
+          Add to the style above, for example colours. If you chose No style, describe the whole look: mood, light,
+          background and colours.
         </p>
         <textarea
           id="visual-tone-of-voice"

@@ -19,6 +19,7 @@ export type SourcePreview = {
 
 export function ImageTypeOption({
   label,
+  hint,
   checked,
   onCheckedChange,
   source,
@@ -27,6 +28,8 @@ export function ImageTypeOption({
 }: {
   /** Shown next to the checkbox, e.g. "Packshot". */
   label: string;
+  /** A short explanation under the label, e.g. what decides how the image looks. */
+  hint?: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   /** The image this type is generated from. Null until one is chosen (a product without Shopify images). */
@@ -37,6 +40,7 @@ export function ImageTypeOption({
   changeButtonRef?: Ref<HTMLButtonElement>;
 }) {
   const labelId = useId();
+  const hintId = useId();
 
   return (
     <div>
@@ -48,6 +52,7 @@ export function ImageTypeOption({
             type="checkbox"
             checked={checked}
             onChange={(e) => onCheckedChange(e.currentTarget.checked)}
+            aria-describedby={hint ? hintId : undefined}
             className="peer size-5 cursor-pointer appearance-none rounded border border-zinc-500 bg-surface focus-ring checked:border-transparent checked:bg-brand dark:border-zinc-400"
           />
           <Icon
@@ -58,6 +63,11 @@ export function ImageTypeOption({
         </span>
         <span id={labelId}>{label}</span>
       </label>
+      {hint && (
+        <p id={hintId} className="ml-8 typography-body-sm text-secondary dark:text-zinc-400">
+          {hint}
+        </p>
+      )}
 
       {checked && (
         <div className="mt-2 flex items-center gap-3 rounded-lg border border-default p-3 sm:ml-8 sm:gap-4">
