@@ -7,8 +7,13 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
-import { isImageType, type ImageType } from "@/lib/image-types";
-import { generateLifestyleImage, generatePackshot } from "@/lib/photoroom/generate";
+import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
+import {
+  generateLifestyleImage,
+  generateOnModel,
+  generatePackshot,
+} from "@/lib/photoroom/generate";
+import { isLifestyleStyle, type LifestyleSettings } from "@/lib/photoroom/lifestyle-styles";
 import type { PhotoroomResult } from "@/lib/photoroom/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { getProduct, productIdFromUrl, productUrlId } from "@/lib/shopify/products";
@@ -52,14 +57,15 @@ export type SourceImageUploadResult =
 
 type Generator = (
   image: Blob,
-  visualToneOfVoice: string | null,
+  lifestyle: LifestyleSettings,
   categoryId: string | null,
 ) => Promise<PhotoroomResult>;
 
-// Only lifestyle images use the visual tone of voice and the category (apparel goes on a model).
-// A packshot must look neutral, whatever the store's style or the product type.
+// Only lifestyle images use the lifestyle style, the visual tone of voice and the category (apparel goes on a model).
+// Packshots and on-model images must look neutral, whatever the store's style.
 const generators: Record<ImageType, Generator> = {
   packshot: generatePackshot,
+  onModel: generateOnModel,
   lifestyleImage: generateLifestyleImage,
 };
 
@@ -135,8 +141,10 @@ export async function generateImage(
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    const [store] = await sql<{ id: string; shopify_domain: string; visual_tone_of_voice: string | null }[]>`
-      SELECT id, shopify_domain, visual_tone_of_voice FROM store WHERE auth_org_id = ${orgId} LIMIT 1
+    const [store] = await sql<
+      { id: string; shopify_domain: string; lifestyle_style: string | null; visual_tone_of_voice: string | null }[]
+    >`
+      SELECT id, shopify_domain, lifestyle_style, visual_tone_of_voice FROM store WHERE auth_org_id = ${orgId} LIMIT 1
     `;
     if (!store) return { ok: false, error: "No store connected." };
 
@@ -144,12 +152,22 @@ export async function generateImage(
     const product = await getProduct(store.shopify_domain, productId);
     if (!product) return { ok: false, error: "The product was not found in your store." };
 
+    // The category comes from Shopify, not the browser. It may also have changed since the page was loaded.
+    if (!imageTypesForCategory(product.categoryId).includes(type)) {
+      return { ok: false, error: "This image type does not fit the product's category. Reload the page." };
+    }
+
     const source = await resolveSource(sourceFromBrowser, store.id, product);
     if (!source) return { ok: false, error: "Source image not found." };
     sourceImageUrl = source.previewUrl;
 
     // 4. Generate.
-    const result = await generators[type](source.photoroomImage, store.visual_tone_of_voice, product.categoryId);
+    // A style id the code no longer knows (renamed or removed) counts as no style.
+    const lifestyle: LifestyleSettings = {
+      style: isLifestyleStyle(store.lifestyle_style) ? store.lifestyle_style : null,
+      visualToneOfVoice: store.visual_tone_of_voice,
+    };
+    const result = await generators[type](source.photoroomImage, lifestyle, product.categoryId);
 
     // 5. Save the file. The path starts with the store, and the random name means it cannot be guessed.
     // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.

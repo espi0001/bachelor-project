@@ -6,7 +6,7 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
-import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
+import { IMAGE_TYPE_ALT_TEXTS, isImageType } from "@/lib/image-types";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { addProductImage, removeProductImage } from "@/lib/shopify/media";
 import { getProductTitles } from "@/lib/shopify/products";
@@ -163,7 +163,7 @@ async function sendToShopify(
     if (!url) throw new Error(`No signed link returned for ${image.storage_path}`);
 
     // BA-153: the alt text says the image is AI-generated, so shoppers and screen reader users can tell.
-    const typeLabel = isImageType(image.type) ? IMAGE_TYPE_LABELS[image.type] : image.type;
+    const typeLabel = isImageType(image.type) ? IMAGE_TYPE_ALT_TEXTS[image.type] : image.type;
     const mediaId = await addProductImage(
       image.shopify_domain,
       image.shopify_product_id,

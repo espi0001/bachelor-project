@@ -32,11 +32,14 @@ const STEPS: { status: Status; label: string }[] = [
 export function GenerateImagesDialog({
   productUrlId,
   productTitle,
+  imageTypes,
   sourceImages,
   disabledReason,
 }: {
   productUrlId: string;
   productTitle: string;
+  /** The types that fit the product's category. The server checks the choice again. */
+  imageTypes: readonly ImageType[];
   /** The product's images from Shopify, which the user can choose a source from. May be empty: then only upload works. */
   sourceImages: ProductImage[];
   /** When set, the button is disabled and this text explains why. */
@@ -290,7 +293,7 @@ export function GenerateImagesDialog({
           >
             {/* A group instead of a fieldset, because its heading sits in the fixed part above the scroll area. */}
             <div role="group" aria-labelledby="image-types-heading" className="flex flex-col gap-3">
-              {IMAGE_TYPES.map((type) => (
+              {imageTypes.map((type) => (
                 <ImageTypeOption
                   key={type}
                   label={IMAGE_TYPE_LABELS[type]}

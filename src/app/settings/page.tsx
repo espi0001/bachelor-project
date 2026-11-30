@@ -1,4 +1,4 @@
-/** Settings page: tabs for the store connection, the organization's members and the visual tone of voice. */
+/** Settings page: tabs for the store connection, the organization's members and the lifestyle style and visual tone of voice. */
 
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
@@ -6,6 +6,7 @@ import { getStoreForOrg } from "@/lib/store";
 import { PageHeader } from "@/components/page-header";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
 import { ADMIN_ROLE } from "@/lib/roles";
+import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import { StoreConnectionCard } from "./store-connection-card";
 import { OrganizationCard } from "./organization-card";
 import { SettingsCard } from "./settings-card";
@@ -64,11 +65,15 @@ async function SettingsContent() {
           content: (
             <SettingsCard
               title="Visual tone of voice"
-              description="How your lifestyle images should look. It is sent with every lifestyle image you generate."
+              description="How your lifestyle images should look. Pick a style, and add your own details if you like."
             >
               {/* The text is saved on the store row, so it needs a connected store. */}
               {store ? (
-                <VisualToneOfVoiceForm storeId={store.id} initialText={store.visual_tone_of_voice} />
+                <VisualToneOfVoiceForm
+                  storeId={store.id}
+                  initialStyle={isLifestyleStyle(store.lifestyle_style) ? store.lifestyle_style : null}
+                  initialText={store.visual_tone_of_voice}
+                />
               ) : (
                 <ConnectStorePrompt description="Connect a store to set its visual tone of voice" />
               )}

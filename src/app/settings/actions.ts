@@ -1,5 +1,5 @@
 'use server';
-/** Server actions for the Settings page: saving the visual tone of voice and disconnecting the organization's store. */
+/** Server actions for the Settings page: saving the lifestyle style and visual tone of voice, and disconnecting the organization's store. */
 
 import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
@@ -7,6 +7,7 @@ import { sql } from '@/lib/db';
 import { forgetAccessToken } from '@/lib/shopify/client';
 import { deleteGeneratedImages, deleteSourceImages } from '@/lib/supabase/storage';
 import { ADMIN_ROLE } from '@/lib/roles';
+import { isLifestyleStyle, type LifestyleStyle } from '@/lib/photoroom/lifestyle-styles';
 import { VISUAL_TONE_OF_VOICE_MAX_LENGTH } from './visual-tone-of-voice';
 
 export type DisconnectStoreState = { error?: string };
@@ -15,11 +16,13 @@ export type SaveVisualToneOfVoiceState = {
   error?: string;
   /** The text as saved (trimmed, '' when cleared), so the form can tell whether the draft is still saved. */
   savedText?: string;
+  /** The style as saved ('' when none), for the same reason. */
+  savedStyle?: LifestyleStyle | '';
 };
 
 /**
- * Saves the visual tone of voice on the organization's store. An empty text clears it, and generation
- * then uses the default prompt. Needs a connected store, because the text is deleted with the store.
+ * Saves the lifestyle style and the visual tone of voice on the organization's store. An empty value clears
+ * either; with neither, generation uses the default prompt. Needs a connected store, because the text is deleted with the store.
  * Every member may save it, unlike disconnecting the store, which is admin-only.
  */
 export async function saveVisualToneOfVoice(
@@ -41,9 +44,16 @@ export async function saveVisualToneOfVoice(
     return { error: `Keep the text under ${VISUAL_TONE_OF_VOICE_MAX_LENGTH} characters.` };
   }
 
+  // '' is the "No style" option. Anything else must be one of our ids, because the browser can send any value.
+  const styleFromForm = String(formData.get('lifestyleStyle') ?? '');
+  if (styleFromForm !== '' && !isLifestyleStyle(styleFromForm)) {
+    return { error: 'Choose one of the styles.' };
+  }
+  const style = styleFromForm === '' ? null : styleFromForm;
+
   try {
     const updated = await sql`
-      UPDATE store SET visual_tone_of_voice = ${text || null}
+      UPDATE store SET lifestyle_style = ${style}, visual_tone_of_voice = ${text || null}
       WHERE id = ${storeId} AND auth_org_id = ${orgId}
       RETURNING id
     `;
@@ -55,7 +65,7 @@ export async function saveVisualToneOfVoice(
     return { error: 'The visual tone of voice could not be saved. Try again.' };
   }
 
-  return { savedText: text };
+  return { savedText: text, savedStyle: style ?? '' };
 }
 
 /**

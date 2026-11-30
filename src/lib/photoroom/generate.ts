@@ -3,10 +3,12 @@
  */
 
 import "server-only";
+import { isApparel } from "@/lib/image-types";
 import { photoroomEdit, type PhotoroomResult } from "./client";
+import { LIFESTYLE_STYLES, type LifestyleSettings } from "./lifestyle-styles";
 
 /**
- * Used when the store has no visual tone of voice, so a lifestyle image can still be generated.
+ * Used when the store has neither a lifestyle style nor a visual tone of voice, so a lifestyle image can still be generated.
  * Photoroom expands short prompts itself (background.expandPrompt is on by default).
  */
 const DEFAULT_LIFESTYLE_PROMPT =
@@ -21,17 +23,6 @@ const LIFESTYLE_BACKGROUND_MODEL = "background-studio-beta-2025-03-17";
 
 /** Space around the product, as a share of the image. The same for every image type, so they look alike. */
 const IMAGE_PADDING = "0.2";
-
-/**
- * "Apparel & Accessories" in Shopify's Standard Product Taxonomy: clothing, clothing accessories (caps,
- * scarves), shoes, bags and jewellery. Subcategories add "-<n>" to the ID, e.g. ".../aa-2-17-1".
- */
-const APPAREL_CATEGORY_ID = "gid://shopify/TaxonomyCategory/aa";
-
-/** True if the product is something a person wears or carries, so its lifestyle image shows it on a model. */
-function isApparel(categoryId: string | null): boolean {
-  return categoryId === APPAREL_CATEGORY_ID || (categoryId?.startsWith(`${APPAREL_CATEGORY_ID}-`) ?? false);
-}
 
 /**
  * "Packshot" in our app: Photoroom's Ghost Mannequin, which redraws the garment without the model,
@@ -49,32 +40,71 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
 }
 
 /**
- * "Lifestyle image" in our app, chosen from the product's Shopify category:
- * - Apparel & Accessories (clothing, caps, shoes, bags, jewellery): Photoroom's Virtual Model puts the
- *   product on an AI model in a scene. Photoroom picks the model, scene and pose. Photoroom documents it
- *   for clothing, so accessories may look less good. Docs: https://docs.photoroom.com/image-editing-api-plus-plan/virtual-model
- * - Anything else, or no category: the product cut out of the chosen source image and placed in a
- *   new, realistic AI scene described by the store's visual tone of voice (a neutral prompt if none).
- *   Docs: https://docs.photoroom.com/image-editing-api-plus-plan/positioning
- * Works from any source image, not only a packshot.
+ * Joins the style's prompt and the store's own text. Either may be missing. Returns `null` when both are.
+ * The style comes first, so Photoroom reads the setting before the store's extra details.
+ */
+function joinPrompt(stylePrompt: string | undefined, visualToneOfVoice: string | null): string | null {
+  const parts = [stylePrompt, visualToneOfVoice?.trim()].filter((part): part is string => Boolean(part));
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+/**
+ * Options shared by every image on a model: Photoroom's Virtual Model puts the product on an AI model in a scene.
+ * Photoroom documents it for clothing, so accessories may look less good.
+ * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/virtual-model
+ */
+const ON_MODEL_OPTIONS = {
+  "virtualModel.mode": "ai.auto",
+  // Portrait 3:4, the same format as the packshot.
+  "virtualModel.size": "PORTRAIT_HD_4_3",
+  // Without these two, Photoroom removes the background, and with it the scene it just made.
+  removeBackground: "false",
+  referenceBox: "originalImage",
+};
+
+/**
+ * "On model" in our app, for apparel: the product on an AI model in a neutral studio. Like a packshot it ignores
+ * the store's style and visual tone of voice, so every product looks alike.
+ */
+export function generateOnModel(image: Blob): Promise<PhotoroomResult> {
+  return photoroomEdit(image, { ...ON_MODEL_OPTIONS, "virtualModel.scene.preset.name": "studio" });
+}
+
+/**
+ * The lifestyle image of apparel: the product on an AI model in the scene of the store's lifestyle
+ * style. Without a style, Photoroom picks the scene and pose at random.
+ */
+function generateApparelLifestyleImage(image: Blob, lifestyle: LifestyleSettings): Promise<PhotoroomResult> {
+  const style = lifestyle.style ? LIFESTYLE_STYLES[lifestyle.style] : undefined;
+  const options: Record<string, string> = { ...ON_MODEL_OPTIONS };
+  if (style) {
+    options["virtualModel.scene.preset.name"] = style.virtualModel.scene;
+    options["virtualModel.pose"] = style.virtualModel.pose;
+  }
+  const prompt = joinPrompt(style?.virtualModel.prompt, lifestyle.visualToneOfVoice);
+  if (prompt) options["virtualModel.prompt"] = prompt;
+  return photoroomEdit(image, options);
+}
+
+/**
+ * "Lifestyle" in our app. Apparel is shown on an AI model (see generateApparelLifestyleImage). Anything else, or a
+ * product with no category, is cut out of the chosen source image and placed in a new, realistic AI scene described
+ * by the lifestyle style plus the visual tone of voice (a neutral prompt if neither). Works from any source image, not only a packshot.
+ * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/positioning
  */
 export function generateLifestyleImage(
   image: Blob,
-  visualToneOfVoice: string | null,
+  lifestyle: LifestyleSettings,
   categoryId: string | null,
 ): Promise<PhotoroomResult> {
-  if (isApparel(categoryId)) {
-    return photoroomEdit(image, {
-      "virtualModel.mode": "ai.auto",
-      // Portrait 3:4, the same format as the packshot.
-      "virtualModel.size": "PORTRAIT_HD_4_3",
-    });
-  }
+  if (isApparel(categoryId)) return generateApparelLifestyleImage(image, lifestyle);
+
+  const style = lifestyle.style ? LIFESTYLE_STYLES[lifestyle.style] : undefined;
 
   return photoroomEdit(
     image,
     {
-      "background.prompt": visualToneOfVoice || DEFAULT_LIFESTYLE_PROMPT,
+      "background.prompt": joinPrompt(style?.backgroundPrompt, lifestyle.visualToneOfVoice) ?? DEFAULT_LIFESTYLE_PROMPT,
       // Fixed placement instead of copying the source image's: the product is centred with space
       // around it in a portrait 3:4 image, the same format as the packshot.
       referenceBox: "subjectBox",
