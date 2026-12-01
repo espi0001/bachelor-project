@@ -21,8 +21,11 @@ const DEFAULT_LIFESTYLE_PROMPT =
  */
 const LIFESTYLE_BACKGROUND_MODEL = "background-studio-beta-2025-03-17";
 
+/** The plain background of packshots and on-model images. */
+const NEUTRAL_BACKGROUND_COLOR = "FFFFFF";
+
 /**
- * Space on each side of a packshot, as a share of the image. Leaves up to 84% of the width or height for the
+ * Space on each side of a packshot or on-model image, as a share of the image. Leaves up to 84% of the width or height for the
  * product, because Google recommends that the product fills 75-90% of the image.
  * Docs: https://support.google.com/merchants/answer/6324350
  */
@@ -41,7 +44,7 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
   return photoroomEdit(image, {
     "ghostMannequin.mode": "ai.auto",
     "ghostMannequin.size": "PORTRAIT_HD_4_3",
-    "background.color": "FFFFFF",
+    "background.color": NEUTRAL_BACKGROUND_COLOR,
     padding: PACKSHOT_PADDING,
   });
 }
@@ -56,25 +59,37 @@ function joinPrompt(stylePrompt: string | undefined, visualToneOfVoice: string |
 }
 
 /**
- * Options shared by every image on a model: Photoroom's Virtual Model puts the product on an AI model in a scene.
+ * Options shared by every image on a model: Photoroom's Virtual Model shows the product on an AI model.
  * Photoroom documents it for clothing, so accessories may look less good.
  * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/virtual-model
  */
-const ON_MODEL_OPTIONS = {
+const VIRTUAL_MODEL_OPTIONS = {
   "virtualModel.mode": "ai.auto",
   // Portrait 3:4, the same format as the packshot.
   "virtualModel.size": "PORTRAIT_HD_4_3",
-  // Without these two, Photoroom removes the background, and with it the scene it just made.
-  removeBackground: "false",
-  referenceBox: "originalImage",
 };
 
 /**
- * "On model" in our app, for apparel: the product on an AI model in a neutral studio. Like a packshot it ignores
- * the store's style and visual tone of voice, so every product looks alike.
+ * Says only what to show, never what to avoid. An even studio makes the cutout in generateOnModel clean.
+ */
+const ON_MODEL_PROMPT =
+  "e-commerce catalogue photo, relaxed natural pose facing the camera, plain seamless light studio backdrop, soft even light";
+
+/**
+ * "On model" in our app, for apparel: the product on an AI model on the same plain background as a packshot. Like a
+ * packshot it ignores the store's style and visual tone of voice, so every product looks alike.
+ * The scene Photoroom makes is removed (its default) and replaced with a fixed colour, because the "studio" scene
+ * preset alone did not give a neutral background.
  */
 export function generateOnModel(image: Blob): Promise<PhotoroomResult> {
-  return photoroomEdit(image, { ...ON_MODEL_OPTIONS, "virtualModel.scene.preset.name": "studio" });
+  return photoroomEdit(image, {
+    ...VIRTUAL_MODEL_OPTIONS,
+    "virtualModel.scene.preset.name": "studio",
+    "virtualModel.pose": "standing",
+    "virtualModel.prompt": ON_MODEL_PROMPT,
+    "background.color": NEUTRAL_BACKGROUND_COLOR,
+    padding: PACKSHOT_PADDING,
+  });
 }
 
 /**
@@ -83,7 +98,12 @@ export function generateOnModel(image: Blob): Promise<PhotoroomResult> {
  */
 function generateApparelLifestyleImage(image: Blob, lifestyle: LifestyleSettings): Promise<PhotoroomResult> {
   const style = lifestyle.style ? LIFESTYLE_STYLES[lifestyle.style] : undefined;
-  const options: Record<string, string> = { ...ON_MODEL_OPTIONS };
+  const options: Record<string, string> = {
+    ...VIRTUAL_MODEL_OPTIONS,
+    // Without these two, Photoroom removes the background, and with it the scene it just made.
+    removeBackground: "false",
+    referenceBox: "originalImage",
+  };
   if (style) {
     options["virtualModel.scene.preset.name"] = style.virtualModel.scene;
     options["virtualModel.pose"] = style.virtualModel.pose;

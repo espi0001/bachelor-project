@@ -21,7 +21,7 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Livsstilsbillede** (`lifestyleImage`) – et billede, der viser produktet i brug eller i et miljø. Tøj og accessories vises på en AI-model. I appen: "Lifestyle".
 *Undgå:* stemningsbillede, lifestyle-billede
 
-**Modelbillede** (`onModel`) – et billede af tøj eller accessories på en AI-model i et neutralt studie. I appen: "On model".
+**Modelbillede** (`onModel`) – et billede af tøj eller accessories på en AI-model på en neutral, ensfarvet baggrund, ligesom et packshot. I appen: "On model".
 *Undgå:* studiebillede
 
 **Packshot** (`packshot`) – et billede af produktet alene på en neutral baggrund.
