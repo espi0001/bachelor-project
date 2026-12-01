@@ -1,5 +1,5 @@
 /**
- * Products page: shows the products from the Shopify store connected to the active org as a table.
+ * Products page: shows the products from the Shopify store connected to the active org in a searchable table.
  */
 
 import { Suspense } from "react";
@@ -10,6 +10,7 @@ import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts } from "@/lib/shopify/products";
 import { ProductRow } from "@/components/product-row";
+import { SearchableProductTable } from "./searchable-product-table";
 
 export const metadata = {
   title: "Products",
@@ -62,29 +63,11 @@ async function ProductList() {
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-black/10 dark:border-white/15">
-      <table className="w-full text-left text-sm">
-        <caption className="px-6 py-5 text-left text-lg font-semibold">
-          {products.length} product{products.length === 1 ? "" : "s"}
-        </caption>
-        <thead className="bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-          <tr>
-            <th scope="col" className="px-6 py-3 font-medium">Product</th>
-            <th scope="col" className="px-6 py-3 font-medium">Images</th>
-            <th scope="col" className="px-6 py-3 font-medium">Google</th>
-            <th scope="col" className="px-6 py-3 font-medium">Meta</th>
-            <th scope="col" className="px-6 py-3 font-medium">Issue</th>
-            <th scope="col" className="px-6 py-3">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {products.map((product) => (
-            <ProductRow key={product.id} product={product} />
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <SearchableProductTable
+      products={products.map((product) => ({
+        title: product.title,
+        row: <ProductRow key={product.id} product={product} />,
+      }))}
+    />
   );
 }
