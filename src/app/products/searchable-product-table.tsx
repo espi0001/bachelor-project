@@ -59,7 +59,7 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
 
   let status = "";
   if (!hasMatches) status = `No products match “${searchText}”.`;
-  else if (isSearching || pageCount > 1) status = rangeLabel;
+  else status = rangeLabel;
 
   return (
     <div className="flex flex-col gap-6">
