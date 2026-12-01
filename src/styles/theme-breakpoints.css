@@ -1,0 +1,5 @@
+/* Breakpoint tokens, added to Tailwind's own. In rem, like Tailwind's, or they would sort in the wrong order. */
+@theme {
+    /* 547px: the product list shows cards up to and including 546px, and rows from here up. */
+    --breakpoint-rows: 34.1875rem;
+}

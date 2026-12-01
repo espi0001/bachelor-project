@@ -16,7 +16,7 @@ export default function WelcomePage() {
         <div className="flex flex-col gap-1">
           <h1 className="typography-heading-page text-primary dark:text-zinc-100">Welcome to Instant · Images</h1>
           <p className="typography-body text-secondary dark:text-zinc-400">
-            Connect your store so we can check your product images against the requirements from Google and Meta.
+            Connect your store so we can check your product images against the requirements from Google.
           </p>
         </div>
         <ConnectStorePrompt />

@@ -1,5 +1,5 @@
 "use client";
-/** The products table, split into pages, with search by product name and filters (Figma "Products", 153:859). */
+/** The products as a list (cards, or rows from 547px up), split into pages with search and filters (Figma "Products", 497:1983 and 497:2409). */
 
 import { useRef, useState, type ReactNode } from "react";
 import { ProductFilterBar } from "@/components/product-filter-bar";
@@ -13,11 +13,12 @@ import {
   type ProductFilters,
 } from "@/lib/product-filters";
 import type { Product } from "@/lib/shopify/products";
+import { ProductListHeader } from "./product-list-header";
 import { PAGE_SIZES, ProductPagination, type PageSize } from "./product-pagination";
 
 type SearchableProductTableProps = {
-  /** Each row is rendered on the server, because ProductRow imports server-only code. Needs a key. */
-  products: { title: string; status: Product["status"]; issues: ImageIssue[]; row: ReactNode }[];
+  /** Each card is rendered on the server, because ProductCard imports server-only code. Needs a key. */
+  products: { title: string; status: Product["status"]; issues: ImageIssue[]; card: ReactNode }[];
 };
 
 /** 1250 → "1,250". The locale is fixed, so the server and the browser write the same text. */
@@ -146,34 +147,19 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
       </div>
 
       {hasMatches && (
-        <div className="rounded-xl border border-black/10 dark:border-white/15">
+        <div className="rows:rounded-lg rows:border rows:border-default rows:bg-surface rows:pt-4 rows:dark:border-white/15 rows:dark:bg-zinc-950">
           <h2
             ref={headingRef}
             tabIndex={-1}
-            className="scroll-mt-20 px-4 py-5 typography-heading-section outline-none sm:px-6"
+            className="scroll-mt-20 pb-3 typography-heading-section outline-none rows:px-4 xl:px-5"
           >
             {isSearching || isFiltering ? `${formatNumber(matches.length)} of ${countLabel(products.length)}` : countLabel(products.length)}
           </h2>
-          {/* Only the table scrolls sideways, so the count and the page buttons stay in view on phones.
-              `relative` keeps the sr-only texts inside the scroll area. */}
-          <div className="relative overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">Products</caption>
-              <thead className="bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-                <tr>
-                  <th scope="col" className="px-6 py-3 font-medium">Product</th>
-                  <th scope="col" className="px-6 py-3 font-medium">Images</th>
-                  <th scope="col" className="px-6 py-3 font-medium">Google</th>
-                  <th scope="col" className="px-6 py-3 font-medium">Meta</th>
-                  <th scope="col" className="px-6 py-3 font-medium">Issue</th>
-                  <th scope="col" className="px-6 py-3">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>{visible.map(({ row }) => row)}</tbody>
-            </table>
-          </div>
+          <ProductListHeader />
+          {/* Safari drops the list role from lists without bullets, so it is set here. */}
+          <ul role="list" aria-label="Products" className="flex flex-col gap-2 rows:gap-0">
+            {visible.map(({ card }) => card)}
+          </ul>
           <ProductPagination
             currentPage={currentPage}
             pageCount={pageCount}

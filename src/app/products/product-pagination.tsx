@@ -1,4 +1,4 @@
-/** The bar below the products table: the range shown, products per page, and previous, page number and next buttons. */
+/** The bar below the products list: the range shown, products per page, and previous, page number and next buttons. */
 
 import type { ComponentProps } from "react";
 import { Icon } from "@/components/ui/icon";
@@ -33,7 +33,7 @@ export function ProductPagination({
 }: ProductPaginationProps) {
   return (
     // Stacked and centered on phones, one row from md up.
-    <div className="flex flex-col items-center gap-3 border-t border-default px-2 py-3 typography-label-sm md:flex-row md:justify-between md:px-6 dark:border-white/15">
+    <div className="flex flex-col items-center gap-3 py-3 typography-label-sm md:flex-row md:justify-between rows:border-t rows:border-default rows:px-4 rows:dark:border-white/15 xl:px-5">
         <div className="flex items-center gap-1">
           <label htmlFor="products-per-page" className="text-primary dark:text-zinc-100">
             Results per page

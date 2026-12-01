@@ -1,5 +1,5 @@
 "use client";
-/** The product filters as a row of dropdowns. Used above the products table; the caller owns the chosen filters. */
+/** The product filters as a row of dropdowns. Used above the product list; the caller owns the chosen filters. */
 
 import type { Ref } from "react";
 import { FILTER_LABEL, STATUS_FILTERS } from "@/app/overview/overview-query";
