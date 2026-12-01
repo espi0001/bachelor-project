@@ -1,11 +1,12 @@
 /**
- * Products page: shows the products from the Shopify store connected to the active org in a searchable table.
+ * Products page: shows the products from the Shopify store connected to the active org in a table with search and filters.
  */
 
 import { Suspense } from "react";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
+import { imageIssues } from "@/app/overview/image-requirements";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts } from "@/lib/shopify/products";
@@ -66,6 +67,8 @@ async function ProductList() {
     <SearchableProductTable
       products={products.map((product) => ({
         title: product.title,
+        status: product.status,
+        issues: imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage }),
         row: <ProductRow key={product.id} product={product} />,
       }))}
     />
