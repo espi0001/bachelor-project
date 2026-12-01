@@ -1,20 +1,29 @@
 "use client";
-/** The products table with a search field above it that filters the rows by product name (Figma "Search", 153:882). */
+/** The products table, split into pages, with a search field that filters by product name (Figma "Products", 153:859). */
 
 import { useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { PAGE_SIZES, ProductPagination, type PageSize } from "./product-pagination";
 
 type SearchableProductTableProps = {
   /** Each row is rendered on the server, because ProductRow imports server-only code. Needs a key. */
   products: { title: string; row: ReactNode }[];
 };
 
+/** 1250 → "1,250". The locale is fixed, so the server and the browser write the same text. */
+function formatNumber(value: number): string {
+  return value.toLocaleString("en-US");
+}
+
 function countLabel(count: number): string {
-  return `${count} product${count === 1 ? "" : "s"}`;
+  return `${formatNumber(count)} product${count === 1 ? "" : "s"}`;
 }
 
 export function SearchableProductTable({ products }: SearchableProductTableProps) {
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Spaces around the text are ignored, so a field with only spaces shows every product.
@@ -24,9 +33,33 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
   const isSearching = searchText !== "";
   const hasMatches = matches.length > 0;
 
+  // Clamped, because the list can get shorter than the page the user was on.
+  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const start = (currentPage - 1) * pageSize;
+  const visible = matches.slice(start, start + pageSize);
+  const rangeLabel = `Showing ${formatNumber(start + 1)} to ${formatNumber(start + visible.length)} of ${countLabel(matches.length)}`;
+
+  function changeSearch(value: string) {
+    setSearch(value);
+    setPage(1);
+  }
+
+  function changePage(nextPage: number) {
+    setPage(nextPage);
+    // Brings the user to the top of the new page, and keeps focus when the clicked button gets disabled.
+    headingRef.current?.focus();
+  }
+
+  function changePageSize(nextSize: PageSize) {
+    setPageSize(nextSize);
+    // Stays on the page that has the first product the user was looking at.
+    setPage(Math.floor(start / nextSize) + 1);
+  }
+
   let status = "";
   if (!hasMatches) status = `No products match “${searchText}”.`;
-  else if (isSearching) status = `Showing ${matches.length} of ${countLabel(products.length)}`;
+  else status = rangeLabel;
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,7 +79,7 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
           id="product-search"
           type="search"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
+          onChange={(event) => changeSearch(event.target.value)}
           placeholder="Search products"
           autoComplete="off"
           className="w-full rounded-md border border-default bg-surface py-2.25 pl-9 pr-11 [&::-webkit-search-cancel-button]:hidden typography-body text-primary placeholder:text-secondary hover:border-zinc-400 focus-ring dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:hover:border-white/30"
@@ -57,7 +90,7 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
             type="button"
             aria-label="Clear search"
             onClick={() => {
-              setSearch("");
+              changeSearch("");
               // The button disappears, so keyboard focus moves back to the field instead of being lost.
               inputRef.current?.focus();
             }}
@@ -69,27 +102,42 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
       </div>
 
       {hasMatches && (
-        <div className="overflow-x-auto rounded-xl border border-black/10 dark:border-white/15">
-          <table className="w-full text-left text-sm">
-            <caption className="px-6 py-5 text-left text-lg font-semibold">
-              {isSearching
-                ? `${matches.length} of ${countLabel(products.length)}`
-                : countLabel(products.length)}
-            </caption>
-            <thead className="bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
-              <tr>
-                <th scope="col" className="px-6 py-3 font-medium">Product</th>
-                <th scope="col" className="px-6 py-3 font-medium">Images</th>
-                <th scope="col" className="px-6 py-3 font-medium">Google</th>
-                <th scope="col" className="px-6 py-3 font-medium">Meta</th>
-                <th scope="col" className="px-6 py-3 font-medium">Issue</th>
-                <th scope="col" className="px-6 py-3">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>{matches.map(({ row }) => row)}</tbody>
-          </table>
+        <div className="rounded-xl border border-black/10 dark:border-white/15">
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="scroll-mt-20 px-4 py-5 typography-heading-section outline-none sm:px-6"
+          >
+            {isSearching ? `${formatNumber(matches.length)} of ${countLabel(products.length)}` : countLabel(products.length)}
+          </h2>
+          {/* Only the table scrolls sideways, so the count and the page buttons stay in view on phones.
+              `relative` keeps the sr-only texts inside the scroll area. */}
+          <div className="relative overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Products</caption>
+              <thead className="bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400">
+                <tr>
+                  <th scope="col" className="px-6 py-3 font-medium">Product</th>
+                  <th scope="col" className="px-6 py-3 font-medium">Images</th>
+                  <th scope="col" className="px-6 py-3 font-medium">Google</th>
+                  <th scope="col" className="px-6 py-3 font-medium">Meta</th>
+                  <th scope="col" className="px-6 py-3 font-medium">Issue</th>
+                  <th scope="col" className="px-6 py-3">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>{visible.map(({ row }) => row)}</tbody>
+            </table>
+          </div>
+          <ProductPagination
+            currentPage={currentPage}
+            pageCount={pageCount}
+            pageSize={pageSize}
+            rangeLabel={rangeLabel}
+            onPageChange={changePage}
+            onPageSizeChange={changePageSize}
+          />
         </div>
       )}
 
