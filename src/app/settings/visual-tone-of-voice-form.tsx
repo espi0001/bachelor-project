@@ -25,7 +25,11 @@ const STYLE_OPTIONS: { value: LifestyleStyle | ""; label: string; description: s
 
 export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: VisualToneOfVoiceFormProps) {
   const [state, formAction, isPending] = useActionState<SaveVisualToneOfVoiceState, FormData>(
-    saveVisualToneOfVoice,
+    async (prev, formData) => {
+      const result = await saveVisualToneOfVoice(prev, formData);
+      // A failed save keeps what was saved before it, so "unsaved changes" still compares with the right values.
+      return result.error ? { ...result, savedText: prev.savedText, savedStyle: prev.savedStyle } : result;
+    },
     {},
   );
   // Controlled, so it can drive the character count and the "Saved." message. \r\n becomes \n, the same as the
@@ -36,6 +40,10 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
   // Only while the fields still hold what was saved. Editing after a save, or during one, hides it again.
   const isSaved =
     !isPending && state.savedText !== undefined && state.savedText === text.trim() && state.savedStyle === style;
+  // Compared with the last save on this page, or with what the page loaded if there is none yet.
+  const savedText = state.savedText ?? (initialText ?? "").replace(/\r\n/g, "\n").trim();
+  const savedStyle = state.savedStyle ?? initialStyle ?? "";
+  const hasUnsavedChanges = !isPending && (text.trim() !== savedText || style !== savedStyle);
 
   // React resets a form after its action runs. That puts the radio buttons back to the style from page load,
   // even though they are controlled. Running the action ourselves skips the reset.
@@ -104,6 +112,10 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
           <ErrorMessage>{state.error}</ErrorMessage>
         ) : isSaved ? (
           <p className="typography-body-sm text-success dark:text-green-400">Saved.</p>
+        ) : hasUnsavedChanges ? (
+          <p className="typography-body-sm text-warning dark:text-amber-300">
+            You have unsaved changes. Click Save to keep them.
+          </p>
         ) : null}
       </div>
 
