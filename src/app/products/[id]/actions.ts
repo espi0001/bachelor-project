@@ -144,6 +144,7 @@ export async function generateImage(
       storeId: store.id,
       productId: product.id,
       categoryId: product.categoryId,
+      categoryName: product.categoryName,
       lifestyleStyle: store.lifestyle_style,
       visualToneOfVoice: store.visual_tone_of_voice,
     }));

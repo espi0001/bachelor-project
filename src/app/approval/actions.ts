@@ -413,20 +413,21 @@ export async function regenerateImage(
   const type = image.type;
   if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
 
-  // Read from Shopify now, since the category may have changed. Packshots fit every category, so they skip the call.
+  // Read from Shopify now, since the category may have changed. Packshots fit every category, but need it too: the
+  // colour check cuts out each kind of product differently (see productCutoutOptions).
   // A deleted product has no category, so its lifestyle image is made without a model.
   let categoryId: string | null = null;
-  if (type !== "packshot") {
-    try {
-      const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
-      if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
-        return { ok: false, error: "This image type no longer fits the product's category." };
-      }
-      categoryId = product?.categoryId ?? null;
-    } catch (e) {
-      console.error(`Reading the category for image ${imageId} failed:`, e);
-      return { ok: false, error: "The image could not be generated again. Try again." };
+  let categoryName: string | null = null;
+  try {
+    const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
+    if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
+      return { ok: false, error: "This image type no longer fits the product's category." };
     }
+    categoryId = product?.categoryId ?? null;
+    categoryName = product?.categoryName ?? null;
+  } catch (e) {
+    console.error(`Reading the category for image ${imageId} failed:`, e);
+    return { ok: false, error: "The image could not be generated again. Try again." };
   }
 
   // 4. Fetch the source. It is the one saved on the row, so it is not checked against the product again: the
@@ -451,6 +452,7 @@ export async function regenerateImage(
       storeId: image.store_id,
       productId: image.shopify_product_id,
       categoryId,
+      categoryName,
       lifestyleStyle: image.lifestyle_style,
       visualToneOfVoice: image.visual_tone_of_voice,
     }));
