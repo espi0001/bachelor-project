@@ -1,5 +1,5 @@
 /**
- * Products page: shows the products from the Shopify store connected to the active org in a table with search and filters.
+ * Products page: shows the products from the Shopify store connected to the active org as a list with search and filters.
  */
 
 import { Suspense } from "react";
@@ -10,7 +10,7 @@ import { imageIssues } from "@/app/overview/image-requirements";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts } from "@/lib/shopify/products";
-import { ProductRow } from "@/components/product-row";
+import { ProductCard } from "./product-card";
 import { SearchableProductTable } from "./searchable-product-table";
 
 export const metadata = {
@@ -65,12 +65,15 @@ async function ProductList() {
 
   return (
     <SearchableProductTable
-      products={products.map((product) => ({
-        title: product.title,
-        status: product.status,
-        issues: imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage }),
-        row: <ProductRow key={product.id} product={product} />,
-      }))}
+      products={products.map((product) => {
+        const issues = imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage });
+        return {
+          title: product.title,
+          status: product.status,
+          issues,
+          card: <ProductCard key={product.id} product={product} issues={issues} />,
+        };
+      })}
     />
   );
 }
