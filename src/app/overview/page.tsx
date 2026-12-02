@@ -27,7 +27,7 @@ export default function OverviewPage({ searchParams }: PageProps<"/overview">) {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Overview"
-        description="Status of the shop's product images."
+        description="Each product image is checked against published requirements."
         action={
           <div className="flex flex-wrap gap-2">
             <p id="sync-unavailable" className="sr-only">
@@ -104,7 +104,7 @@ async function OverviewContent({ searchParams }: Pick<PageProps<"/overview">, "s
           value={String(failing.length)}
           detail="Fails an image requirement"
         />
-        <StatCard label="Needs attention" value={String(attention.length)} detail="Not an error yet" />
+        <StatCard label="Needs attention" value={String(attention.length)} detail="Does not disapprove the product" />
         <StatCard label="Awaiting approval" {...AWAITING_APPROVAL} />
       </div>
       <IssuesTable rows={withIssues} query={query} />
