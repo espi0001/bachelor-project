@@ -2,13 +2,14 @@
 /** The product filters as a row of dropdowns. Used above the product list; the caller owns the chosen filters. */
 
 import type { Ref } from "react";
-import { FILTER_LABEL, STATUS_FILTERS } from "@/app/overview/overview-query";
 import { FilterSelect } from "@/components/filter-select";
 import {
   ISSUE_FILTERS,
   ISSUE_FILTER_LABEL,
   ISSUE_TYPE_FILTERS,
   ISSUE_TYPE_FILTER_LABEL,
+  STATUS_FILTERS,
+  STATUS_FILTER_LABEL,
   type ProductFilters,
 } from "@/lib/product-filters";
 
@@ -42,7 +43,7 @@ export function ProductFilterBar({ filters, onChange, firstFilterRef }: ProductF
         label="Status"
         value={filters.status}
         options={STATUS_FILTERS}
-        optionLabels={FILTER_LABEL}
+        optionLabels={STATUS_FILTER_LABEL}
         onChange={(status) => onChange({ ...filters, status })}
       />
     </div>

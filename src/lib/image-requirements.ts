@@ -77,10 +77,15 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
   return [...errors, ...attention];
 }
 
-/** The first issue, then "+ N" for the rest. A single issue has no plus. */
-export function issueLabel(issues: ImageIssue[]): string {
-  const [first, ...rest] = issues;
-  if (!first) return "";
-  if (rest.length === 0) return first.text;
-  return `${first.text} + ${rest.length}`;
+/**
+ * How many of the product's images break a rule on their own: size, pixel count or alt text.
+ * Uses the same thresholds as `imageIssues`, and skips the size rules for images with no width or height.
+ */
+export function imagesWithIssues(images: ProductImage[]): number {
+  return images.filter((image, index) => {
+    if (lacksAlt(image)) return true;
+    if (!hasDimensions(image)) return false;
+    const minSide = index === 0 ? MAIN_MIN_SIDE : EXTRA_MIN_SIDE;
+    return shorterThan(image.width, image.height, minSide) || image.width * image.height > MAX_PIXELS;
+  }).length;
 }
