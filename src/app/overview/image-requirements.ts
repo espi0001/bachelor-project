@@ -8,6 +8,8 @@ const EXTRA_MIN_SIDE = imageRule("extra-under-minimum").thresholds!.minSide!;
 const MAX_PIXELS = imageRule("main-over-maximum").thresholds!.maxPixels!;
 
 export type ImageIssue = {
+  /** The catalog rule behind the issue. Match on this, not on `text`, which may be reworded. */
+  ruleId: ImageRuleId;
   severity: "error" | "attention";
   text: string;
 };
@@ -33,7 +35,7 @@ function issueFrom(id: ImageRuleId): ImageIssue {
   if (rule.severity === "not_checked") {
     throw new Error(`Rule ${id} is not checked on the overview`);
   }
-  return { severity: rule.severity, text: rule.issueText };
+  return { ruleId: id, severity: rule.severity, text: rule.issueText };
 }
 
 /**

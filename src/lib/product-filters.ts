@@ -2,6 +2,7 @@
 
 // The image rules and the status filter belong to the overview. They are only read here, so both pages follow the same rules.
 import type { ImageIssue } from "@/app/overview/image-requirements";
+import type { ImageRuleId } from "@/lib/image-rules/catalog";
 import { matchesStatus, type StatusFilter } from "@/app/overview/overview-query";
 import type { Product } from "@/lib/shopify/products";
 
@@ -39,21 +40,16 @@ export const ISSUE_TYPE_FILTER_LABEL: Record<IssueTypeFilter, string> = {
   noAltText: "No alt text",
 };
 
-// An issue has no id, so its kind is read from its text. Must match the texts in overview/image-requirements.ts:
-// if one is changed there without being changed here, that filter finds nothing.
-const ISSUE_TYPE_TEXTS: Record<Exclude<IssueTypeFilter, "all">, readonly string[]> = {
-  noImage: ["No image"],
-  tooSmall: [
-    "Main image under 100×100",
-    "Extra image under 100×100",
-    "Image under 500×500 until 31 January 2027",
-  ],
-  tooLarge: ["Main image over 64 megapixels", "Extra image over 64 megapixels"],
-  noAltText: ["No alt text"],
+// Matched on the catalog's rule ids, so rewording an issue text in the catalog does not break a filter.
+const ISSUE_TYPE_RULES: Record<Exclude<IssueTypeFilter, "all">, readonly ImageRuleId[]> = {
+  noImage: ["no-image"],
+  tooSmall: ["main-under-minimum", "extra-under-minimum"],
+  tooLarge: ["main-over-maximum", "extra-over-maximum"],
+  noAltText: ["no-alt-text"],
 };
 
 export function matchesIssueType(issues: ImageIssue[], filter: IssueTypeFilter): boolean {
-  return filter === "all" || issues.some((issue) => ISSUE_TYPE_TEXTS[filter].includes(issue.text));
+  return filter === "all" || issues.some((issue) => ISSUE_TYPE_RULES[filter].includes(issue.ruleId));
 }
 
 // All filters together
