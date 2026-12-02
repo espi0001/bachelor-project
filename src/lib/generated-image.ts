@@ -70,12 +70,13 @@ export async function generateAndUploadImage({
 }): Promise<GeneratedImageFile> {
   const style = isLifestyleStyle(lifestyleStyle) ? lifestyleStyle : null;
   // Only packshots are checked: Ghost Mannequin redraws the product, and that is where colours drifted. Lifestyle
-  // images of non-apparel keep the source's product pixels, and on-model images add a person the cutout would include.
+  // images of non-apparel keep the source's product pixels, and on-model images add a person to the generated image.
   // The source is cut out while the packshot is generated, so the check adds little waiting time.
+  // Both sides are cut out the same way, so a person in the source photo is left out of both (see cutOutProduct).
   const isColorChecked = type === "packshot";
   const [result, sourceCutout] = await Promise.all([
     GENERATORS[type](source, { style, visualToneOfVoice }, categoryId),
-    isColorChecked ? cutOutProduct(source).catch(logCheckFailure) : null,
+    isColorChecked ? cutOutProduct(source, categoryId).catch(logCheckFailure) : null,
   ]);
 
   // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.
@@ -88,15 +89,23 @@ export async function generateAndUploadImage({
   const path = `${storeId}/${productUrlId(productId)}/${randomUUID()}.${extension}`;
   const [, difference] = await Promise.all([
     uploadGeneratedImage(path, result.data, contentType),
-    sourceCutout ? checkColor(sourceCutout.data, result) : null,
+    sourceCutout ? checkColor(sourceCutout.data, result, categoryId) : null,
   ]);
   return { path, colorDifference: difference };
 }
 
-/** How far the generated image's product colour is from the source's. Null if the check fails. */
-async function checkColor(sourceCutout: Buffer, generated: PhotoroomResult): Promise<number | null> {
+/**
+ * How far the generated image's product colour is from the source's. Null if the check fails, including when a cutout
+ * found no product (e.g. the garment could not be told apart from the person), so no warning is shown on a guess.
+ */
+async function checkColor(
+  sourceCutout: Buffer,
+  generated: PhotoroomResult,
+  categoryId: string | null,
+): Promise<number | null> {
   try {
-    const generatedCutout = await cutOutProduct(new Blob([new Uint8Array(generated.data)], { type: generated.contentType }));
+    const generatedImage = new Blob([new Uint8Array(generated.data)], { type: generated.contentType });
+    const generatedCutout = await cutOutProduct(generatedImage, categoryId);
     return await colorDifference(sourceCutout, generatedCutout.data);
   } catch (e) {
     return logCheckFailure(e);

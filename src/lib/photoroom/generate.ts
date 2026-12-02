@@ -22,7 +22,7 @@ const DEFAULT_LIFESTYLE_PROMPT =
 const LIFESTYLE_BACKGROUND_MODEL = "background-studio-beta-2025-03-17";
 
 /** The plain background of packshots and on-model images. */
-const NEUTRAL_BACKGROUND_COLOR = "FFFFFF";
+const NEUTRAL_BACKGROUND_COLOR = "FEFEFE";
 
 /**
  * Space on each side of a packshot or on-model image, as a share of the image. Leaves up to 84% of the width or height for the
@@ -50,12 +50,29 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
 }
 
 /**
+ * What a cutout of apparel keeps and removes. A source photo often shows the garment on a person, and plain background
+ * removal keeps the person, so their skin and hair would count as the product's colour. Ghost Mannequin removes the
+ * person from the packshot, so without this the two cutouts would differ even when the garment's colour did not.
+ * Singular words, as Photoroom recommends. segmentation.mode is left out on purpose: keepSalientObject would keep the person.
+ * Text-guided segmentation is a Photoroom preview feature and may change.
+ * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/alpha-text-guided-segmentation
+ */
+const APPAREL_SEGMENTATION = {
+  "segmentation.prompt": "garment",
+  "segmentation.negativePrompt": "person, face, hair, hand, arm, leg, skin",
+};
+
+/**
  * Only the product, on a transparent background, at its original size. Used to compare the product's colour in the
  * source image and a generated image (see src/lib/color-difference.ts), not shown to anyone.
+ * For apparel it keeps only the garment, without a person wearing it.
  */
-export function cutOutProduct(image: Blob): Promise<PhotoroomResult> {
+export function cutOutProduct(image: Blob, categoryId: string | null): Promise<PhotoroomResult> {
   // With no background option, /v2/edit removes the background and leaves it transparent.
-  return photoroomEdit(image, { "export.format": "png" });
+  return photoroomEdit(image, {
+    "export.format": "png",
+    ...(isApparel(categoryId) ? APPAREL_SEGMENTATION : {}),
+  });
 }
 
 /**
