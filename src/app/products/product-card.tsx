@@ -7,7 +7,7 @@ import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";
 import { productUrlId, type Product } from "@/lib/shopify/products";
-import { imageStatus } from "./image-status";
+import { hasUnknownSize, imageStatus } from "./image-status";
 import { PRODUCT_COLUMNS } from "./product-list-header";
 
 type ProductCardProps = {
@@ -16,8 +16,9 @@ type ProductCardProps = {
 };
 
 export function ProductCard({ product, issues }: ProductCardProps) {
-  const issue = issueLabel(issues);
-  const status = imageStatus(issues);
+  // Without a size the image could not be checked, so the list says so instead of claiming it passed.
+  const issue = issueLabel(issues) || (hasUnknownSize(product.images) ? "Image size unknown" : "");
+  const status = imageStatus(issues, product.images);
 
   return (
     <li>
@@ -38,7 +39,10 @@ export function ProductCard({ product, issues }: ProductCardProps) {
             </p>
             {/* Google is the only channel, so the Meta badge in Figma is left out. */}
             <div className="rows:hidden">
-              <Badge variant={status.variant}>Google · {status.label}</Badge>
+              {/* Badge text does not wrap by default, but a long status must not run past the card on a 320px screen. */}
+              <Badge variant={status.variant}>
+                <span className="whitespace-normal">Google · {status.label}</span>
+              </Badge>
             </div>
           </div>
         </div>
