@@ -6,11 +6,11 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
-import { imageIssues } from "@/app/overview/image-requirements";
+import { imageIssues } from "@/lib/image-requirements";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts } from "@/lib/shopify/products";
-import { ProductCard } from "./product-card";
+import { ProductCard } from "@/components/product-list/product-card";
 import { SearchableProductTable } from "./searchable-product-table";
 
 export const metadata = {

@@ -1,6 +1,6 @@
 /** The short image status shown as a badge in the product list, taken from the product's most serious image issue. */
 
-import type { ImageIssue } from "@/app/overview/image-requirements";
+import type { ImageIssue } from "@/lib/image-requirements";
 import type { ProductImage } from "@/lib/shopify/products";
 import type { BadgeVariant } from "@/components/ui/badge";
 import { ISSUE_TYPE_FILTERS, matchesIssueType, type IssueTypeFilter } from "@/lib/product-filters";

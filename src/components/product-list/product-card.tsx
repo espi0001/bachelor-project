@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { issueLabel, type ImageIssue } from "@/app/overview/image-requirements";
+import { issueLabel, type ImageIssue } from "@/lib/image-requirements";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";

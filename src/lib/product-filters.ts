@@ -1,10 +1,32 @@
 /** The filters for a list of products: their options, labels and rules. Has no server code, so client components can use it. */
 
-// The image rules and the status filter belong to the overview. They are only read here, so both pages follow the same rules.
-import type { ImageIssue } from "@/app/overview/image-requirements";
+import type { ImageIssue } from "@/lib/image-requirements";
 import type { ImageRuleId } from "@/lib/image-rules/catalog";
-import { matchesStatus, type StatusFilter } from "@/app/overview/overview-query";
 import type { Product } from "@/lib/shopify/products";
+
+// The product's status in Shopify
+
+export const STATUS_FILTERS = ["all", "active", "draft", "archived", "unlisted"] as const;
+export type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+export const STATUS_FILTER_LABEL: Record<StatusFilter, string> = {
+  all: "All",
+  active: "Active",
+  draft: "Draft",
+  archived: "Archived",
+  unlisted: "Unlisted",
+};
+
+const PRODUCT_STATUS = {
+  active: "ACTIVE",
+  draft: "DRAFT",
+  archived: "ARCHIVED",
+  unlisted: "UNLISTED",
+} as const satisfies Record<Exclude<StatusFilter, "all">, Product["status"]>;
+
+export function matchesStatus(status: Product["status"], filter: StatusFilter): boolean {
+  return filter === "all" || PRODUCT_STATUS[filter] === status;
+}
 
 // Whether the product has image issues, and how serious they are
 
