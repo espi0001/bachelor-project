@@ -1,15 +1,16 @@
 "use client";
-/** A product's image issues in the product list: the main issue with a dot, and "+N more" that opens the rest (Figma 522:2389). */
+/** A product's image issues in the product list: the main issue with a severity mark, and "+N more" that opens the rest (Figma 522:2389). */
 
 import { useId, useState } from "react";
 import type { ImageIssue } from "@/lib/image-requirements";
 
 export type IssueLine = Pick<ImageIssue, "severity" | "text">;
 
-// The dots in Figma are 8px circles in the error and warning text colours.
-const DOT_COLOR: Record<IssueLine["severity"], string> = {
-  error: "text-error dark:text-red-400",
-  attention: "text-warning dark:text-amber-300",
+// Figma has a red or amber dot. Red and amber look alike to colour-blind users (WCAG 1.4.1), so each severity
+// gets its own shape too: the same glyphs as the status badge.
+const SEVERITY_MARK: Record<IssueLine["severity"], { glyph: string; classes: string }> = {
+  error: { glyph: "✕", classes: "text-error dark:text-red-400" },
+  attention: { glyph: "!", classes: "text-warning dark:text-amber-300" },
 };
 
 const SEVERITY_LABEL: Record<IssueLine["severity"], string> = {
@@ -42,13 +43,14 @@ export function IssueSummary({ issues }: IssueSummaryProps) {
       )}
       {rest.length > 0 && (
         // Not <details>, because its toggle always comes first and this one goes under the list.
+        // pl-5 lines the text up with the issue text: the 12px mark plus the 8px gap.
         // Above the card's link, so a click opens the list instead of the product page.
         <button
           type="button"
           aria-expanded={isOpen}
           aria-controls={restId}
           onClick={() => setIsOpen(!isOpen)}
-          className="relative z-10 w-fit cursor-pointer rounded-sm pl-4 text-left text-secondary underline hover:text-primary focus-ring dark:text-zinc-400 dark:hover:text-zinc-100"
+          className="relative z-10 w-fit cursor-pointer rounded-sm pl-5 text-left text-secondary underline hover:text-primary focus-ring dark:text-zinc-400 dark:hover:text-zinc-100"
         >
           {isOpen ? "Show less" : `+${rest.length} more`}
         </button>
@@ -60,9 +62,11 @@ export function IssueSummary({ issues }: IssueSummaryProps) {
 function IssueText({ issue }: { issue: IssueLine }) {
   return (
     <p className="flex items-start gap-2">
-      {/* 8px down centres the 8px dot on the first 24px line, also when the text wraps. */}
-      <span aria-hidden="true" className={`mt-2 size-2 shrink-0 rounded-full bg-current ${DOT_COLOR[issue.severity]}`} />
-      {/* The dot's colour is the only sign of how serious the issue is, so screen readers get it as text. */}
+      {/* Fixed width, so the text lines up whichever glyph is shown. */}
+      <span aria-hidden="true" className={`w-3 shrink-0 text-center font-semibold ${SEVERITY_MARK[issue.severity].classes}`}>
+        {SEVERITY_MARK[issue.severity].glyph}
+      </span>
+      {/* Screen readers do not get the glyph, so they get the severity as text. */}
       <span className="sr-only">{SEVERITY_LABEL[issue.severity]}</span>
       <span className="min-w-0 wrap-anywhere">{issue.text}</span>
     </p>
