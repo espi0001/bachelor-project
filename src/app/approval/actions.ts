@@ -7,6 +7,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { generateAndUploadImage } from "@/lib/generated-image";
+import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
@@ -458,6 +459,7 @@ export async function regenerateImage(
     }));
   } catch (e) {
     console.error(`Generating image ${imageId} again failed:`, e);
+    if (e instanceof PhotoroomQuotaError) return { ok: false, error: PHOTOROOM_QUOTA_MESSAGE };
     return { ok: false, error: "The image could not be generated again. Try again." };
   }
 

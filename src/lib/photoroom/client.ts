@@ -20,6 +20,21 @@ export type PhotoroomResult = {
   contentType: string;
 };
 
+/**
+ * Photoroom refused the request because the account's quota is used up (HTTP 429). A sandbox key allows 100 calls a
+ * day and 1,000 a month, so this goes away by itself later. Its own class so the page can say so instead of "try again".
+ * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/sandbox-mode
+ */
+export class PhotoroomQuotaError extends Error {
+  constructor(details: string) {
+    super(`Photoroom's quota is used up: ${details}`);
+    this.name = "PhotoroomQuotaError";
+  }
+}
+
+/** The message users see for a PhotoroomQuotaError. They cannot fix it themselves, only wait. */
+export const PHOTOROOM_QUOTA_MESSAGE = "The image generator has reached its usage limit. Try again later.";
+
 function getApiKey(): string {
   const apiKey = process.env.PHOTOROOM_API_KEY;
   if (!apiKey) {
@@ -32,7 +47,7 @@ function getApiKey(): string {
  * Sends an image file to Photoroom's /v2/edit endpoint with the given options
  * (e.g. { "ghostMannequin.mode": "ai.auto" }) and returns the edited image.
  * `headers` are extra request headers, e.g. the AI model version, which Photoroom reads from headers, not options.
- * Throws if Photoroom returns an error or the request times out.
+ * Throws PhotoroomQuotaError if the quota is used up, and a plain Error for any other error or a timeout.
  */
 export async function photoroomEdit(
   image: Blob,
@@ -58,8 +73,9 @@ export async function photoroomEdit(
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
+  if (res.status === 429) throw new PhotoroomQuotaError(await res.text());
   if (!res.ok) {
-    // Photoroom returns a JSON error body (e.g. invalid argument, quota exceeded). It never contains our key.
+    // Photoroom returns a JSON error body (e.g. invalid argument). It never contains our key.
     throw new Error(`Photoroom request failed (${res.status}): ${await res.text()}`);
   }
 
