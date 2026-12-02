@@ -1,13 +1,14 @@
-/** One product in the product list, linking to its page: a card (Figma 497:2409) that becomes a row from 547px up (Figma 497:1983). */
+/** One product in the product list, linking to its page: a card (Figma 497:2409) that becomes a row from 547px up (Figma 522:2389). */
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { issueLabel, type ImageIssue } from "@/lib/image-requirements";
+import { imagesWithIssues, type ImageIssue } from "@/lib/image-requirements";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";
 import { productUrlId, type Product } from "@/lib/shopify/products";
 import { hasUnknownSize, imageStatus } from "./image-status";
+import { IssueSummary, type IssueLine } from "./issue-summary";
 import { PRODUCT_COLUMNS } from "./product-list-header";
 
 type ProductCardProps = {
@@ -17,57 +18,91 @@ type ProductCardProps = {
 
 export function ProductCard({ product, issues }: ProductCardProps) {
   // Without a size the image could not be checked, so the list says so instead of claiming it passed.
-  const issue = issueLabel(issues) || (hasUnknownSize(product.images) ? "Image size unknown" : "");
+  const issueLines: IssueLine[] =
+    issues.length > 0
+      ? issues
+      : hasUnknownSize(product.images)
+        ? [{ severity: "attention", text: "Image size unknown" }]
+        : [];
+  const hasIssue = issueLines.length > 0;
   const status = imageStatus(issues, product.images);
+  const badImages = imagesWithIssues(product.images);
 
   return (
-    <li>
-      {/* The row's focus ring goes inside, because the rows have no space between them. */}
-      <Link
-        href={`/products/${productUrlId(product.id)}`}
-        className={`flex items-start gap-3 border-default bg-surface focus-ring max-rows:rounded-lg max-rows:border max-rows:p-3 max-rows:hover:border-zinc-400 rows:border-t rows:py-3 rows:hover:bg-zinc-50 rows:focus-visible:-outline-offset-2 dark:border-white/15 dark:bg-zinc-950 dark:max-rows:hover:border-white/30 dark:rows:hover:bg-zinc-900 ${PRODUCT_COLUMNS}`}
-      >
-        <div className="flex min-w-0 flex-1 items-start gap-3 rows:max-xl:contents xl:items-center xl:gap-2.5">
-          {/* Decorative here, because the link already has the product name. */}
-          <div className={`shrink-0 ${issue ? "rows:max-xl:row-span-2 rows:max-xl:self-start" : ""}`}>
-            <ProductThumbnail product={product} alt="" />
+    // The link on the name covers the whole card with its ::after, so "+N more" can sit on top as its own control.
+    // A control inside a link is not allowed.
+    <li
+      className={`relative flex items-start gap-3 border-default bg-surface max-rows:rounded-lg max-rows:border max-rows:p-3 max-rows:hover:border-zinc-400 rows:border-t rows:py-3 rows:hover:bg-zinc-50 dark:border-white/15 dark:bg-zinc-950 dark:max-rows:hover:border-white/30 dark:rows:hover:bg-zinc-900 ${PRODUCT_COLUMNS}`}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-3 rows:max-xl:contents xl:items-center xl:gap-2.5">
+        {/* Decorative here, because the link already has the product name. */}
+        <div className={`shrink-0 ${hasIssue ? "rows:max-xl:row-span-2 rows:max-xl:self-start" : ""}`}>
+          <ProductThumbnail product={product} alt="" />
+        </div>
+        <div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+          {/* The focus ring is drawn on the ::after, so it goes around the whole card. Rows have no space between
+              them, so there it goes inside. */}
+          <Link
+            href={`/products/${productUrlId(product.id)}`}
+            className="typography-label text-primary outline-none after:absolute after:inset-0 after:rounded-lg after:outline-instant-blue focus-visible:after:outline-2 focus-visible:after:outline-offset-2 rows:after:rounded-none rows:focus-visible:after:-outline-offset-2 dark:text-zinc-100 dark:after:outline-blue-400"
+          >
+            {product.title}
+          </Link>
+          <div className="rows:hidden">
+            {hasIssue ? (
+              <IssueSummary issues={issueLines} />
+            ) : (
+              <p className="typography-body-sm text-secondary dark:text-zinc-400">Meets all requirements</p>
+            )}
           </div>
-          <div className="flex flex-col gap-1 wrap-anywhere">
-            <p className="typography-label text-primary dark:text-zinc-100">{product.title}</p>
-            <p className="typography-body-sm text-secondary rows:hidden dark:text-zinc-400">
-              {issue || "Meets all requirements"}
-            </p>
-            {/* Google is the only channel, so the Meta badge in Figma is left out. */}
-            <div className="rows:hidden">
-              {/* Badge text does not wrap by default, but a long status must not run past the card on a 320px screen. */}
-              <Badge variant={status.variant}>
-                <span className="whitespace-normal">Google · {status.label}</span>
-              </Badge>
-            </div>
+          {/* Google is the only channel, so the Meta badge in Figma is left out. */}
+          <div className="rows:hidden">
+            {/* Badge text does not wrap by default, but a long status must not run past the card on a 320px screen. */}
+            <Badge variant={status.variant}>
+              <span className="whitespace-normal">Google · {status.label}</span>
+            </Badge>
           </div>
         </div>
-        <dl className="hidden rows:contents">
-          <RowDetail label="Status" value={<Badge variant={status.variant}>{status.label}</Badge>} />
-          <RowDetail label="Images" value={product.images.length} className="max-lg:hidden" />
-          {/* Compact rows show the issue on its own line, and nothing there when there is none. */}
-          <RowDetail
-            label="Issue"
-            value={issue || "–"}
-            className={`rows:max-xl:col-start-2 rows:max-xl:-col-end-1 rows:max-xl:row-start-2 ${issue ? "" : "max-xl:hidden"}`}
-          />
-        </dl>
-        {/* Looks like a button, but the whole row is already the link. */}
-        <span aria-hidden="true" className="hidden lg:col-start-5 lg:row-start-1 lg:flex lg:justify-end">
-          <span className={getButtonClassName({ variant: "secondary", isIconOnly: false })}>Open</span>
-        </span>
-        {/* A text layer in Figma, not an icon. Its 20/26 size has no typography utility. */}
-        <span
-          aria-hidden="true"
-          className="shrink-0 text-xl/6.5 font-semibold text-muted rows:max-lg:col-start-4 rows:max-lg:row-start-1 lg:hidden dark:text-zinc-500"
-        >
-          ›
-        </span>
-      </Link>
+      </div>
+      <dl className="hidden rows:contents">
+        <RowDetail
+          label="Images"
+          className="hidden lg:block lg:max-xl:col-start-3 lg:max-xl:row-start-1"
+          value={
+            <>
+              {product.images.length}
+              {badImages > 0 && (
+                // Figma's text is 14/24; caption-sm is 14/20, so the line height is set here.
+                <span className="block typography-caption-sm leading-6 text-error dark:text-red-400">
+                  {badImages} with issues
+                </span>
+              )}
+            </>
+          }
+        />
+        <RowDetail
+          label="Status"
+          className="rows:max-lg:col-start-3 rows:max-xl:row-start-1 lg:max-xl:col-start-4"
+          value={<Badge variant={status.variant}>{status.label}</Badge>}
+        />
+        {/* Compact rows show the issues on their own line, and nothing there when there are none. */}
+        <RowDetail
+          label="Issues"
+          className={`rows:max-xl:col-start-2 rows:max-xl:-col-end-1 rows:max-xl:row-start-2 ${hasIssue ? "" : "max-xl:hidden"}`}
+          value={hasIssue ? <IssueSummary issues={issueLines} /> : "–"}
+        />
+      </dl>
+      {/* Looks like a button, but the whole row is already the link. */}
+      <span aria-hidden="true" className="hidden lg:flex lg:justify-end lg:max-xl:col-start-5 lg:max-xl:row-start-1">
+        <span className={getButtonClassName({ variant: "secondary", isIconOnly: false })}>Open</span>
+      </span>
+      {/* A text layer in Figma, not an icon. Its 20/26 size has no typography utility. */}
+      <span
+        aria-hidden="true"
+        className="shrink-0 text-xl/6.5 font-semibold text-muted rows:max-lg:col-start-4 rows:max-lg:row-start-1 lg:hidden dark:text-zinc-500"
+      >
+        ›
+      </span>
     </li>
   );
 }
