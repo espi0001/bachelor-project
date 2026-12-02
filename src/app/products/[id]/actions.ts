@@ -37,6 +37,8 @@ export type GenerateImageResult =
       storagePath: string;
       /** The source image it was generated from, shown next to it for comparison. */
       sourceImageUrl: string;
+      /** See generated_image.color_difference. Null when not checked. */
+      colorDifference: number | null;
     }
   | { ok: false; error: string };
 
@@ -107,6 +109,7 @@ export async function generateImage(
   if (!isSourceImageChoice(sourceFromBrowser)) return { ok: false, error: "Source image not found." };
 
   let path: string;
+  let colorDifference: number | null;
   let imageId: string;
   let sourceImageUrl: string;
   try {
@@ -135,7 +138,7 @@ export async function generateImage(
     sourceImageUrl = source.previewUrl;
 
     // 4. Generate and save the file.
-    path = await generateAndUploadImage({
+    ({ path, colorDifference } = await generateAndUploadImage({
       source: source.photoroomImage,
       type,
       storeId: store.id,
@@ -143,16 +146,17 @@ export async function generateImage(
       categoryId: product.categoryId,
       lifestyleStyle: store.lifestyle_style,
       visualToneOfVoice: store.visual_tone_of_voice,
-    });
+    }));
 
     // 5. Save the row. If that fails, delete the file again so no file is left without a row.
     try {
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
-          (store_id, shopify_product_id, type, source_image_id, source_image_url, source_storage_path, storage_path)
+          (store_id, shopify_product_id, type, source_image_id, source_image_url, source_storage_path, storage_path,
+           color_difference)
         VALUES
           (${store.id}, ${product.id}, ${type}, ${source.shopifyImageId}, ${source.shopifyImageUrl},
-           ${source.storagePath}, ${path})
+           ${source.storagePath}, ${path}, ${colorDifference})
         RETURNING id
       `;
       imageId = row.id;
@@ -174,7 +178,7 @@ export async function generateImage(
   try {
     const url = (await createSignedImageUrls([path])).get(path);
     if (!url) throw new Error(`No signed link returned for ${path}`);
-    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl };
+    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, colorDifference };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
     return { ok: false, error: "The image was saved, but its preview could not be loaded." };

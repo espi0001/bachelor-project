@@ -1,7 +1,7 @@
 'use client';
 /**
  * One generated image to approve, reject, un-reject or generate again: the original next to the generated image (each
- * can be enlarged), its type, product and actions. Used on the approval page and in the generate dialog's last step.
+ * can be enlarged), its type, product, colour check and actions. Used on the approval page and in the generate dialog.
  */
 
 import { useState } from "react";
@@ -9,6 +9,7 @@ import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { ActionButton } from "@/components/action-button";
 import { ImagePreview } from "@/components/image-preview";
+import { colorCheck } from "@/lib/color-check";
 import {
   approveImage,
   regenerateImage,
@@ -47,6 +48,8 @@ type ApprovalCardProps = {
   storagePath: string;
   /** When the image was generated. Left out in the generate dialog, where every image was just made. */
   generatedAt?: Date;
+  /** See generated_image.color_difference. Null when not checked. Replaced on the card by Generate again. */
+  colorDifference: number | null;
 };
 
 // Vercel runs in UTC, so the time zone is set here to show the time the shop sees. A fixed zone also makes the server
@@ -74,6 +77,7 @@ export function ApprovalCard({
   generatedUrl,
   storagePath,
   generatedAt,
+  colorDifference,
 }: ApprovalCardProps) {
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
@@ -88,6 +92,8 @@ export function ApprovalCard({
   const [imageUrl, setImageUrl] = useState(generatedUrl);
   const [shownPath, setShownPath] = useState(storagePath);
   const [shownGeneratedAt, setShownGeneratedAt] = useState(generatedAt);
+  const [shownColorDifference, setShownColorDifference] = useState(colorDifference);
+  const shownColorCheck = colorCheck(shownColorDifference);
   // Approve and Reject wait while a new image is generated: the one they would act on is about to be replaced.
   const [isRegenerating, setIsRegenerating] = useState(false);
   // Only used to tell screen reader users that a new image arrived, since the badge may not change.
@@ -103,6 +109,7 @@ export function ApprovalCard({
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
     setShownPath(result.storagePath);
+    setShownColorDifference(result.colorDifference);
     // Only a card that shows a date gets the new one; the dialog shows none.
     if (shownGeneratedAt) setShownGeneratedAt(result.generatedAt);
     // The new image has not been reviewed, so it is a draft again, also if the old one was rejected.
@@ -189,9 +196,16 @@ export function ApprovalCard({
               <Badge variant="warning">Uploading…</Badge>
             ) : state === "uploadFailed" ? (
               <Badge variant="error">Upload failed</Badge>
-            ) : (
-              // Hard-coded until the requirement checks exist.
-              <Badge variant="success">Label</Badge>
+            ) : shownColorCheck === "differs" ? (
+              <Badge variant="warning">Colour may differ</Badge>
+            ) : shownColorCheck === "matches" ? (
+              <Badge variant="success">Colour matches</Badge>
+            ) : null}
+            {/* Only on a draft: once it is handled, the badge shows the result instead. */}
+            {state === "draft" && !uploading && shownColorCheck === "differs" && (
+              <p className="mt-2 typography-caption-sm text-secondary">
+                The product&apos;s colour looks different from the original. Compare them before approving.
+              </p>
             )}
             {lastChange === "regenerated" && <span className="sr-only">New image generated.</span>}
           </div>

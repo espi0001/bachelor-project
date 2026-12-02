@@ -50,6 +50,15 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
 }
 
 /**
+ * Only the product, on a transparent background, at its original size. Used to compare the product's colour in the
+ * source image and a generated image (see src/lib/color-difference.ts), not shown to anyone.
+ */
+export function cutOutProduct(image: Blob): Promise<PhotoroomResult> {
+  // With no background option, /v2/edit removes the background and leaves it transparent.
+  return photoroomEdit(image, { "export.format": "png" });
+}
+
+/**
  * Joins the style's prompt and the store's own text. Either may be missing. Returns `null` when both are.
  * The style comes first, so Photoroom reads the setting before the store's extra details.
  */

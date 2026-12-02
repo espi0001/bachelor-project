@@ -1,13 +1,14 @@
 /**
- * Generates one image with Photoroom and saves the file in the "generated-images" bucket.
- * Shared by generating a new image and generating an existing one again.
+ * Generates one image with Photoroom, checks a packshot's colour against the source, and saves the file in the
+ * "generated-images" bucket. Shared by generating a new image and generating an existing one again.
  */
 
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { colorDifference } from "@/lib/color-difference";
 import type { ImageType } from "@/lib/image-types";
 import type { PhotoroomResult } from "@/lib/photoroom/client";
-import { generateLifestyleImage, generateOnModel, generatePackshot } from "@/lib/photoroom/generate";
+import { cutOutProduct, generateLifestyleImage, generateOnModel, generatePackshot } from "@/lib/photoroom/generate";
 import { isLifestyleStyle, type LifestyleSettings } from "@/lib/photoroom/lifestyle-styles";
 import { productUrlId } from "@/lib/shopify/products";
 import { uploadGeneratedImage } from "@/lib/supabase/storage";
@@ -34,10 +35,18 @@ const EXTENSIONS: Record<string, string> = {
   "image/avif": "avif",
 };
 
+export type GeneratedImageFile = {
+  path: string;
+  /** See generated_image.color_difference. Null when not checked. */
+  colorDifference: number | null;
+};
+
 /**
  * Generates an image of `type` from `source` and uploads it to a new path under the store and product.
- * Returns the path. Saves no row: the caller does that, and deletes the file again if it cannot.
+ * Returns the path and, for a packshot, how far its colour is from the source. Saves no row: the caller does that,
+ * and deletes the file again if it cannot.
  * Throws if Photoroom or the upload fails, or Photoroom returns a file type the bucket does not accept.
+ * A failed colour check does not throw: the image is still usable, just unchecked.
  */
 export async function generateAndUploadImage({
   source,
@@ -58,9 +67,16 @@ export async function generateAndUploadImage({
   /** As saved on the store. An id the code no longer knows counts as no style. */
   lifestyleStyle: string | null;
   visualToneOfVoice: string | null;
-}): Promise<string> {
+}): Promise<GeneratedImageFile> {
   const style = isLifestyleStyle(lifestyleStyle) ? lifestyleStyle : null;
-  const result = await GENERATORS[type](source, { style, visualToneOfVoice }, categoryId);
+  // Only packshots are checked: Ghost Mannequin redraws the product, and that is where colours drifted. Lifestyle
+  // images of non-apparel keep the source's product pixels, and on-model images add a person the cutout would include.
+  // The source is cut out while the packshot is generated, so the check adds little waiting time.
+  const isColorChecked = type === "packshot";
+  const [result, sourceCutout] = await Promise.all([
+    GENERATORS[type](source, { style, visualToneOfVoice }, categoryId),
+    isColorChecked ? cutOutProduct(source).catch(logCheckFailure) : null,
+  ]);
 
   // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.
   const contentType = result.contentType.split(";")[0].trim().toLowerCase();
@@ -70,6 +86,24 @@ export async function generateAndUploadImage({
   // The path starts with the store, and the random name means it cannot be guessed. A new name on every run also
   // means a browser or CDN can never show an older file that was cached under the same link.
   const path = `${storeId}/${productUrlId(productId)}/${randomUUID()}.${extension}`;
-  await uploadGeneratedImage(path, result.data, contentType);
-  return path;
+  const [, difference] = await Promise.all([
+    uploadGeneratedImage(path, result.data, contentType),
+    sourceCutout ? checkColor(sourceCutout.data, result) : null,
+  ]);
+  return { path, colorDifference: difference };
+}
+
+/** How far the generated image's product colour is from the source's. Null if the check fails. */
+async function checkColor(sourceCutout: Buffer, generated: PhotoroomResult): Promise<number | null> {
+  try {
+    const generatedCutout = await cutOutProduct(new Blob([new Uint8Array(generated.data)], { type: generated.contentType }));
+    return await colorDifference(sourceCutout, generatedCutout.data);
+  } catch (e) {
+    return logCheckFailure(e);
+  }
+}
+
+function logCheckFailure(e: unknown): null {
+  console.error("The colour check failed. The image is saved without it:", e);
+  return null;
 }

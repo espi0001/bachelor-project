@@ -33,6 +33,8 @@ export type RegenerateResult =
       storagePath: string;
       /** When the new file was generated, so the card can update its date. */
       generatedAt: Date;
+      /** See generated_image.color_difference. Null when not checked. */
+      colorDifference: number | null;
     }
   | { ok: false; error: string };
 
@@ -441,8 +443,9 @@ export async function regenerateImage(
 
   // 5. Generate and save the new file next to the old one.
   let newPath: string;
+  let colorDifference: number | null;
   try {
-    newPath = await generateAndUploadImage({
+    ({ path: newPath, colorDifference } = await generateAndUploadImage({
       source,
       type,
       storeId: image.store_id,
@@ -450,7 +453,7 @@ export async function regenerateImage(
       categoryId,
       lifestyleStyle: image.lifestyle_style,
       visualToneOfVoice: image.visual_tone_of_voice,
-    });
+    }));
   } catch (e) {
     console.error(`Generating image ${imageId} again failed:`, e);
     return { ok: false, error: "The image could not be generated again. Try again." };
@@ -463,7 +466,7 @@ export async function regenerateImage(
   try {
     const [swapped] = await sql<{ generated_at: Date }[]>`
       UPDATE generated_image gi
-      SET storage_path = ${newPath}, status = 'draft', generated_at = now()
+      SET storage_path = ${newPath}, status = 'draft', generated_at = now(), color_difference = ${colorDifference}
       FROM store s
       WHERE gi.id = ${imageId}
         AND gi.store_id = s.id
@@ -490,11 +493,11 @@ export async function regenerateImage(
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt };
+    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt, colorDifference };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt };
+    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt, colorDifference };
   }
 }
 
