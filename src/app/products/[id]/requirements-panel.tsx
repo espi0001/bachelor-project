@@ -15,22 +15,29 @@ const GROUPS: { heading: string; ruleIds: ImageRuleId[] }[] = [
   { heading: "Accessibility", ruleIds: ["no-alt-text"] },
 ];
 
+// Rules that look at the extra images too. The main image is always in the first page of media, so only these
+// can miss images when the scan is incomplete.
+const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = ["extra-under-minimum", "extra-over-maximum", "no-alt-text"];
+
 type RowStatus = { variant: BadgeVariant; label: string };
 
+const NOT_CHECKED: RowStatus = { variant: "warning", label: "Not checked" };
+
 /**
- * A size rule with no issue has not passed if an image had no size: the rule skipped that image.
+ * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
+ * when the scan stopped before the last images, or (for size rules) when an image had no size.
  * Same reasoning as `imageStatus`, so the panel never shows OK for something that was not checked.
  */
-function rowStatus(rule: ImageRule, issues: ImageIssue[], images: ProductImage[]): RowStatus {
+function rowStatus(rule: ImageRule, issues: ImageIssue[], images: ProductImage[], isScanIncomplete: boolean): RowStatus {
   const issue = issues.find((candidate) => candidate.ruleId === rule.id);
   if (issue) {
     return issue.severity === "error"
       ? { variant: "error", label: "Error" }
       : { variant: "warning", label: "Warning" };
   }
-  if (rule.thresholds && hasUnknownSize(images)) {
-    return { variant: "warning", label: "Not checked" };
-  }
+  if (images.length === 0 && rule.id !== "no-image") return NOT_CHECKED;
+  if (isScanIncomplete && RULES_OVER_EXTRA_IMAGES.includes(rule.id)) return NOT_CHECKED;
+  if (rule.thresholds && hasUnknownSize(images)) return NOT_CHECKED;
   return { variant: "success", label: "OK" };
 }
 
@@ -62,7 +69,7 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
             <ul role="list" className="flex flex-col gap-3">
               {group.ruleIds.map((id) => {
                 const rule = imageRule(id);
-                const status = rowStatus(rule, issues, images);
+                const status = rowStatus(rule, issues, images, isScanIncomplete);
                 return (
                   <li key={id} className="flex items-start justify-between gap-4">
                     <span className="typography-body-sm">{rule.requirementText}</span>
