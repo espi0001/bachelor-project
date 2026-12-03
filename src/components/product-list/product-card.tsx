@@ -7,8 +7,8 @@ import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";
 import { productUrlId, type Product } from "@/lib/shopify/products";
-import { imageStatus, issueLines } from "./image-status";
-import { IssueSummary } from "./issue-summary";
+import { imageStatus, issueLines } from "@/components/image-issues/image-status";
+import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { PRODUCT_COLUMNS } from "./product-list-header";
 
 type ProductCardProps = {

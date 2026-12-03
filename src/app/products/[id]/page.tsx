@@ -9,8 +9,8 @@ import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
-import { imageStatus, issueLines } from "@/components/product-list/image-status";
-import { IssueSummary } from "@/components/product-list/issue-summary";
+import { imageStatus, issueLines } from "@/components/image-issues/image-status";
+import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
 import { issuesForImage } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
@@ -144,7 +144,7 @@ async function ProductDetail({ urlId }: { urlId: string }) {
                       : "size unknown"}
                   </figcaption>
                 </figure>
-                <ImageIssues image={image} position={i} />
+                <ImageIssueStatus image={image} position={i} />
               </li>
             ))}
           </ul>
@@ -155,7 +155,7 @@ async function ProductDetail({ urlId }: { urlId: string }) {
 }
 
 /** One image's status badge and the rules it breaks, so the user can see which image needs fixing. */
-function ImageIssues({ image, position }: { image: ProductImage; position: number }) {
+function ImageIssueStatus({ image, position }: { image: ProductImage; position: number }) {
   const issues = issuesForImage(image, position);
   const status = imageStatus(issues, [image]);
   const lines = issueLines(issues, [image]);
