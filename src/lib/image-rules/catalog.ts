@@ -1,5 +1,5 @@
 /**
- * Single catalog of product-image rules for the overview checker and later explanation UI.
+ * Single catalog of product-image rules for the overview checker and the product page.
  * Thresholds and issue texts live here so they do not drift between screens.
  */
 
@@ -21,6 +21,8 @@ export type ImageRule = {
   id: ImageRuleId;
   severity: RuleSeverity;
   issueText: string;
+  /** The rule worded as a requirement, so it reads right whether it passes or fails. */
+  requirementText: string;
   consequence: string;
   sourceUrl: string;
   sourceQuote: string;
@@ -38,6 +40,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "no-image",
     severity: "error",
     issueText: "No image",
+    requirementText: "At least one image",
     consequence: "Google disapproves the product when image_link is missing.",
     sourceUrl: "https://support.google.com/merchants/answer/6324350",
     sourceQuote: "Required for each product",
@@ -47,6 +50,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "main-under-minimum",
     severity: "error",
     issueText: "Main image under 500×500, enforced from 31 January 2027",
+    requirementText: "Main image at least 500 × 500 px",
     consequence:
       "Google disapproves the product when the main image is under 500×500. Enforcement starts 31 January 2027; the overview flags it now.",
     sourceUrl: "https://support.google.com/merchants/answer/12159030",
@@ -59,6 +63,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "main-over-maximum",
     severity: "error",
     issueText: "Main image over 64 megapixels",
+    requirementText: "Main image at most 64 megapixels",
     consequence: "Google rejects images larger than 64 megapixels.",
     sourceUrl: "https://support.google.com/merchants/answer/12159030",
     sourceQuote: "Images cannot be larger than 64 megapixels or 16 MB in file size.",
@@ -69,6 +74,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "extra-under-minimum",
     severity: "attention",
     issueText: "Extra image under 500×500, not shown from 31 January 2027",
+    requirementText: "Extra images at least 500 × 500 px",
     consequence:
       "The product stays approved. Google does not show an additional image under 500×500 once that size is enforced on 31 January 2027.",
     sourceUrl: "https://support.google.com/merchants/answer/6324370",
@@ -81,6 +87,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "extra-over-maximum",
     severity: "attention",
     issueText: "Extra image over 64 megapixels",
+    requirementText: "Extra images at most 64 megapixels",
     consequence: "The product stays approved; that additional image is not usable on Google.",
     sourceUrl: "https://support.google.com/merchants/answer/6324350",
     sourceQuote: "No image larger than 64 megapixels",
@@ -91,6 +98,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "no-alt-text",
     severity: "attention",
     issueText: "No alt text",
+    requirementText: "All images have alt text",
     consequence: "Fails WCAG 1.1.1; not a Google Merchant disapproval by itself.",
     sourceUrl: "https://www.w3.org/TR/WCAG22/#non-text-content",
     sourceQuote:
@@ -101,6 +109,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "scan-incomplete",
     severity: "attention",
     issueText: "Image scan incomplete (more media not fetched)",
+    requirementText: "All images checked",
     consequence:
       "The overview list only fetches one media page per product because of GraphQL cost limits; later media were not checked.",
     sourceUrl: "https://shopify.dev/docs/api/usage/limits",
@@ -111,6 +120,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "size-unknown",
     severity: "not_checked",
     issueText: "Image size unknown",
+    requirementText: "Every image has a known size",
     consequence:
       "Shopify gives no width or height for images it does not host, so the size rules could not be checked for that image.",
     sourceUrl: "https://shopify.dev/docs/api/admin-graphql/latest/objects/Image",
@@ -121,6 +131,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "eu-ai-metadata-existing",
     severity: "not_checked",
     issueText: "Existing AI image metadata not checked",
+    requirementText: "AI images carry AI metadata",
     consequence: "EU AI Act art. 50 / IPTC labeling for shop images is not counted on the overview yet.",
     sourceUrl: "https://support.google.com/merchants/answer/6324350",
     sourceQuote:
@@ -131,6 +142,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     id: "eu-ai-metadata-generated",
     severity: "not_checked",
     issueText: "Generated image metadata not verified",
+    requirementText: "Generated images keep AI metadata",
     consequence: "Images this app generates must keep DigitalSourceType; that check runs on generation, not on this overview.",
     sourceUrl: "https://support.google.com/merchants/answer/6324350",
     sourceQuote:

@@ -1,5 +1,6 @@
 /**
- * Product page: shows one product from the active org's Shopify store with all its images and each image's issues.
+ * Product page: shows one product from the active org's Shopify store, its images with each image's issues,
+ * and which image requirements the product meets.
  */
 
 import Image from "next/image";
@@ -12,12 +13,13 @@ import { ConnectStorePrompt } from "@/components/connect-store-prompt";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
-import { issuesForImage } from "@/lib/image-requirements";
+import { imageIssues, issuesForImage } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProduct, productIdFromUrl, type Product, type ProductImage } from "@/lib/shopify/products";
+import { RequirementsPanel } from "./requirements-panel";
 
 export const metadata = {
   title: "Product",
@@ -83,6 +85,11 @@ async function ProductDetail({ urlId }: { urlId: string }) {
   if (!product) notFound();
 
   const imageCount = product.images.length;
+  // Same call as the product list, so the status here matches the badge there.
+  const productIssues = imageIssues(product.images, {
+    mediaHasNextPage: product.mediaHasNextPage,
+  });
+  const productStatus = imageStatus(productIssues, product.images);
 
   return (
     <>
@@ -100,56 +107,69 @@ async function ProductDetail({ urlId }: { urlId: string }) {
         </ol>
       </nav>
 
-      <h1 className="text-3xl font-semibold">{product.title}</h1>
-      <p className="mb-8 mt-1 text-zinc-500">
-        {imageCount} image{imageCount === 1 ? "" : "s"}
-      </p>
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-semibold">{product.title}</h1>
+          <p className="mt-1 flex items-center gap-2 text-zinc-500">
+            {imageCount} image{imageCount === 1 ? "" : "s"}
+            <span aria-hidden="true">·</span>
+            <Badge variant={productStatus.variant}>{productStatus.label}</Badge>
+          </p>
+        </div>
+        {/* Works without Shopify images too: the source can be uploaded from the device (BA-150). */}
+        <GenerateImagesDialog
+          productUrlId={urlId}
+          productTitle={product.title}
+          imageTypes={imageTypesForCategory(product.categoryId)}
+          sourceImages={product.images}
+          lifestyleHint={lifestyleHint(store.lifestyle_style, store.visual_tone_of_voice)}
+        />
+      </div>
 
-      <section
-        aria-labelledby="product-images-heading"
-        className="rounded-xl border border-black/10 p-6 dark:border-white/15"
-      >
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <h2 id="product-images-heading" className="text-lg font-semibold">
+      {/* Images first on small screens: they are what the page is about. */}
+      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+        <section
+          aria-labelledby="product-images-heading"
+          className="rounded-xl border border-black/10 p-6 lg:col-span-2 dark:border-white/15"
+        >
+          <h2 id="product-images-heading" className="mb-6 text-lg font-semibold">
             Product images
           </h2>
-          {/* Works without Shopify images too: the source can be uploaded from the device (BA-150). */}
-          <GenerateImagesDialog
-            productUrlId={urlId}
-            productTitle={product.title}
-            imageTypes={imageTypesForCategory(product.categoryId)}
-            sourceImages={product.images}
-            lifestyleHint={lifestyleHint(store.lifestyle_style, store.visual_tone_of_voice)}
-          />
-        </div>
 
-        {imageCount === 0 ? (
-          <p className="text-zinc-500">This product has no images yet.</p>
-        ) : (
-          <ul className="grid grid-cols-2 gap-6 sm:grid-cols-3">
-            {product.images.map((image, i) => (
-              <li key={image.id}>
-                <figure>
-                  <Image
-                    src={image.url}
-                    alt={image.altText ?? product.title}
-                    width={320}
-                    height={320}
-                    className="aspect-square w-full rounded-md border border-black/10 bg-zinc-100 object-contain dark:border-white/15 dark:bg-zinc-900"
-                  />
-                  <figcaption className="mt-2 text-sm text-zinc-500">
-                    Position {i + 1} ·{" "}
-                    {image.width && image.height
-                      ? `${image.width} × ${image.height} px`
-                      : "size unknown"}
-                  </figcaption>
-                </figure>
-                <ImageIssueStatus image={image} position={i} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {product.mediaHasNextPage && (
+            <p className="mb-4 typography-body-sm text-secondary dark:text-zinc-400">
+              This product has more media than were fetched, so only the images below were checked.
+            </p>
+          )}
+
+          {imageCount === 0 ? (
+            <p className="text-zinc-500">This product has no images yet.</p>
+          ) : (
+            <ul className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+              {product.images.map((image, i) => (
+                <li key={image.id}>
+                  <figure>
+                    <Image
+                      src={image.url}
+                      alt={image.altText ?? product.title}
+                      width={320}
+                      height={320}
+                      className="aspect-square w-full rounded-md border border-black/10 bg-zinc-100 object-contain dark:border-white/15 dark:bg-zinc-900"
+                    />
+                    <figcaption className="mt-2 text-sm text-zinc-500">
+                      Position {i + 1} ·{" "}
+                      {image.width && image.height ? `${image.width} × ${image.height} px` : "size unknown"}
+                    </figcaption>
+                  </figure>
+                  <ImageIssueStatus image={image} position={i} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <RequirementsPanel issues={productIssues} images={product.images} />
+      </div>
     </>
   );
 }
