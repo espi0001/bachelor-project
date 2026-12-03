@@ -12,9 +12,9 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { sql } from "@/lib/db";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts, type Product } from "@/lib/shopify/products";
-import { imageIssues } from "./image-requirements";
-import { IssuesTable } from "./issues-table";
-import { overviewQueryFromSearch } from "./overview-query";
+import { ProductCard } from "@/components/product-list/product-card";
+import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
+import { IssueList } from "./issue-list";
 import { AWAITING_APPROVAL } from "./sample-figures";
 import { StatCard } from "./stat-card";
 
@@ -22,7 +22,7 @@ export const metadata = {
   title: "Overview",
 };
 
-export default function OverviewPage({ searchParams }: PageProps<"/overview">) {
+export default function OverviewPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -41,15 +41,14 @@ export default function OverviewPage({ searchParams }: PageProps<"/overview">) {
         }
       />
       <Suspense fallback={<p className="text-secondary">Loading overview…</p>}>
-        <OverviewContent searchParams={searchParams} />
+        <OverviewContent />
       </Suspense>
     </div>
   );
 }
 
-async function OverviewContent({ searchParams }: Pick<PageProps<"/overview">, "searchParams">) {
+async function OverviewContent() {
   await auth.protect();
-  const query = overviewQueryFromSearch(await searchParams);
 
   const { orgId } = await auth();
   if (!orgId) {
@@ -93,7 +92,10 @@ async function OverviewContent({ searchParams }: Pick<PageProps<"/overview">, "s
   }));
   const failing = reviewed.filter((row) => row.issues.some((issue) => issue.severity === "error"));
   const attention = reviewed.filter((row) => row.issues.some((issue) => issue.severity === "attention"));
-  const withIssues = reviewed.filter((row) => row.issues.length > 0);
+  // Errors first, then by name.
+  const withIssues = reviewed
+    .filter((row) => row.issues.length > 0)
+    .sort((a, b) => issueRank(a.issues) - issueRank(b.issues) || a.product.title.localeCompare(b.product.title));
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,7 +109,16 @@ async function OverviewContent({ searchParams }: Pick<PageProps<"/overview">, "s
         <StatCard label="Needs attention" value={String(attention.length)} detail="Does not disapprove the product" />
         <StatCard label="Awaiting approval" {...AWAITING_APPROVAL} />
       </div>
-      <IssuesTable rows={withIssues} query={query} />
+      <IssueList
+        products={withIssues.map(({ product, issues }) => ({
+          status: product.status,
+          card: <ProductCard key={product.id} product={product} issues={issues} />,
+        }))}
+      />
     </div>
   );
+}
+
+function issueRank(issues: ImageIssue[]): number {
+  return issues.some((issue) => issue.severity === "error") ? 0 : 1;
 }

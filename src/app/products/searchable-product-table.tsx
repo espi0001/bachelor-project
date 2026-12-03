@@ -2,10 +2,12 @@
 /** The products as a list (cards, or rows from 547px up), split into pages with search and filters (Figma "Products", 497:1983 and 497:2409). */
 
 import { useRef, useState, type ReactNode } from "react";
+import { ProductList } from "@/components/product-list/product-list";
+import { countLabel, formatNumber, useProductPages } from "@/components/product-list/use-product-pages";
 import { ProductFilterBar } from "@/components/product-filter-bar";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import type { ImageIssue } from "@/app/overview/image-requirements";
+import type { ImageIssue } from "@/lib/image-requirements";
 import {
   NO_PRODUCT_FILTERS,
   hasProductFilters,
@@ -13,29 +15,15 @@ import {
   type ProductFilters,
 } from "@/lib/product-filters";
 import type { Product } from "@/lib/shopify/products";
-import { ProductListHeader } from "./product-list-header";
-import { PAGE_SIZES, ProductPagination, type PageSize } from "./product-pagination";
 
 type SearchableProductTableProps = {
   /** Each card is rendered on the server, because ProductCard imports server-only code. Needs a key. */
   products: { title: string; status: Product["status"]; issues: ImageIssue[]; card: ReactNode }[];
 };
 
-/** 1250 → "1,250". The locale is fixed, so the server and the browser write the same text. */
-function formatNumber(value: number): string {
-  return value.toLocaleString("en-US");
-}
-
-function countLabel(count: number): string {
-  return `${formatNumber(count)} product${count === 1 ? "" : "s"}`;
-}
-
 export function SearchableProductTable({ products }: SearchableProductTableProps) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(NO_PRODUCT_FILTERS);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<PageSize>(PAGE_SIZES[0]);
-  const headingRef = useRef<HTMLHeadingElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const firstFilterRef = useRef<HTMLSelectElement>(null);
 
@@ -50,36 +38,19 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
   const isFiltering = hasProductFilters(filters);
   const hasMatches = matches.length > 0;
 
-  // Clamped, because the list can get shorter than the page the user was on.
-  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const start = (currentPage - 1) * pageSize;
-  const visible = matches.slice(start, start + pageSize);
-  const rangeLabel = `Showing ${formatNumber(start + 1)} to ${formatNumber(start + visible.length)} of ${countLabel(matches.length)}`;
+  const pages = useProductPages(matches.length);
 
   function changeSearch(value: string) {
     setSearch(value);
-    setPage(1);
+    pages.resetPage();
   }
 
   function changeFilters(nextFilters: ProductFilters) {
     setFilters(nextFilters);
-    setPage(1);
+    pages.resetPage();
   }
 
-  function changePage(nextPage: number) {
-    setPage(nextPage);
-    // Brings the user to the top of the new page, and keeps focus when the clicked button gets disabled.
-    headingRef.current?.focus();
-  }
-
-  function changePageSize(nextSize: PageSize) {
-    setPageSize(nextSize);
-    // Stays on the page that has the first product the user was looking at.
-    setPage(Math.floor(start / nextSize) + 1);
-  }
-
-  let status = rangeLabel;
+  let status = pages.rangeLabel;
   if (!hasMatches) {
     if (isSearching && isFiltering) status = `No products match “${searchText}” and the chosen filters.`;
     else if (isSearching) status = `No products match “${searchText}”.`;
@@ -147,28 +118,15 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
       </div>
 
       {hasMatches && (
-        <div className="rows:rounded-lg rows:border rows:border-default rows:bg-surface rows:pt-4 rows:dark:border-white/15 rows:dark:bg-zinc-950">
-          <h2
-            ref={headingRef}
-            tabIndex={-1}
-            className="scroll-mt-20 pb-3 typography-heading-section outline-none rows:px-4 xl:px-5"
-          >
-            {isSearching || isFiltering ? `${formatNumber(matches.length)} of ${countLabel(products.length)}` : countLabel(products.length)}
-          </h2>
-          <ProductListHeader />
-          {/* Safari drops the list role from lists without bullets, so it is set here. */}
-          <ul role="list" aria-label="Products" className="flex flex-col gap-2 rows:gap-0">
-            {visible.map(({ card }) => card)}
-          </ul>
-          <ProductPagination
-            currentPage={currentPage}
-            pageCount={pageCount}
-            pageSize={pageSize}
-            rangeLabel={rangeLabel}
-            onPageChange={changePage}
-            onPageSizeChange={changePageSize}
-          />
-        </div>
+        <ProductList
+          heading={
+            isSearching || isFiltering
+              ? `${formatNumber(matches.length)} of ${countLabel(products.length)}`
+              : countLabel(products.length)
+          }
+          cards={matches.slice(pages.start, pages.end).map(({ card }) => card)}
+          pages={pages}
+        />
       )}
 
       {/* Always in the page, so screen readers announce changes. Only visible when nothing matches. */}
