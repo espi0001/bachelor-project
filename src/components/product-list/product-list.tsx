@@ -4,6 +4,7 @@
 import { useRef, type ReactNode } from "react";
 import { ProductListHeader } from "./product-list-header";
 import { ProductPagination } from "./product-pagination";
+import type { NameSort } from "./name-sort";
 import type { ProductPages } from "./use-product-pages";
 
 type ProductListProps = {
@@ -16,9 +17,21 @@ type ProductListProps = {
   /** Shown instead of the list when there are no cards. */
   emptyMessage?: string;
   id?: string;
+  /** The order of the cards, chosen with the product name column. The caller sorts the cards. */
+  nameSort: NameSort | null;
+  onNameSortClick: () => void;
 };
 
-export function ProductList({ heading, headingAction, cards, pages, emptyMessage, id }: ProductListProps) {
+export function ProductList({
+  heading,
+  headingAction,
+  cards,
+  pages,
+  emptyMessage,
+  id,
+  nameSort,
+  onNameSortClick,
+}: ProductListProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   return (
@@ -44,7 +57,7 @@ export function ProductList({ heading, headingAction, cards, pages, emptyMessage
         </p>
       ) : (
         <>
-          <ProductListHeader />
+          <ProductListHeader nameSort={nameSort} onNameSortClick={onNameSortClick} />
           {/* Safari drops the list role from lists without bullets, so it is set here. */}
           <ul role="list" aria-label="Products" className="flex flex-col gap-2 rows:gap-0">
             {cards}

@@ -1,7 +1,8 @@
 "use client";
-/** The products as a list (cards, or rows from 547px up), split into pages with search and filters (Figma "Products", 497:1983 and 497:2409). */
+/** The products as a list (cards, or rows from 547px up), split into pages with search, filters and sorting by name (Figma "Products", 497:1983 and 497:2409). */
 
 import { useRef, useState, type ReactNode } from "react";
+import { NAME_SORT_LABEL, nextNameSort, sortByName, type NameSort } from "@/components/product-list/name-sort";
 import { ProductList } from "@/components/product-list/product-list";
 import { countLabel, formatNumber, useProductPages } from "@/components/product-list/use-product-pages";
 import { ProductFilterBar } from "@/components/product-filter-bar";
@@ -24,15 +25,21 @@ type SearchableProductTableProps = {
 export function SearchableProductTable({ products }: SearchableProductTableProps) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(NO_PRODUCT_FILTERS);
+  // Starts A to Z, like Shopify's own list, and a click only flips it. Sorted here too, because Shopify's order can
+  // differ (e.g. "10" before "2").
+  const [nameSort, setNameSort] = useState<NameSort | null>("ascending");
   const inputRef = useRef<HTMLInputElement>(null);
   const firstFilterRef = useRef<HTMLSelectElement>(null);
 
   // Spaces around the text are ignored, so a field with only spaces shows every product.
   const searchText = search.trim();
   const normalizedSearch = searchText.toLowerCase();
-  const matches = products.filter(
-    (product) =>
-      product.title.toLowerCase().includes(normalizedSearch) && matchesProductFilters(product, filters),
+  const matches = sortByName(
+    products.filter(
+      (product) =>
+        product.title.toLowerCase().includes(normalizedSearch) && matchesProductFilters(product, filters),
+    ),
+    nameSort,
   );
   const isSearching = searchText !== "";
   const isFiltering = hasProductFilters(filters);
@@ -50,7 +57,8 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
     pages.resetPage();
   }
 
-  let status = pages.rangeLabel;
+  // The sort is part of the status, because a screen reader does not always read a focused button's new label.
+  let status = `${pages.rangeLabel}, sorted by product name ${NAME_SORT_LABEL[nameSort ?? "ascending"]}`;
   if (!hasMatches) {
     if (isSearching && isFiltering) status = `No products match “${searchText}” and the chosen filters.`;
     else if (isSearching) status = `No products match “${searchText}”.`;
@@ -126,6 +134,11 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
           }
           cards={matches.slice(pages.start, pages.end).map(({ card }) => card)}
           pages={pages}
+          nameSort={nameSort}
+          onNameSortClick={() => {
+            setNameSort(nextNameSort(nameSort, { canClear: false }));
+            pages.resetPage();
+          }}
         />
       )}
 
