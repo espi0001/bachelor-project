@@ -111,6 +111,7 @@ async function OverviewContent() {
       </div>
       <IssueList
         products={withIssues.map(({ product, issues }) => ({
+          title: product.title,
           status: product.status,
           card: <ProductCard key={product.id} product={product} issues={issues} />,
         }))}

@@ -1,8 +1,9 @@
 "use client";
-/** The overview's products with image issues, shown like the product list and filtered by product status. */
+/** The overview's products with image issues, shown like the product list, filtered by product status and sortable by name. */
 
 import { useState, type ReactNode } from "react";
 import { FilterSelect } from "@/components/filter-select";
+import { nextNameSort, sortByName, type NameSort } from "@/components/product-list/name-sort";
 import { ProductList } from "@/components/product-list/product-list";
 import { useProductPages } from "@/components/product-list/use-product-pages";
 import { STATUS_FILTERS, STATUS_FILTER_LABEL, matchesStatus, type StatusFilter } from "@/lib/product-filters";
@@ -10,12 +11,17 @@ import type { Product } from "@/lib/shopify/products";
 
 type IssueListProps = {
   /** Sorted by the server. Each card is rendered there, because ProductCard imports server-only code. Needs a key. */
-  products: { status: Product["status"]; card: ReactNode }[];
+  products: { title: string; status: Product["status"]; card: ReactNode }[];
 };
 
 export function IssueList({ products }: IssueListProps) {
   const [status, setStatus] = useState<StatusFilter>("all");
-  const matches = products.filter((product) => matchesStatus(product.status, status));
+  // Null keeps the server's order (errors first), so a third click on the name brings it back.
+  const [nameSort, setNameSort] = useState<NameSort | null>(null);
+  const matches = sortByName(
+    products.filter((product) => matchesStatus(product.status, status)),
+    nameSort,
+  );
   const pages = useProductPages(matches.length);
 
   const emptyMessage =
@@ -43,6 +49,11 @@ export function IssueList({ products }: IssueListProps) {
         cards={matches.slice(pages.start, pages.end).map(({ card }) => card)}
         pages={pages}
         emptyMessage={emptyMessage}
+        nameSort={nameSort}
+        onNameSortClick={() => {
+          setNameSort(nextNameSort(nameSort, true));
+          pages.resetPage();
+        }}
       />
       {/* Always in the page, so screen readers announce what a new filter shows. */}
       <p role="status" className="sr-only">

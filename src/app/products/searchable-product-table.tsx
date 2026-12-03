@@ -1,7 +1,8 @@
 "use client";
-/** The products as a list (cards, or rows from 547px up), split into pages with search and filters (Figma "Products", 497:1983 and 497:2409). */
+/** The products as a list (cards, or rows from 547px up), split into pages with search, filters and sorting by name (Figma "Products", 497:1983 and 497:2409). */
 
 import { useRef, useState, type ReactNode } from "react";
+import { nextNameSort, sortByName, type NameSort } from "@/components/product-list/name-sort";
 import { ProductList } from "@/components/product-list/product-list";
 import { countLabel, formatNumber, useProductPages } from "@/components/product-list/use-product-pages";
 import { ProductFilterBar } from "@/components/product-filter-bar";
@@ -24,15 +25,20 @@ type SearchableProductTableProps = {
 export function SearchableProductTable({ products }: SearchableProductTableProps) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(NO_PRODUCT_FILTERS);
+  // Shopify already sends the products A to Z, so the list starts that way and a click only flips it.
+  const [nameSort, setNameSort] = useState<NameSort | null>("ascending");
   const inputRef = useRef<HTMLInputElement>(null);
   const firstFilterRef = useRef<HTMLSelectElement>(null);
 
   // Spaces around the text are ignored, so a field with only spaces shows every product.
   const searchText = search.trim();
   const normalizedSearch = searchText.toLowerCase();
-  const matches = products.filter(
-    (product) =>
-      product.title.toLowerCase().includes(normalizedSearch) && matchesProductFilters(product, filters),
+  const matches = sortByName(
+    products.filter(
+      (product) =>
+        product.title.toLowerCase().includes(normalizedSearch) && matchesProductFilters(product, filters),
+    ),
+    nameSort,
   );
   const isSearching = searchText !== "";
   const isFiltering = hasProductFilters(filters);
@@ -126,6 +132,11 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
           }
           cards={matches.slice(pages.start, pages.end).map(({ card }) => card)}
           pages={pages}
+          nameSort={nameSort}
+          onNameSortClick={() => {
+            setNameSort(nextNameSort(nameSort, false));
+            pages.resetPage();
+          }}
         />
       )}
 
