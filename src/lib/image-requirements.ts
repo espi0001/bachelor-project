@@ -78,14 +78,31 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
 }
 
 /**
- * How many of the product's images break a rule on their own: size, pixel count or alt text.
- * Uses the same thresholds as `imageIssues`, and skips the size rules for images with no width or height.
+ * The rules one image breaks on its own, errors first. `position` is the image's index; 0 is the main image.
+ * Uses the same thresholds as `imageIssues`, and skips the size rules when the image has no width or height.
  */
+export function issuesForImage(image: ProductImage, position: number): ImageIssue[] {
+  const issues: ImageIssue[] = [];
+  const isMain = position === 0;
+
+  if (hasDimensions(image)) {
+    const isOverMaximum = image.width * image.height > MAX_PIXELS;
+    if (isMain) {
+      if (shorterThan(image.width, image.height, MAIN_MIN_SIDE)) issues.push(issueFrom("main-under-minimum"));
+      if (isOverMaximum) issues.push(issueFrom("main-over-maximum"));
+    } else if (isOverMaximum) {
+      // Same as `imageIssues`: an extra image over the maximum is not also checked against the minimum.
+      issues.push(issueFrom("extra-over-maximum"));
+    } else if (shorterThan(image.width, image.height, EXTRA_MIN_SIDE)) {
+      issues.push(issueFrom("extra-under-minimum"));
+    }
+  }
+  if (lacksAlt(image)) issues.push(issueFrom("no-alt-text"));
+
+  return issues;
+}
+
+/** How many of the product's images break a rule on their own: size, pixel count or alt text. */
 export function imagesWithIssues(images: ProductImage[]): number {
-  return images.filter((image, index) => {
-    if (lacksAlt(image)) return true;
-    if (!hasDimensions(image)) return false;
-    const minSide = index === 0 ? MAIN_MIN_SIDE : EXTRA_MIN_SIDE;
-    return shorterThan(image.width, image.height, minSide) || image.width * image.height > MAX_PIXELS;
-  }).length;
+  return images.filter((image, index) => issuesForImage(image, index).length > 0).length;
 }

@@ -1,5 +1,5 @@
 /**
- * Product page: shows one product from the active org's Shopify store with all its images.
+ * Product page: shows one product from the active org's Shopify store with all its images and each image's issues.
  */
 
 import Image from "next/image";
@@ -9,11 +9,15 @@ import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
+import { imageStatus } from "@/components/product-list/image-status";
+import { IssueSummary, type IssueLine } from "@/components/product-list/issue-summary";
+import { Badge } from "@/components/ui/badge";
+import { issuesForImage } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
-import { getProduct, productIdFromUrl, type Product } from "@/lib/shopify/products";
+import { getProduct, productIdFromUrl, type Product, type ProductImage } from "@/lib/shopify/products";
 
 export const metadata = {
   title: "Product",
@@ -140,11 +144,32 @@ async function ProductDetail({ urlId }: { urlId: string }) {
                       : "size unknown"}
                   </figcaption>
                 </figure>
+                <ImageIssues image={image} position={i} />
               </li>
             ))}
           </ul>
         )}
       </section>
     </>
+  );
+}
+
+/** One image's status badge and the rules it breaks, so the user can see which image needs fixing. */
+function ImageIssues({ image, position }: { image: ProductImage; position: number }) {
+  const issues = issuesForImage(image, position);
+  const status = imageStatus(issues, [image]);
+  // Without a size the image could not be checked, so it says so instead of claiming it passed (as the product list does).
+  const issueLines: IssueLine[] =
+    image.width === null || image.height === null
+      ? [...issues, { severity: "attention", text: "Image size unknown" }]
+      : issues;
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <div>
+        <Badge variant={status.variant}>{status.label}</Badge>
+      </div>
+      {issueLines.length > 0 && <IssueSummary issues={issueLines} />}
+    </div>
   );
 }

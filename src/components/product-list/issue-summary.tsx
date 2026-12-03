@@ -1,5 +1,5 @@
 "use client";
-/** A product's image issues in the product list: the main issue with a severity mark, and "+N more" that opens the rest (Figma 522:2389). */
+/** A list of image issues (product list, product page): the main issue with a severity mark, and "+N more" that opens the rest (Figma 522:2389). */
 
 import { useId, useState } from "react";
 import type { ImageIssue } from "@/lib/image-requirements";
