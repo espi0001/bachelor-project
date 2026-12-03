@@ -17,7 +17,8 @@ const GROUPS: { heading: string; ruleIds: ImageRuleId[] }[] = [
 
 // Rules that look at the extra images too. The main image is always in the first page of media, so only these
 // can miss images when the scan is incomplete.
-const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = ["extra-under-minimum", "extra-over-maximum", "no-alt-text"];
+const EXTRA_IMAGE_SIZE_RULES: ImageRuleId[] = ["extra-under-minimum", "extra-over-maximum"];
+const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = [...EXTRA_IMAGE_SIZE_RULES, "no-alt-text"];
 
 type RowStatus = { variant: BadgeVariant; label: string };
 
@@ -25,7 +26,8 @@ const NOT_CHECKED: RowStatus = { variant: "warning", label: "Not checked" };
 
 /**
  * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
- * when the scan stopped before the last images, or (for size rules) when an image had no size.
+ * when the scan stopped before the last images, or (for size rules) when an image it covers had no size.
+ * Main-image size rules cover only the first image; extra-image size rules cover the rest.
  * Same reasoning as `imageStatus`, so the panel never shows OK for something that was not checked.
  */
 function rowStatus(rule: ImageRule, issues: ImageIssue[], images: ProductImage[], isScanIncomplete: boolean): RowStatus {
@@ -37,7 +39,10 @@ function rowStatus(rule: ImageRule, issues: ImageIssue[], images: ProductImage[]
   }
   if (images.length === 0 && rule.id !== "no-image") return NOT_CHECKED;
   if (isScanIncomplete && RULES_OVER_EXTRA_IMAGES.includes(rule.id)) return NOT_CHECKED;
-  if (rule.thresholds && hasUnknownSize(images)) return NOT_CHECKED;
+  if (rule.thresholds) {
+    const coveredImages = EXTRA_IMAGE_SIZE_RULES.includes(rule.id) ? images.slice(1) : images.slice(0, 1);
+    if (hasUnknownSize(coveredImages)) return NOT_CHECKED;
+  }
   return { variant: "success", label: "OK" };
 }
 
@@ -50,9 +55,15 @@ type RequirementsPanelProps = {
 export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
   const isScanIncomplete = issues.some((issue) => issue.ruleId === "scan-incomplete");
   // Only shown when it applies: "All images checked" with an OK badge on every product would be noise.
-  const groups: typeof GROUPS = isScanIncomplete
+  const withCoverage: typeof GROUPS = isScanIncomplete
     ? [...GROUPS, { heading: "Check coverage", ruleIds: ["scan-incomplete"] }]
     : GROUPS;
+  // With no extra images there is nothing for the extra-image rules to check, and an OK there would read as a pass.
+  const groups = withCoverage.map((group) =>
+    images.length <= 1
+      ? { ...group, ruleIds: group.ruleIds.filter((id) => !EXTRA_IMAGE_SIZE_RULES.includes(id)) }
+      : group,
+  );
 
   return (
     <section
