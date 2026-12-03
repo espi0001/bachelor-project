@@ -1,4 +1,7 @@
-/** The image status of a product or a single image (Error, Warning, OK, Not checked) and the issue lines shown under it. */
+/**
+ * The image status of a product or a single image (Error, Warning, OK, Not checked) and the issue lines shown under it.
+ * Used by the product list, the overview and the product page.
+ */
 
 import type { ImageIssue } from "@/lib/image-requirements";
 import { imageRule } from "@/lib/image-rules/catalog";
