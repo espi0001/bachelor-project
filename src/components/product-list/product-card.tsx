@@ -7,8 +7,8 @@ import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";
 import { productUrlId, type Product } from "@/lib/shopify/products";
-import { hasUnknownSize, imageStatus } from "./image-status";
-import { IssueSummary, type IssueLine } from "./issue-summary";
+import { imageStatus, issueLines } from "./image-status";
+import { IssueSummary } from "./issue-summary";
 import { PRODUCT_COLUMNS } from "./product-list-header";
 
 type ProductCardProps = {
@@ -17,14 +17,8 @@ type ProductCardProps = {
 };
 
 export function ProductCard({ product, issues }: ProductCardProps) {
-  // Without a size the image could not be checked, so the list says so instead of claiming it passed.
-  const issueLines: IssueLine[] =
-    issues.length > 0
-      ? issues
-      : hasUnknownSize(product.images)
-        ? [{ severity: "attention", text: "Image size unknown" }]
-        : [];
-  const hasIssue = issueLines.length > 0;
+  const lines = issueLines(issues, product.images);
+  const hasIssue = lines.length > 0;
   const status = imageStatus(issues, product.images);
   const badImages = imagesWithIssues(product.images);
 
@@ -50,7 +44,7 @@ export function ProductCard({ product, issues }: ProductCardProps) {
           </Link>
           <div className="rows:hidden">
             {hasIssue ? (
-              <IssueSummary issues={issueLines} />
+              <IssueSummary issues={lines} />
             ) : (
               <p className="typography-body-sm text-secondary dark:text-zinc-400">Meets all requirements</p>
             )}
@@ -89,7 +83,7 @@ export function ProductCard({ product, issues }: ProductCardProps) {
         <RowDetail
           label="Issues"
           className={`rows:max-xl:col-start-2 rows:max-xl:-col-end-1 rows:max-xl:row-start-2 ${hasIssue ? "" : "max-xl:hidden"}`}
-          value={hasIssue ? <IssueSummary issues={issueLines} /> : "–"}
+          value={hasIssue ? <IssueSummary issues={lines} /> : "–"}
         />
       </dl>
       {/* Looks like a button, but the whole row is already the link. */}

@@ -9,8 +9,8 @@ import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
-import { imageStatus } from "@/components/product-list/image-status";
-import { IssueSummary, type IssueLine } from "@/components/product-list/issue-summary";
+import { imageStatus, issueLines } from "@/components/product-list/image-status";
+import { IssueSummary } from "@/components/product-list/issue-summary";
 import { Badge } from "@/components/ui/badge";
 import { issuesForImage } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
@@ -158,18 +158,14 @@ async function ProductDetail({ urlId }: { urlId: string }) {
 function ImageIssues({ image, position }: { image: ProductImage; position: number }) {
   const issues = issuesForImage(image, position);
   const status = imageStatus(issues, [image]);
-  // Without a size the image could not be checked, so it says so instead of claiming it passed (as the product list does).
-  const issueLines: IssueLine[] =
-    image.width === null || image.height === null
-      ? [...issues, { severity: "attention", text: "Image size unknown" }]
-      : issues;
+  const lines = issueLines(issues, [image]);
 
   return (
     <div className="mt-2 flex flex-col gap-2">
       <div>
         <Badge variant={status.variant}>{status.label}</Badge>
       </div>
-      {issueLines.length > 0 && <IssueSummary issues={issueLines} />}
+      {lines.length > 0 && <IssueSummary issues={lines} />}
     </div>
   );
 }
