@@ -22,7 +22,7 @@ const DEFAULT_LIFESTYLE_PROMPT =
 const LIFESTYLE_BACKGROUND_MODEL = "background-studio-beta-2025-03-17";
 
 /** The plain background of packshots and on-model images. */
-const NEUTRAL_BACKGROUND_COLOR = "FFFFFF";
+const NEUTRAL_BACKGROUND_COLOR = "FEFEFE";
 
 /**
  * Space on each side of a packshot or on-model image, as a share of the image. Leaves up to 84% of the width or height for the
