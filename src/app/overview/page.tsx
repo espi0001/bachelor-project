@@ -14,6 +14,7 @@ import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts, type Product } from "@/lib/shopify/products";
 import { ProductCard } from "@/components/product-list/product-card";
 import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
+import { compareNames } from "@/components/product-list/name-sort";
 import { IssueList } from "./issue-list";
 import { AWAITING_APPROVAL } from "./sample-figures";
 import { StatCard } from "./stat-card";
@@ -95,7 +96,7 @@ async function OverviewContent() {
   // Errors first, then by name.
   const withIssues = reviewed
     .filter((row) => row.issues.length > 0)
-    .sort((a, b) => issueRank(a.issues) - issueRank(b.issues) || a.product.title.localeCompare(b.product.title));
+    .sort((a, b) => issueRank(a.issues) - issueRank(b.issues) || compareNames(a.product.title, b.product.title));
 
   return (
     <div className="flex flex-col gap-6">

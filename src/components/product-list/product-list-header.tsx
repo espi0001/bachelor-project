@@ -4,18 +4,13 @@
  */
 
 import { Icon } from "@/components/ui/icon";
-import type { NameSort } from "./name-sort";
+import { NAME_SORT_LABEL, type NameSort } from "./name-sort";
 
 // Shared with ProductCard, so the names line up with the values. Up to xl the rows are compact: the thumbnail has its
 // own column and the issues sit on a second line. Images waits until lg, or the name gets too little room. From xl up
 // the widths are Figma's, as shares of the row: Product 250, Images 110, Status 140, Issues 300, Open 120.
 export const PRODUCT_COLUMNS =
   "rows:grid rows:grid-cols-[6.25rem_minmax(0,1fr)_7.75rem_0.75rem] rows:items-center rows:gap-x-3 rows:px-4 lg:grid-cols-[6.25rem_minmax(0,1fr)_6.5rem_7.75rem_4.75rem] xl:grid-cols-[minmax(0,250fr)_minmax(0,110fr)_minmax(0,140fr)_minmax(0,300fr)_minmax(0,120fr)] xl:gap-x-4 xl:px-5";
-
-const SORT_LABEL: Record<NameSort, string> = {
-  ascending: "A to Z",
-  descending: "Z to A",
-};
 
 type ProductListHeaderProps = {
   nameSort: NameSort | null;
@@ -25,13 +20,13 @@ type ProductListHeaderProps = {
 export function ProductListHeader({ nameSort, onNameSortClick }: ProductListHeaderProps) {
   return (
     <div
-      className={`flex pb-2 typography-label text-secondary rows:border-t rows:border-default rows:bg-zinc-100 rows:py-2.5 dark:text-zinc-400 rows:dark:border-white/15 rows:dark:bg-zinc-900 ${PRODUCT_COLUMNS}`}
+      className={`flex pb-2 typography-label text-secondary rows:border-t rows:border-default rows:bg-subtle rows:py-2.5 dark:text-zinc-400 rows:dark:border-white/15 rows:dark:bg-zinc-900 ${PRODUCT_COLUMNS}`}
     >
       <span className="rows:max-xl:col-span-2">
         <button
           type="button"
           onClick={onNameSortClick}
-          aria-label={`Sort by product name${nameSort ? `, now sorted ${SORT_LABEL[nameSort]}` : ""}`}
+          aria-label={`Sort by product name${nameSort ? `, now sorted ${NAME_SORT_LABEL[nameSort]}` : ""}`}
           className="-mx-1 flex cursor-pointer items-center gap-1 rounded-sm px-1 hover:text-primary focus-ring dark:hover:text-zinc-100"
         >
           Product name
