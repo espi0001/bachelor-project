@@ -429,7 +429,6 @@ export function GenerateImagesDialog({
                         originalUrl={result.sourceImageUrl}
                         generatedUrl={result.imageUrl}
                         storagePath={result.storagePath}
-                        colorDifference={result.colorDifference}
                       />
                     ) : (
                       <div className="rounded-lg border border-default p-6">

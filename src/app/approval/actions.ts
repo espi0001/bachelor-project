@@ -34,8 +34,6 @@ export type RegenerateResult =
       storagePath: string;
       /** When the new file was generated, so the card can update its date. */
       generatedAt: Date;
-      /** See generated_image.color_difference. Null when not checked. */
-      colorDifference: number | null;
     }
   | { ok: false; error: string };
 
@@ -414,21 +412,20 @@ export async function regenerateImage(
   const type = image.type;
   if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
 
-  // Read from Shopify now, since the category may have changed. Packshots fit every category, but need it too: the
-  // colour check cuts out each kind of product differently (see productCutoutOptions).
+  // Read from Shopify now, since the category may have changed. Packshots fit every category, so they skip the call.
   // A deleted product has no category, so its lifestyle image is made without a model.
   let categoryId: string | null = null;
-  let categoryName: string | null = null;
-  try {
-    const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
-    if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
-      return { ok: false, error: "This image type no longer fits the product's category." };
+  if (type !== "packshot") {
+    try {
+      const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
+      if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
+        return { ok: false, error: "This image type no longer fits the product's category." };
+      }
+      categoryId = product?.categoryId ?? null;
+    } catch (e) {
+      console.error(`Reading the category for image ${imageId} failed:`, e);
+      return { ok: false, error: "The image could not be generated again. Try again." };
     }
-    categoryId = product?.categoryId ?? null;
-    categoryName = product?.categoryName ?? null;
-  } catch (e) {
-    console.error(`Reading the category for image ${imageId} failed:`, e);
-    return { ok: false, error: "The image could not be generated again. Try again." };
   }
 
   // 4. Fetch the source. It is the one saved on the row, so it is not checked against the product again: the
@@ -445,18 +442,16 @@ export async function regenerateImage(
 
   // 5. Generate and save the new file next to the old one.
   let newPath: string;
-  let colorDifference: number | null;
   try {
-    ({ path: newPath, colorDifference } = await generateAndUploadImage({
+    newPath = await generateAndUploadImage({
       source,
       type,
       storeId: image.store_id,
       productId: image.shopify_product_id,
       categoryId,
-      categoryName,
       lifestyleStyle: image.lifestyle_style,
       visualToneOfVoice: image.visual_tone_of_voice,
-    }));
+    });
   } catch (e) {
     console.error(`Generating image ${imageId} again failed:`, e);
     if (e instanceof PhotoroomQuotaError) return { ok: false, error: PHOTOROOM_QUOTA_MESSAGE };
@@ -470,7 +465,7 @@ export async function regenerateImage(
   try {
     const [swapped] = await sql<{ generated_at: Date }[]>`
       UPDATE generated_image gi
-      SET storage_path = ${newPath}, status = 'draft', generated_at = now(), color_difference = ${colorDifference}
+      SET storage_path = ${newPath}, status = 'draft', generated_at = now()
       FROM store s
       WHERE gi.id = ${imageId}
         AND gi.store_id = s.id
@@ -497,11 +492,11 @@ export async function regenerateImage(
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt, colorDifference };
+    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt, colorDifference };
+    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt };
   }
 }
 

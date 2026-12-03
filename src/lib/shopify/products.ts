@@ -21,8 +21,6 @@ export type Product = {
   status: "ACTIVE" | "ARCHIVED" | "DRAFT" | "UNLISTED";
   /** Shopify Standard Product Taxonomy ID, e.g. "gid://shopify/TaxonomyCategory/aa-1". Null if the store set none. */
   categoryId: string | null;
-  /** The category's name, e.g. "Sunglasses". Null if the store set none. */
-  categoryName: string | null;
   images: ProductImage[];
   /** True when Shopify has more media after this page, so the image list may be incomplete. */
   mediaHasNextPage: boolean;
@@ -58,7 +56,6 @@ const PRODUCT_FIELDS = /* GraphQL */ `
     status
     category {
       id
-      name
     }
     media(first: $imagesFirst) {
       pageInfo {
@@ -109,7 +106,7 @@ type ProductNode = {
   title: string;
   handle: string;
   status: Product["status"];
-  category: { id: string; name: string } | null;
+  category: { id: string } | null;
   media: {
     pageInfo: { hasNextPage: boolean };
     nodes: {
@@ -139,7 +136,6 @@ function toProduct(node: ProductNode): Product {
     status: node.status,
     mediaHasNextPage: node.media.pageInfo.hasNextPage,
     categoryId: node.category?.id ?? null,
-    categoryName: node.category?.name ?? null,
     images: node.media.nodes.flatMap((media) =>
       media.id && media.image
         ? [
@@ -195,7 +191,6 @@ const PRODUCT_CATEGORY_QUERY = /* GraphQL */ `
     product(id: $id) {
       category {
         id
-        name
       }
     }
   }
@@ -205,17 +200,16 @@ type ProductCategoryQueryResult = { product: Pick<ProductNode, "category"> | nul
 
 /**
  * Fetches only a product's category, without its images. Returns null if the product doesn't exist in this
- * store; `categoryId` and `categoryName` are null if the product exists but has no category.
+ * store; `categoryId` is null if the product exists but has no category.
  */
 export async function getProductCategory(
   shopDomain: string,
   productId: string,
-): Promise<Pick<Product, "categoryId" | "categoryName"> | null> {
+): Promise<Pick<Product, "categoryId"> | null> {
   const data = await shopifyAdminFetch<ProductCategoryQueryResult>(shopDomain, PRODUCT_CATEGORY_QUERY, {
     id: productId,
   });
-  if (!data.product) return null;
-  return { categoryId: data.product.category?.id ?? null, categoryName: data.product.category?.name ?? null };
+  return data.product ? { categoryId: data.product.category?.id ?? null } : null;
 }
 
 // Shopify's nodes(ids:) accepts at most 250 IDs per query.

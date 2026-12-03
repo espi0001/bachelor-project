@@ -33,14 +33,6 @@ export function isApparel(categoryId: string | null): boolean {
   return categoryId === APPAREL_CATEGORY_ID || (categoryId?.startsWith(`${APPAREL_CATEGORY_ID}-`) ?? false);
 }
 
-/** "Clothing" in the taxonomy: garments only, not shoes, bags, jewellery or other accessories. */
-const CLOTHING_CATEGORY_ID = "gid://shopify/TaxonomyCategory/aa-1";
-
-/** True if the product is a garment. A subset of isApparel. */
-export function isClothing(categoryId: string | null): boolean {
-  return categoryId === CLOTHING_CATEGORY_ID || (categoryId?.startsWith(`${CLOTHING_CATEGORY_ID}-`) ?? false);
-}
-
 /** The types a product can get, from its Shopify category. A product without a category counts as not apparel. */
 export function imageTypesForCategory(categoryId: string | null): readonly ImageType[] {
   return isApparel(categoryId) ? APPAREL_IMAGE_TYPES : OTHER_IMAGE_TYPES;

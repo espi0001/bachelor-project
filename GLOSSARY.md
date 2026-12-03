@@ -35,6 +35,3 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 
 **Visual tone of voice** (`visualToneOfVoice`) – butikkens egen beskrivelse af, hvordan dens livsstilsbilleder skal se ud. Med en lifestyle style lægges den oven i stilens prompt; uden en er den hele prompten.
 *Undgå:* tone of voice (det er Instants tekst-tone), stilprofil, brand style
-
-**Farveafvigelse** (`colorDifference`) – hvor meget produktets gennemsnitsfarve i et genereret billede afviger fra kildebilledet, målt i CIEDE2000. Over grænsen får billedet en advarsel på godkendelseskortet. I appen: "Colour may differ".
-*Undgå:* farvefejl, farvedrift

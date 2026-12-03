@@ -43,8 +43,6 @@ type DraftImage = {
   storage_path: string;
   /** When the file shown was generated; set again by Generate again. */
   generated_at: Date;
-  /** See the color_difference column. Null when not checked. */
-  color_difference: number | null;
   /** True for an approved image that is being uploaded to Shopify right now. */
   uploading: boolean;
   /** True for an approved image whose upload to Shopify failed (or crashed). */
@@ -69,8 +67,7 @@ async function ApprovalContent() {
   // it stays here until it is in Shopify or rejected. Failed uploads come first, so they are not missed
   // below a long list of drafts.
   const drafts = await sql<DraftImage[]>`
-    SELECT gi.id, gi.shopify_product_id, gi.type, gi.source_image_url, gi.source_storage_path, gi.storage_path, gi.generated_at,
-           gi.color_difference, uploading,
+    SELECT gi.id, gi.shopify_product_id, gi.type, gi.source_image_url, gi.source_storage_path, gi.storage_path, gi.generated_at, uploading,
            gi.status = 'approved' AND NOT uploading AS upload_failed
     FROM generated_image gi
     CROSS JOIN LATERAL (
@@ -136,7 +133,6 @@ async function ApprovalContent() {
             generatedUrl={imageUrls.get(draft.storage_path) ?? null}
             storagePath={draft.storage_path}
             generatedAt={draft.generated_at}
-            colorDifference={draft.color_difference}
           />
         </li>
       ))}

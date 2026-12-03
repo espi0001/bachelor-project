@@ -3,7 +3,7 @@
  */
 
 import "server-only";
-import { isApparel, isClothing } from "@/lib/image-types";
+import { isApparel } from "@/lib/image-types";
 import { photoroomEdit, type PhotoroomResult } from "./client";
 import { LIFESTYLE_STYLES, type LifestyleSettings } from "./lifestyle-styles";
 
@@ -47,50 +47,6 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
     "background.color": NEUTRAL_BACKGROUND_COLOR,
     padding: PACKSHOT_PADDING,
   });
-}
-
-/**
- * What a cutout of worn products removes. A source photo often shows the product on a person, and plain background
- * removal keeps the person, so their skin and hair would count as the product's colour. The packshot has no person,
- * so without this the two cutouts would differ even when the product's colour did not.
- * Singular words, as Photoroom recommends. segmentation.mode is left out on purpose: keepSalientObject would keep the person.
- * Text-guided segmentation is a Photoroom preview feature and may change.
- * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/alpha-text-guided-segmentation
- */
-const PERSON_NEGATIVE_PROMPT = "person, face, hair, hand, arm, leg, skin";
-
-/**
- * The cutout options that keep only the product, or null if the product cannot be found reliably, so its colour is
- * not checked:
- * - Clothing: keeps the garment.
- * - Other apparel (sunglasses, shoes, bags, jewellery): keeps the thing named by the category, e.g. "sunglasses", and
- *   also removes garments, which a "keep the main object" cutout would pick on a photo of someone wearing a jacket.
- *   Without a category name there is nothing to ask for, so null.
- * - Anything else: plain background removal, which keeps the main object.
- */
-export function productCutoutOptions(
-  categoryId: string | null,
-  categoryName: string | null,
-): Record<string, string> | null {
-  if (isClothing(categoryId)) {
-    return { "segmentation.prompt": "garment", "segmentation.negativePrompt": PERSON_NEGATIVE_PROMPT };
-  }
-  if (isApparel(categoryId)) {
-    const name = categoryName?.trim().toLowerCase();
-    if (!name) return null;
-    return { "segmentation.prompt": name, "segmentation.negativePrompt": `${PERSON_NEGATIVE_PROMPT}, garment` };
-  }
-  return {};
-}
-
-/**
- * Only the product, on a transparent background, at its original size. Used to compare the product's colour in the
- * source image and a generated image (see src/lib/color-difference.ts), not shown to anyone.
- * `options` come from productCutoutOptions.
- */
-export function cutOutProduct(image: Blob, options: Record<string, string>): Promise<PhotoroomResult> {
-  // With no background option, /v2/edit removes the background and leaves it transparent.
-  return photoroomEdit(image, { ...options, "export.format": "png" });
 }
 
 /**
