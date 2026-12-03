@@ -13,6 +13,7 @@ export type ImageRuleId =
   | "extra-over-maximum"
   | "no-alt-text"
   | "scan-incomplete"
+  | "size-unknown"
   | "eu-ai-metadata-existing"
   | "eu-ai-metadata-generated";
 
@@ -104,6 +105,16 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
       "The overview list only fetches one media page per product because of GraphQL cost limits; later media were not checked.",
     sourceUrl: "https://shopify.dev/docs/api/usage/limits",
     sourceQuote: "Optimize your code to only get the data that your app requires.",
+    lastChecked: LAST_CHECKED,
+  },
+  "size-unknown": {
+    id: "size-unknown",
+    severity: "not_checked",
+    issueText: "Image size unknown",
+    consequence:
+      "Shopify gives no width or height for images it does not host, so the size rules could not be checked for that image.",
+    sourceUrl: "https://shopify.dev/docs/api/admin-graphql/latest/objects/Image",
+    sourceQuote: "Returns null if the image isn't hosted by Shopify.",
     lastChecked: LAST_CHECKED,
   },
   "eu-ai-metadata-existing": {

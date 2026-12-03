@@ -1,21 +1,24 @@
 "use client";
-/** A product's image issues in the product list: the main issue with a severity mark, and "+N more" that opens the rest (Figma 522:2389). */
+/** A list of image issues (product list, product page): the main issue with a severity mark, and "+N more" that opens the rest (Figma 522:2389). */
 
 import { useId, useState } from "react";
-import type { ImageIssue } from "@/lib/image-requirements";
+import type { RuleSeverity } from "@/lib/image-rules/catalog";
 
-export type IssueLine = Pick<ImageIssue, "severity" | "text">;
+/** One line in the list. `not_checked` is for a rule that could not be checked, e.g. an image without a size. */
+export type IssueLine = { severity: RuleSeverity; text: string };
 
 // Figma has a red or amber dot. Red and amber look alike to colour-blind users (WCAG 1.4.1), so each severity
 // gets its own shape too: the same glyphs as the status badge.
 const SEVERITY_MARK: Record<IssueLine["severity"], { glyph: string; classes: string }> = {
   error: { glyph: "✕", classes: "text-error dark:text-red-400" },
   attention: { glyph: "!", classes: "text-warning dark:text-amber-300" },
+  not_checked: { glyph: "?", classes: "text-secondary dark:text-zinc-400" },
 };
 
 const SEVERITY_LABEL: Record<IssueLine["severity"], string> = {
   error: "Error:",
   attention: "Warning:",
+  not_checked: "Not checked:",
 };
 
 type IssueSummaryProps = {
@@ -44,7 +47,7 @@ export function IssueSummary({ issues }: IssueSummaryProps) {
       {rest.length > 0 && (
         // Not <details>, because its toggle always comes first and this one goes under the list.
         // pl-5 lines the text up with the issue text: the 12px mark plus the 8px gap.
-        // Above the card's link, so a click opens the list instead of the product page.
+        // relative z-10: in a product card it sits above the card's link, so a click opens the list instead of the product page.
         <button
           type="button"
           aria-expanded={isOpen}
