@@ -5,7 +5,7 @@ import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import type { ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
 import type { ProductImage } from "@/lib/shopify/products";
-
+//
 // Alt text is a WCAG rule, not a Google one, so it gets its own group instead of being labelled Google.
 const GROUPS: { heading: string; ruleIds: ImageRuleId[] }[] = [
   {
