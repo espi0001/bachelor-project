@@ -1,6 +1,5 @@
 /**
  * Overview of the shop's product images.
- * Awaiting approval is still a sample number.
  */
 
 import { Suspense } from "react";
@@ -9,6 +8,7 @@ import { auth } from "@clerk/nextjs/server";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
+import { countAwaitingApproval } from "@/lib/awaiting-approval";
 import { sql } from "@/lib/db";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts, type Product } from "@/lib/shopify/products";
@@ -16,7 +16,6 @@ import { ProductCard } from "@/components/product-list/product-card";
 import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
 import { compareNames } from "@/components/product-list/name-sort";
 import { IssueList } from "./issue-list";
-import { AWAITING_APPROVAL } from "./sample-figures";
 import { StatCard } from "./stat-card";
 
 export const metadata = {
@@ -72,8 +71,12 @@ async function OverviewContent() {
   }
 
   let products: Product[];
+  let awaitingApproval: number;
   try {
-    products = await getProducts(store.shopify_domain);
+    [products, awaitingApproval] = await Promise.all([
+      getProducts(store.shopify_domain),
+      countAwaitingApproval(orgId),
+    ]);
   } catch (error) {
     if (!(error instanceof ShopifyAuthError)) throw error;
     return (
@@ -108,7 +111,11 @@ async function OverviewContent() {
           detail="Fails an image requirement"
         />
         <StatCard label="Needs attention" value={String(attention.length)} detail="Does not disapprove the product" />
-        <StatCard label="Awaiting approval" {...AWAITING_APPROVAL} />
+        <StatCard
+          label="Awaiting approval"
+          value={String(awaitingApproval)}
+          detail="Generated images on the Approval page"
+        />
       </div>
       <IssueList
         products={withIssues.map(({ product, issues }) => ({

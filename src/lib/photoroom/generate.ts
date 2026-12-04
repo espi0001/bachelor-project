@@ -44,6 +44,7 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
   return photoroomEdit(image, {
     "ghostMannequin.mode": "ai.auto",
     "ghostMannequin.size": "PORTRAIT_HD_4_3",
+    outputSize: "1536x2048",
     "background.color": NEUTRAL_BACKGROUND_COLOR,
     padding: PACKSHOT_PADDING,
   });
@@ -67,6 +68,7 @@ const VIRTUAL_MODEL_OPTIONS = {
   "virtualModel.mode": "ai.auto",
   // Portrait 3:4, the same format as the packshot.
   "virtualModel.size": "PORTRAIT_HD_4_3",
+  outputSize: "1536x2048",
 };
 
 /**
