@@ -9,13 +9,27 @@ export type ImageRuleId =
   | "no-image"
   | "main-under-minimum"
   | "main-over-maximum"
+  | "main-over-file-size"
   | "extra-under-minimum"
   | "extra-over-maximum"
+  | "extra-over-file-size"
+  | "too-many-extra-images"
   | "no-alt-text"
   | "scan-incomplete"
   | "size-unknown"
-  | "eu-ai-metadata-existing"
-  | "eu-ai-metadata-generated";
+  | "file-size-unknown"
+  | "eu-ai-metadata-generated"
+  | "no-border"
+  | "promotional-overlay"
+  | "watermark"
+  | "added-logo"
+  | "barcode"
+  | "placeholder-image"
+  | "single-color-image"
+  | "product-framing"
+  | "image-per-variant"
+  | "one-variant-per-image"
+  | "upscaled-image";
 
 export type ImageRule = {
   id: ImageRuleId;
@@ -30,10 +44,28 @@ export type ImageRule = {
   thresholds?: {
     minSide?: number;
     maxPixels?: number;
+    /** File size of the uploaded file, in bytes. */
+    maxBytes?: number;
+    maxCount?: number;
   };
 };
 
-const LAST_CHECKED = "2026-11-30";
+const LAST_CHECKED = "2026-12-04";
+
+const GOOGLE_IMAGE_LINK_URL = "https://support.google.com/merchants/answer/6324350";
+const GOOGLE_ADDITIONAL_IMAGE_LINK_URL = "https://support.google.com/merchants/answer/6324370";
+
+/**
+ * Google's limit of 16 MB, read as 16,000,000 bytes: Google does not say whether it means 1000 or 1024, and the
+ * smaller number never lets a file through that Google might reject.
+ */
+const MAX_FILE_BYTES = 16_000_000;
+
+/**
+ * For rules that need a person, or an AI, to look at the image. Shopify's data cannot answer them, so they stay
+ * `not_checked`: kept in the catalog with their source, but never counted or shown as passed.
+ */
+const NEEDS_VISUAL_CHECK = "Needs a visual check, so the overview does not check it.";
 
 export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   "no-image": {
@@ -49,7 +81,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   "main-under-minimum": {
     id: "main-under-minimum",
     severity: "error",
-    issueText: "Main image under 500×500, enforced from 31 January 2027",
+    issueText: "Main image under 500×500",
     requirementText: "Main image at least 500 × 500 px",
     consequence:
       "Google disapproves the product when the main image is under 500×500. Enforcement starts 31 January 2027; the overview flags it now.",
@@ -70,10 +102,24 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     lastChecked: LAST_CHECKED,
     thresholds: { maxPixels: 64_000_000 },
   },
+  "main-over-file-size": {
+    id: "main-over-file-size",
+    severity: "attention",
+    issueText: "Main image file over 16 MB",
+    requirementText: "Main image file at most 16 MB",
+    // A warning, not an error: Shopify's CDN may send Google a smaller, re-encoded copy instead of the upload, and
+    // Shopify itself does not accept uploads over 20 MB, so only files between 16 and 20 MB can trigger this.
+    consequence:
+      "Google does not accept image files over 16 MB. The size is that of the uploaded file; Shopify may send Google a smaller copy.",
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "No image file larger than 16MB",
+    lastChecked: LAST_CHECKED,
+    thresholds: { maxBytes: MAX_FILE_BYTES },
+  },
   "extra-under-minimum": {
     id: "extra-under-minimum",
     severity: "attention",
-    issueText: "Extra image under 500×500, not shown from 31 January 2027",
+    issueText: "Extra image under 500×500",
     requirementText: "Extra images at least 500 × 500 px",
     consequence:
       "The product stays approved. Google does not show an additional image under 500×500 once that size is enforced on 31 January 2027.",
@@ -93,6 +139,29 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     sourceQuote: "No image larger than 64 megapixels",
     lastChecked: LAST_CHECKED,
     thresholds: { maxPixels: 64_000_000 },
+  },
+  "extra-over-file-size": {
+    id: "extra-over-file-size",
+    severity: "attention",
+    issueText: "Extra image file over 16 MB",
+    requirementText: "Extra image files at most 16 MB",
+    consequence:
+      "Google does not accept image files over 16 MB. The size is that of the uploaded file; Shopify may send Google a smaller copy.",
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "No image file larger than 16MB",
+    lastChecked: LAST_CHECKED,
+    thresholds: { maxBytes: MAX_FILE_BYTES },
+  },
+  "too-many-extra-images": {
+    id: "too-many-extra-images",
+    severity: "attention",
+    issueText: "More than 10 extra images",
+    requirementText: "At most 10 extra images",
+    consequence: "Google takes up to 10 additional images per product. Images after the tenth may not be used.",
+    sourceUrl: GOOGLE_ADDITIONAL_IMAGE_LINK_URL,
+    sourceQuote: "Include up to 10 additional images",
+    lastChecked: LAST_CHECKED,
+    thresholds: { maxCount: 10 },
   },
   "no-alt-text": {
     id: "no-alt-text",
@@ -127,26 +196,141 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     sourceQuote: "Returns null if the image isn't hosted by Shopify.",
     lastChecked: LAST_CHECKED,
   },
-  "eu-ai-metadata-existing": {
-    id: "eu-ai-metadata-existing",
+  "file-size-unknown": {
+    id: "file-size-unknown",
     severity: "not_checked",
-    issueText: "Existing AI image metadata not checked",
-    requirementText: "AI images carry AI metadata",
-    consequence: "EU AI Act art. 50 / IPTC labeling for shop images is not counted on the overview yet.",
-    sourceUrl: "https://support.google.com/merchants/answer/6324350",
-    sourceQuote:
-      "All images created using generative AI must contain meta data indicating that the image was AI-generated (for example, the IPTC DigitalSourceType TrainedAlgorithmicMedia metadata tag).",
+    issueText: "File size unknown",
+    requirementText: "Every image has a known file size",
+    consequence: "Shopify gave no file size for this image, so the file-size rules could not be checked for it.",
+    sourceUrl: "https://shopify.dev/docs/api/admin-graphql/latest/objects/MediaImageOriginalSource",
+    sourceQuote: "The size of the original file in bytes.",
     lastChecked: LAST_CHECKED,
   },
   "eu-ai-metadata-generated": {
     id: "eu-ai-metadata-generated",
     severity: "not_checked",
     issueText: "Generated image metadata not verified",
-    requirementText: "Generated images keep AI metadata",
-    consequence: "Images this app generates must keep DigitalSourceType; that check runs on generation, not on this overview.",
-    sourceUrl: "https://support.google.com/merchants/answer/6324350",
+    requirementText: "Generated images carry AI metadata",
+    // Only images this app generates: the app writes the tag itself before saving (src/lib/generated-image.ts),
+    // so there is nothing to check afterwards. The store's own images are not checked for it.
+    consequence:
+      "Images this app generates get the IPTC DigitalSourceType tag when they are saved. Shopify may strip it on upload.",
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote:
-      "Don't remove embedded metadata tags such as the IPTC DigitalSourceType property from images created using generative AI tools, for example Product Studio.",
+      "All images created using generative AI must contain meta data indicating that the image was AI-generated (for example, the IPTC DigitalSourceType TrainedAlgorithmicMedia metadata tag).",
+    lastChecked: LAST_CHECKED,
+  },
+  "no-border": {
+    id: "no-border",
+    severity: "not_checked",
+    issueText: "Border not checked",
+    requirementText: "No border around the image",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Don't use an image with a border.",
+    lastChecked: LAST_CHECKED,
+  },
+  "promotional-overlay": {
+    id: "promotional-overlay",
+    severity: "not_checked",
+    issueText: "Promotional text not checked",
+    requirementText: "No promotional text, prices or calls to action on the image",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Don’t use an image that contains promotional elements or overlays",
+    lastChecked: LAST_CHECKED,
+  },
+  watermark: {
+    id: "watermark",
+    severity: "not_checked",
+    issueText: "Watermark not checked",
+    requirementText: "No watermarks or overlays",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Overlays and watermarks",
+    lastChecked: LAST_CHECKED,
+  },
+  "added-logo": {
+    id: "added-logo",
+    severity: "not_checked",
+    issueText: "Added logo not checked",
+    requirementText: "No added brand, manufacturer or retailer logos",
+    consequence: `Google disapproves the product, unless the logo is part of the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Added brand, manufacturer, or retailer names and logos",
+    lastChecked: LAST_CHECKED,
+  },
+  barcode: {
+    id: "barcode",
+    severity: "not_checked",
+    issueText: "Barcode not checked",
+    requirementText: "No barcodes or tracking codes",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Barcodes and tracking codes",
+    lastChecked: LAST_CHECKED,
+  },
+  "placeholder-image": {
+    id: "placeholder-image",
+    severity: "not_checked",
+    issueText: "Placeholder image not checked",
+    requirementText: "The image shows the product, not a placeholder",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Don’t use a placeholder, generic image, or graphic that doesn't show your product",
+    lastChecked: LAST_CHECKED,
+  },
+  "single-color-image": {
+    id: "single-color-image",
+    severity: "not_checked",
+    issueText: "Single-colour image not checked",
+    requirementText: "The image is not a single square of colour",
+    consequence: `Google disapproves the product, except in some paint categories. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Don't use a single-color image that is only a square of color.",
+    lastChecked: LAST_CHECKED,
+  },
+  "product-framing": {
+    id: "product-framing",
+    severity: "not_checked",
+    issueText: "Product framing not checked",
+    requirementText: "The product fills 75–90% of the image",
+    consequence: `A Google recommendation, not a requirement. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote:
+      "Frame your product in the image space so that it takes up no less than 75%, but not more than 90%, of the full image.",
+    lastChecked: LAST_CHECKED,
+  },
+  "image-per-variant": {
+    id: "image-per-variant",
+    severity: "not_checked",
+    issueText: "Variant images not checked",
+    requirementText: "Each variant has its own image",
+    // Checkable from Shopify's data, but fetching every variant's image would push the product list over
+    // Shopify's query cost limit, so it is left out for now.
+    consequence: "A Google recommendation, not a requirement. Not checked: it needs each variant's image from Shopify.",
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Submit a unique image that represents the distinguishing details of each variant",
+    lastChecked: LAST_CHECKED,
+  },
+  "one-variant-per-image": {
+    id: "one-variant-per-image",
+    severity: "not_checked",
+    issueText: "Variants per image not checked",
+    requirementText: "Each image shows only one variant",
+    consequence: `A Google recommendation, not a requirement. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Show only one variant per image",
+    lastChecked: LAST_CHECKED,
+  },
+  "upscaled-image": {
+    id: "upscaled-image",
+    severity: "not_checked",
+    issueText: "Upscaling not checked",
+    requirementText: "Images are not thumbnails or scaled up",
+    consequence: `A Google recommendation, not a requirement. Scaled-up images look blurry. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: "https://support.google.com/merchants/answer/12159030",
+    sourceQuote: "Avoid submitting thumbnails or scaling images.",
     lastChecked: LAST_CHECKED,
   },
 };
