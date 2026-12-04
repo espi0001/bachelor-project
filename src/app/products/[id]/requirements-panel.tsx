@@ -1,6 +1,6 @@
 /** The product's requirements panel: every active image rule with an OK, Error, Warning or Not checked badge. */
 
-import { hasUnknownSize } from "@/components/image-issues/image-status";
+import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import type { ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
@@ -10,15 +10,38 @@ import type { ProductImage } from "@/lib/shopify/products";
 const GROUPS: { heading: string; ruleIds: ImageRuleId[] }[] = [
   {
     heading: "Google Merchant",
-    ruleIds: ["no-image", "main-under-minimum", "main-over-maximum", "extra-under-minimum", "extra-over-maximum"],
+    ruleIds: [
+      "no-image",
+      "main-under-minimum",
+      "main-over-maximum",
+      "main-over-file-size",
+      "extra-under-minimum",
+      "extra-over-maximum",
+      "extra-over-file-size",
+      "too-many-extra-images",
+    ],
   },
   { heading: "Accessibility", ruleIds: ["no-alt-text"] },
 ];
 
 // Rules that look at the extra images too. The main image is always in the first page of media, so only these
 // can miss images when the scan is incomplete.
-const EXTRA_IMAGE_SIZE_RULES: ImageRuleId[] = ["extra-under-minimum", "extra-over-maximum"];
-const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = [...EXTRA_IMAGE_SIZE_RULES, "no-alt-text"];
+const EXTRA_IMAGE_RULES: ImageRuleId[] = [
+  "extra-under-minimum",
+  "extra-over-maximum",
+  "extra-over-file-size",
+  "too-many-extra-images",
+];
+const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = [...EXTRA_IMAGE_RULES, "no-alt-text"];
+
+// Rules that need an image's width and height, or its file size. Shopify can leave either out.
+const DIMENSION_RULES: ImageRuleId[] = [
+  "main-under-minimum",
+  "main-over-maximum",
+  "extra-under-minimum",
+  "extra-over-maximum",
+];
+const FILE_SIZE_RULES: ImageRuleId[] = ["main-over-file-size", "extra-over-file-size"];
 
 type RowStatus = { variant: BadgeVariant; label: string };
 
@@ -26,8 +49,8 @@ const NOT_CHECKED: RowStatus = { variant: "warning", label: "Not checked" };
 
 /**
  * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
- * when the scan stopped before the last images, or (for size rules) when an image it covers had no size.
- * Main-image size rules cover only the first image; extra-image size rules cover the rest.
+ * when the scan stopped before the last images, or (for size and file-size rules) when an image it covers had no
+ * size or file size. Main-image rules cover only the first image; extra-image rules cover the rest.
  * Same reasoning as `imageStatus`, so the panel never shows OK for something that was not checked.
  */
 function rowStatus(rule: ImageRule, issues: ImageIssue[], images: ProductImage[], isScanIncomplete: boolean): RowStatus {
@@ -39,10 +62,9 @@ function rowStatus(rule: ImageRule, issues: ImageIssue[], images: ProductImage[]
   }
   if (images.length === 0 && rule.id !== "no-image") return NOT_CHECKED;
   if (isScanIncomplete && RULES_OVER_EXTRA_IMAGES.includes(rule.id)) return NOT_CHECKED;
-  if (rule.thresholds) {
-    const coveredImages = EXTRA_IMAGE_SIZE_RULES.includes(rule.id) ? images.slice(1) : images.slice(0, 1);
-    if (hasUnknownSize(coveredImages)) return NOT_CHECKED;
-  }
+  const coveredImages = EXTRA_IMAGE_RULES.includes(rule.id) ? images.slice(1) : images.slice(0, 1);
+  if (DIMENSION_RULES.includes(rule.id) && hasUnknownSize(coveredImages)) return NOT_CHECKED;
+  if (FILE_SIZE_RULES.includes(rule.id) && hasUnknownFileSize(coveredImages)) return NOT_CHECKED;
   return { variant: "success", label: "OK" };
 }
 
@@ -61,7 +83,7 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
   // With no extra images there is nothing for the extra-image rules to check, and an OK there would read as a pass.
   const groups = withCoverage.map((group) =>
     images.length <= 1
-      ? { ...group, ruleIds: group.ruleIds.filter((id) => !EXTRA_IMAGE_SIZE_RULES.includes(id)) }
+      ? { ...group, ruleIds: group.ruleIds.filter((id) => !EXTRA_IMAGE_RULES.includes(id)) }
       : group,
   );
 
