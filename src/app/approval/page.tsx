@@ -16,6 +16,7 @@ import { UPLOAD_TIMEOUT } from "./upload-timeout";
 import { PageHeader } from "@/components/page-header";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
 import { getStoreForOrg } from "@/lib/store";
+import { awaitingApprovalCondition } from "@/lib/awaiting-approval";
 
 export const metadata = {
   title: "Approval",
@@ -75,7 +76,7 @@ async function ApprovalContent() {
     ) u
     JOIN store s ON s.id = gi.store_id
     WHERE s.auth_org_id = ${orgId}
-      AND (gi.status = 'draft' OR (gi.status = 'approved' AND gi.shopify_media_id IS NULL))
+      AND ${awaitingApprovalCondition()}
     ORDER BY upload_failed DESC, gi.created_at DESC
   `;
 
