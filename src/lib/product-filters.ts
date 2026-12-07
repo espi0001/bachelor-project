@@ -51,7 +51,7 @@ export function matchesIssues(issues: ImageIssue[], filter: IssueFilter): boolea
 
 // One kind of image issue
 
-export const ISSUE_TYPE_FILTERS = ["all", "noImage", "tooSmall", "tooLarge", "noAltText"] as const;
+export const ISSUE_TYPE_FILTERS = ["all", "noImage", "tooSmall", "tooLarge", "fileTooLarge", "noAltText"] as const;
 export type IssueTypeFilter = (typeof ISSUE_TYPE_FILTERS)[number];
 
 export const ISSUE_TYPE_FILTER_LABEL: Record<IssueTypeFilter, string> = {
@@ -59,6 +59,7 @@ export const ISSUE_TYPE_FILTER_LABEL: Record<IssueTypeFilter, string> = {
   noImage: "No image",
   tooSmall: "Image too small",
   tooLarge: "Image too large",
+  fileTooLarge: "File too large",
   noAltText: "No alt text",
 };
 
@@ -66,7 +67,9 @@ export const ISSUE_TYPE_FILTER_LABEL: Record<IssueTypeFilter, string> = {
 const ISSUE_TYPE_RULES: Record<Exclude<IssueTypeFilter, "all">, readonly ImageRuleId[]> = {
   noImage: ["no-image"],
   tooSmall: ["main-under-minimum", "extra-under-minimum"],
+  // Pixels and file size are separate limits with separate fixes (resize vs. compress), so they get separate filters.
   tooLarge: ["main-over-maximum", "extra-over-maximum"],
+  fileTooLarge: ["main-over-file-size", "extra-over-file-size"],
   noAltText: ["no-alt-text"],
 };
 
