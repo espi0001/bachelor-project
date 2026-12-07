@@ -1,6 +1,6 @@
 'use client';
 /**
- * The "Choose source image" view in the generate dialog: picks which of the product's Shopify images, or which image
+ * The "Choose source image" view in the generate dialog: picks which of the product's images, or which image
  * uploaded from the user's device, a type is generated from.
  */
 
@@ -34,7 +34,7 @@ type FileInfo = {
  * without a round trip, and the file row looks the same when the picker is opened again.
  */
 export type PickedSource =
-  | { kind: "shopify"; imageId: string }
+  | { kind: "product-image"; imageId: string }
   | { kind: "upload"; path: string; previewUrl: string; file: FileInfo };
 
 /** The state of the file in the "From device" tab. */
@@ -50,7 +50,7 @@ type FileCheck =
   | { ok: false; reason: string; message: string; width: number | null; height: number | null };
 
 const TABS = [
-  { id: "shopify", label: "From the Shopify product" },
+  { id: "product-image", label: "From the product" },
   { id: "upload", label: "From device" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -70,7 +70,7 @@ export function SourceImagePicker({
   /** The image type the source is for, e.g. "Packshot". */
   typeLabel: string;
   images: ProductImage[];
-  /** The type's source when the picker opens. Null if it has none yet (a product without Shopify images). */
+  /** The type's source when the picker opens. Null if it has none yet (a product without images). */
   current: PickedSource | null;
   /** Called with the chosen source when the user clicks "Use this image". */
   onUse: (source: PickedSource) => void;
@@ -80,16 +80,16 @@ export function SourceImagePicker({
   // Only pending choices: they are saved when the user clicks "Use this image", and dropped on Back or Close.
   // An upload dropped this way stays in Storage without a row (known gap, BA-150).
   const [pendingId, setPendingId] = useState(
-    current?.kind === "shopify" ? current.imageId : (images[0]?.id ?? ""),
+    current?.kind === "product-image" ? current.imageId : (images[0]?.id ?? ""),
   );
   const [upload, setUpload] = useState<Upload>(
     current?.kind === "upload"
       ? { status: "done", file: { ...current.file, previewUrl: current.previewUrl }, path: current.path }
       : { status: "empty" },
   );
-  // Opens where the current source is. Without Shopify images, upload is the only way to get one.
+  // Opens where the current source is. Without product images, upload is the only way to get one.
   const [activeTab, setActiveTab] = useState<Tab>(
-    current?.kind === "upload" || images.length === 0 ? "upload" : "shopify",
+    current?.kind === "upload" || images.length === 0 ? "upload" : "product-image",
   );
   const [isDragging, setIsDragging] = useState(false);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -109,7 +109,7 @@ export function SourceImagePicker({
       ? { kind: "upload", path: upload.path, previewUrl: upload.file.previewUrl, file: upload.file }
       : null
     : pendingId
-      ? { kind: "shopify", imageId: pendingId }
+      ? { kind: "product-image", imageId: pendingId }
       : null;
   // Left in the footer, as in the design. When the button is disabled, it also says why, so the button points to it.
   const footerNote = isUploadTab
@@ -120,7 +120,7 @@ export function SourceImagePicker({
         : "Upload an image first."
     : choice
       ? null
-      : "This product has no images in Shopify.";
+      : "This product has no images.";
 
   /** Arrow keys, Home and End move between tabs, as in the WAI-ARIA tabs pattern. Only the active tab is a tab stop. */
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -234,7 +234,7 @@ export function SourceImagePicker({
         </>
       }
       bottom={
-        // Only on the Shopify tab, as in the design.
+        // Only on the product tab, as in the design.
         !isUploadTab && (
           <p className="rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
             Tip: use a clear photo that shows only the product. The source is shown next to the generated image when you
@@ -266,11 +266,11 @@ export function SourceImagePicker({
         role="tabpanel"
         id={`${baseId}-panel-shopify`}
         aria-labelledby={`${baseId}-tab-shopify`}
-        hidden={activeTab !== "shopify"}
+        hidden={activeTab !== "product-image"}
       >
         {images.length === 0 ? (
           <p className="typography-body text-secondary">
-            This product has no images in Shopify. Upload one from your device instead.
+            This product has no images. Upload one from your device instead.
           </p>
         ) : (
           // Native radios, so arrow keys move between the images and screen readers say "1 of 4, selected".
@@ -291,7 +291,7 @@ export function SourceImagePicker({
                         onChange={() => setPendingId(image.id)}
                         className="peer sr-only"
                       />
-                      {/* The alt text is the radio's name. Shopify's alt text is often empty, so fall back to the position. */}
+                      {/* The alt text is the radio's name. Alt text is often empty, so fall back to the position. */}
                       <Image
                         src={image.url}
                         alt={image.altText || `Product image ${i + 1}`}

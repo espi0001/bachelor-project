@@ -37,9 +37,9 @@ type ApprovalCardProps = {
   typeLabel: string;
   /** h2 on the approval page (below its h1), h3 in the dialog (below its h2 title). */
   headingLevel?: "h2" | "h3";
-  /** Null if the product was deleted in Shopify. */
+  /** Null if the product no longer exists. */
   productTitle: string | null;
-  /** A Shopify image, or a signed link to a source uploaded from the device. Null if that file is missing in Storage. */
+  /** A product image, or a signed link to a source uploaded from the device. Null if that file is missing. */
   originalUrl: string | null;
   /** Null if the file is missing in Storage, so no signed link could be made. Replaced on the card by Generate again. */
   generatedUrl: string | null;
@@ -83,6 +83,8 @@ export function ApprovalCard({
   // The card keeps its own state, so a handled image stays visible with its result until the next page load.
   const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
   const isUploaded = state === "uploaded";
+  // False when approving only recorded the decision, because sending to the shop is not built yet.
+  const [isInShop, setIsInShop] = useState(true);
   const isRejected = state === "rejected";
   // Generate again swaps the file on the same row, so the card swaps the image instead of the parent re-rendering it.
   const [imageUrl, setImageUrl] = useState(generatedUrl);
@@ -110,7 +112,10 @@ export function ApprovalCard({
   }
 
   function handleUpload(result: ApprovalResult) {
-    if (result.ok) change("uploaded", "uploaded");
+    if (result.ok) {
+      setIsInShop(result.sentToShop ?? true);
+      change("uploaded", "uploaded");
+    }
     else if (result.uploadFailed) change("uploadFailed", "uploadFailed");
   }
 
@@ -171,7 +176,7 @@ export function ApprovalCard({
         <div className="flex flex-1 flex-col items-start gap-2">
           <Heading className="typography-heading-section text-primary">{typeLabel}</Heading>
           <p className="typography-body-sm text-secondary">
-            {productTitle ?? "This product was deleted in Shopify."}
+            {productTitle ?? "This product no longer exists."}
           </p>
           {shownGeneratedAt && (
             <p className="typography-caption-sm text-secondary">
@@ -182,7 +187,7 @@ export function ApprovalCard({
           {/* Announced when it changes, so screen reader users hear the result of the button they clicked. */}
           <div aria-live="polite">
             {isUploaded ? (
-              <Badge variant="success">Uploaded to Shopify</Badge>
+              <Badge variant="success">{isInShop ? "Uploaded to Shopify" : "Approved"}</Badge>
             ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
             ) : uploading ? (

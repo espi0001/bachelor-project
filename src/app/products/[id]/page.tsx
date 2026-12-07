@@ -1,24 +1,24 @@
 /**
- * Product page: shows one product from the active org's Shopify store, its images with each image's issues,
- * and which image requirements the product meets.
+ * Product page: shows one product from the active org's Instant catalog, its images with each image's issues,
+ * and which image requirements the product meets. Saves the images as the product's image check.
  */
 
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
-import { ConnectStorePrompt } from "@/components/connect-store-prompt";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
 import { imageIssues, issuesForImage } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
-import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
-import { getStoreForOrg } from "@/lib/store";
-import { ShopifyAuthError } from "@/lib/shopify/client";
-import { getProduct, productIdFromUrl, type Product, type ProductImage } from "@/lib/shopify/products";
+import { InstantApiError } from "@/lib/instant/client";
+import { saveImageCheck } from "@/lib/instant/image-check";
+import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
+import type { Product, ProductImage } from "@/lib/shopify/products";
 import { RequirementsPanel } from "./requirements-panel";
 
 export const metadata = {
@@ -38,51 +38,47 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
   );
 }
 
-/** Says which visual tone of voice a lifestyle image will use. A style id the code no longer knows counts as no style. */
-function lifestyleHint(savedStyle: string | null, ownDetails: string | null): string {
-  const style = isLifestyleStyle(savedStyle) ? LIFESTYLE_STYLES[savedStyle].label : null;
-  const hasOwnDetails = Boolean(ownDetails?.trim());
-  if (style) return `Uses your visual tone of voice: ${style}${hasOwnDetails ? " and your own details" : ""}.`;
-  if (hasOwnDetails) return "Uses your visual tone of voice: your own details.";
-  return "No visual tone of voice is set. You can add one in Settings.";
-}
+// The visual tone of voice is saved on the Shopify store row, which an Instant organization does not have.
+const LIFESTYLE_HINT = "No visual tone of voice is used for Instant products yet.";
 
 async function ProductDetail({ urlId }: { urlId: string }) {
-  // Only signed-in users may see store data.
+  // Only signed-in users may see product data.
   await auth.protect();
 
-  // Each Clerk organization only sees its own store.
+  // Instant reads the organization from the session token, so without one it has no products to return.
   const { orgId } = await auth();
   if (!orgId) {
     return <p className="text-zinc-500">Select an organization first.</p>;
   }
 
-  const store = await getStoreForOrg(orgId);
-  if (!store) {
-    return <ConnectStorePrompt description="Connect your store to see this product" />;
-  }
-
-  // The ID comes from the URL, so anyone can change it. Only plain numbers are valid,
-  // and the lookup only searches this org's store.
-  const productId = productIdFromUrl(urlId);
-  if (!productId) notFound();
+  // The ID comes from the URL, so anyone can change it. Only UUIDs are valid, and Instant only
+  // returns products of the organization in the token.
+  if (!isInstantProductId(urlId)) notFound();
 
   let product: Product | null;
   try {
-    product = await getProduct(store.shopify_domain, productId);
+    product = await getInstantProduct(urlId);
   } catch (e) {
-    if (!(e instanceof ShopifyAuthError)) throw e;
+    if (!(e instanceof InstantApiError)) throw e;
+    console.error(e);
     return (
-      <p className="text-zinc-500">
-        Shopify no longer accepts the connection to {store.shopify_domain}. The app may have been uninstalled.{" "}
-        <Link href="/connect-store?reconnect=1" className="underline">
-          Reconnect the store
-        </Link>
-        .
+      <p role="alert" className="text-zinc-500">
+        Instant did not return the product (status {e.status}). Try again in a moment.
       </p>
     );
   }
   if (!product) notFound();
+
+  // The page has every image of the product anyway, so it saves them as the product's image check. Then the overview
+  // is up to date for this product without a sync. After the response, so the page is not slower for it.
+  const checkedProduct = product;
+  after(async () => {
+    try {
+      await saveImageCheck(orgId, checkedProduct.id, checkedProduct.images);
+    } catch (e) {
+      console.error(`Saving the image check of ${checkedProduct.id} failed:`, e);
+    }
+  });
 
   const imageCount = product.images.length;
   // Same call as the product list, so the status here matches the badge there.
@@ -96,8 +92,8 @@ async function ProductDetail({ urlId }: { urlId: string }) {
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-zinc-500">
         <ol className="flex items-center gap-2">
           <li>
-            <Link href="/products" className="hover:underline">
-              Products
+            <Link href="/overview" className="hover:underline">
+              Overview
             </Link>
           </li>
           <li aria-hidden="true">/</li>
@@ -116,13 +112,13 @@ async function ProductDetail({ urlId }: { urlId: string }) {
             <Badge variant={productStatus.variant}>{productStatus.label}</Badge>
           </p>
         </div>
-        {/* Works without Shopify images too: the source can be uploaded from the device (BA-150). */}
+        {/* Works without product images too: the source can be uploaded from the device (BA-150). */}
         <GenerateImagesDialog
           productUrlId={urlId}
           productTitle={product.title}
           imageTypes={imageTypesForCategory(product.categoryId)}
           sourceImages={product.images}
-          lifestyleHint={lifestyleHint(store.lifestyle_style, store.visual_tone_of_voice)}
+          lifestyleHint={LIFESTYLE_HINT}
         />
       </div>
 

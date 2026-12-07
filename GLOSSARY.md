@@ -15,7 +15,7 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 
 ## Begreber
 
-**Kildebillede** (`sourceImage`) – det billede, et genereret billede laves ud fra: ét af produktets billeder i Shopify eller et billede uploadet fra brugerens enhed.
+**Kildebillede** (`sourceImage`) – det billede, et genereret billede laves ud fra: ét af produktets billeder i Instant eller et billede uploadet fra brugerens enhed.
 *Undgå:* originalbillede, grundbillede, inputbillede
 
 **Livsstilsbillede** (`lifestyleImage`) – et billede, der viser produktet i brug eller i et miljø. Tøj og accessories vises på en AI-model. I appen: "Lifestyle".
@@ -35,3 +35,9 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 
 **Visual tone of voice** (`visualToneOfVoice`) – butikkens egen beskrivelse af, hvordan dens livsstilsbilleder skal se ud. Med en lifestyle style lægges den oven i stilens prompt; uden en er den hele prompten.
 *Undgå:* tone of voice (det er Instants tekst-tone), stilprofil, brand style
+
+**Billedtjek** (`imageCheck`) – de fakta om et produkts billeder (størrelse, alt-tekst, rækkefølge), som den seneste synkronisering fandt, og som billedkravene vurderes ud fra.
+*Undgå:* scanning, analyse
+
+**Synkronisering** (`sync`) – når brugeren trykker "Sync with shop", og appen tjekker billederne på de produkter, der er nye eller har ændrede billeder i Instant.
+*Undgå:* import, opdatering

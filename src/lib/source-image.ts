@@ -1,11 +1,11 @@
 /**
- * The source image a generated image is made from: one of the product's Shopify images, or a file uploaded from the
+ * The source image a generated image is made from: one of the product's images, or a file uploaded from the
  * user's device. Shared by the generate dialog and the server actions, so both use the same rules.
  */
 
 /** What the browser sends to generateImage. The server checks it, since anything from the browser can be changed. */
 export type SourceImageChoice =
-  | { kind: "shopify"; imageId: string }
+  | { kind: "product-image"; imageId: string }
   | { kind: "upload"; path: string };
 
 /** File extension per accepted content type. Matches allowed_mime_types on the "source-images" bucket. */
@@ -29,7 +29,7 @@ export function isSourceImageContentType(value: unknown): value is SourceImageCo
 export function isSourceImageChoice(value: unknown): value is SourceImageChoice {
   if (typeof value !== "object" || value === null) return false;
   const choice = value as Record<string, unknown>;
-  if (choice.kind === "shopify") return typeof choice.imageId === "string";
+  if (choice.kind === "product-image") return typeof choice.imageId === "string";
   if (choice.kind === "upload") return typeof choice.path === "string";
   return false;
 }

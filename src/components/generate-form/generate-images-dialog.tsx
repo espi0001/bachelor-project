@@ -41,7 +41,7 @@ export function GenerateImagesDialog({
   productTitle: string;
   /** The types that fit the product's category. The server checks the choice again. */
   imageTypes: readonly ImageType[];
-  /** The product's images from Shopify, which the user can choose a source from. May be empty: then only upload works. */
+  /** The product's images, which the user can choose a source from. May be empty: then only upload works. */
   sourceImages: ProductImage[];
   /** Shown under the Lifestyle type: which visual tone of voice the image will use. */
   lifestyleHint: string;
@@ -56,10 +56,10 @@ export function GenerateImagesDialog({
   const [selectedTypes, setSelectedTypes] = useState<ImageType[]>(["packshot"]);
   // State survives a refresh of the product data, so a chosen type may no longer fit the product's category.
   const selected = selectedTypes.filter((type) => imageTypes.includes(type));
-  // The source per type, chosen separately for each. Starts as the product's first Shopify image, or none if it has
+  // The source per type, chosen separately for each. Starts as the product's first image, or none if it has
   // no images. Unchecking a type keeps its choice.
   const [sources, setSources] = useState<Record<ImageType, PickedSource | null>>(() => {
-    const first: PickedSource | null = sourceImages[0] ? { kind: "shopify", imageId: sourceImages[0].id } : null;
+    const first: PickedSource | null = sourceImages[0] ? { kind: "product-image", imageId: sourceImages[0].id } : null;
     return Object.fromEntries(IMAGE_TYPES.map((type) => [type, first])) as Record<ImageType, PickedSource | null>;
   });
   const [status, setStatus] = useState<Status>("choosing");
@@ -79,12 +79,12 @@ export function GenerateImagesDialog({
   const generatedCount = results.filter((r) => r.ok).length;
   const isMissingSource = selected.some((type) => !sources[type]);
 
-  /** What a type's source looks like in the dialog. Null if it has none, or its Shopify image is gone. */
+  /** What a type's source looks like in the dialog. Null if it has none, or its product image is gone. */
   function previewOf(source: PickedSource | null): SourcePreview | null {
     if (!source) return null;
     if (source.kind === "upload") return { url: source.previewUrl, label: "From device", isLocal: true };
     const image = sourceImages.find((i) => i.id === source.imageId);
-    return image ? { url: image.url, label: "From Shopify", isLocal: false } : null;
+    return image ? { url: image.url, label: "From the product", isLocal: false } : null;
   }
 
   function open() {
@@ -255,7 +255,7 @@ export function GenerateImagesDialog({
                   Image types
                 </h3>
                 <p className="typography-body-sm text-secondary">
-                  Choose the source image for each type from Shopify or your device.
+                  Choose the source image for each type from the product or your device.
                 </p>
               </>
             }

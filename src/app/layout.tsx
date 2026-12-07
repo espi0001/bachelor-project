@@ -8,6 +8,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { Suspense } from "react";
 import { SIGN_IN_URL, SIGN_UP_URL } from "@/lib/auth-routes";
 import { SiteNavigation } from "@/components/nav/site-navigation";
+import { SyncProvider } from "@/components/sync/sync-provider";
 import "./globals.css";
 
 // The style guide font. Self-hosted by next/font, so it looks the same on every OS.
@@ -39,15 +40,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           // Brand blue (--color-instant-blue) on buttons and links in Clerk's forms. Clerk needs the hex value.
           appearance={{ variables: { colorPrimary: "#0f3bfe" } }}
         >
-          {/* SiteNavigation reads the URL (usePathname), so it must render inside Suspense (cacheComponents). */}
-          <Suspense>
-            <SiteNavigation />
-          </Suspense>
-          {/* flex-1 + flex-col lets pages fill the height (sign-in centers its form with flex-1).
-              min-w-0 lets main shrink next to the sidebar, so wide tables scroll inside their own wrapper. */}
-          <main className="mx-auto flex w-full min-w-0 flex-1 flex-col px-4 py-8 md:px-10">
-            {children}
-          </main>
+          {/* Here and not on the overview, so "Sync with shop" keeps running while the user moves between pages. */}
+          <SyncProvider>
+            {/* SiteNavigation reads the URL (usePathname), so it must render inside Suspense (cacheComponents). */}
+            <Suspense>
+              <SiteNavigation />
+            </Suspense>
+            {/* flex-1 + flex-col lets pages fill the height (sign-in centers its form with flex-1).
+                min-w-0 lets main shrink next to the sidebar, so wide tables scroll inside their own wrapper. */}
+            <main className="mx-auto flex w-full min-w-0 flex-1 flex-col px-4 py-8 md:px-10">
+              {children}
+            </main>
+          </SyncProvider>
         </ClerkProvider>
       </body>
     </html>
