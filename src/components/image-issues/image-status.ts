@@ -1,9 +1,9 @@
 /**
  * The image status of a product or a single image (Error, Warning, OK, Not checked) and the issue lines shown under it.
- * Used by the product list, the overview and the product page.
+ * Used by the product list, the overview, the product page and the approval card.
  */
 
-import type { ImageIssue } from "@/lib/image-requirements";
+import { issuesForImage, type GeneratedImageSize, type ImageIssue } from "@/lib/image-requirements";
 import { imageRule } from "@/lib/image-rules/catalog";
 import type { ProductImage } from "@/lib/shopify/products";
 import type { BadgeVariant } from "@/components/ui/badge";
@@ -49,4 +49,26 @@ export function issueLines(issues: ImageIssue[], images: ProductImage[]): IssueL
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.filter((issue) => issue.severity !== "error");
   return [...errors, ...notChecked, ...warnings];
+}
+
+/**
+ * The status of a generated image, checked with the same rules as a product's own images. It is checked as an extra
+ * image, because Shopify adds it after the product's existing images. A null size (an image generated before sizes
+ * were saved) gives Not checked.
+ */
+export function generatedImageStatus(size: GeneratedImageSize | null): {
+  status: { variant: BadgeVariant; label: string };
+  lines: IssueLine[];
+} {
+  const image: ProductImage = {
+    id: "",
+    url: "",
+    // Not checked here: the upload always writes alt text (see sendToShopify in the approval actions).
+    altText: "Set on upload",
+    width: size?.width ?? null,
+    height: size?.height ?? null,
+    fileSize: size?.fileSize ?? null,
+  };
+  const issues = issuesForImage(image, 1);
+  return { status: imageStatus(issues, [image]), lines: issueLines(issues, [image]) };
 }

@@ -16,6 +16,15 @@ export type ImageIssue = {
   text: string;
 };
 
+/** A generated file's size, saved on generated_image when it is generated. */
+export type GeneratedImageSize = {
+  /** Pixels. */
+  width: number;
+  height: number;
+  /** Bytes. */
+  fileSize: number;
+};
+
 export type ImageIssueOptions = {
   mediaHasNextPage?: boolean;
 };
