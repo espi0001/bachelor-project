@@ -16,7 +16,6 @@ import {
   isSourceImageContentType,
   SOURCE_IMAGE_EXTENSIONS,
   SOURCE_IMAGE_MAX_BYTES,
-  SOURCE_IMAGE_MIN_PIXELS,
 } from "@/lib/source-image";
 
 /** What the file row shows about a file from the device. */
@@ -357,7 +356,7 @@ export function SourceImagePicker({
             }}
           />
           <p className="typography-body-sm text-secondary">
-            JPG, PNG or WebP · min. {SOURCE_IMAGE_MIN_PIXELS} × {SOURCE_IMAGE_MIN_PIXELS} px · max.{" "}
+            JPG, PNG or WebP · max.{" "}
             {SOURCE_IMAGE_MAX_BYTES / 1024 / 1024} MB
           </p>
         </div>
@@ -421,7 +420,10 @@ export function SourceImagePicker({
   );
 }
 
-/** Checks the file against the requirements in the upload panel, and reads its size in pixels when it is an image. */
+/**
+ * Checks the file against the requirements in the upload panel, and reads its size in pixels when it is an image.
+ * There is no minimum size: every image type is generated at a fixed size (outputSize in src/lib/photoroom/generate.ts).
+ */
 async function checkFile(file: File): Promise<FileCheck> {
   if (!isSourceImageContentType(file.type)) {
     return {
@@ -456,15 +458,6 @@ async function checkFile(file: File): Promise<FileCheck> {
       ok: false,
       reason: "Too large",
       message: `The image must be ${maxMegabytes} MB or smaller.`,
-      width,
-      height,
-    };
-  }
-  if (width < SOURCE_IMAGE_MIN_PIXELS || height < SOURCE_IMAGE_MIN_PIXELS) {
-    return {
-      ok: false,
-      reason: "Too small",
-      message: `The image must be at least ${SOURCE_IMAGE_MIN_PIXELS} × ${SOURCE_IMAGE_MIN_PIXELS} px. This one is ${width} × ${height} px.`,
       width,
       height,
     };
