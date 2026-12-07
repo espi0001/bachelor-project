@@ -26,7 +26,7 @@ export function Checkbox({ checked, onCheckedChange, indeterminate = false, ...p
         type="checkbox"
         checked={checked}
         onChange={(e) => onCheckedChange(e.currentTarget.checked)}
-        className="peer size-5 cursor-pointer appearance-none rounded border border-zinc-500 bg-surface focus-ring checked:border-transparent checked:bg-brand indeterminate:border-transparent indeterminate:bg-brand disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-400"
+        className="peer size-5 cursor-pointer appearance-none rounded border border-zinc-500 bg-surface focus-ring checked:border-transparent checked:bg-brand indeterminate:border-transparent indeterminate:bg-brand disabled:cursor-not-allowed disabled:border-zinc-300 disabled:bg-subtle dark:border-zinc-400 dark:disabled:border-zinc-600"
       />
       <Icon
         name={indeterminate ? "checkbox-minus" : "checkbox-check"}

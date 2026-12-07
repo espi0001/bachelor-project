@@ -9,6 +9,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
+import { UpscaleImagesDialog } from "@/components/generate-form/upscale-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
@@ -116,14 +117,18 @@ async function ProductDetail({ urlId }: { urlId: string }) {
             <Badge variant={productStatus.variant}>{productStatus.label}</Badge>
           </p>
         </div>
-        {/* Works without Shopify images too: the source can be uploaded from the device (BA-150). */}
-        <GenerateImagesDialog
-          productUrlId={urlId}
-          productTitle={product.title}
-          imageTypes={imageTypesForCategory(product.categoryId)}
-          sourceImages={product.images}
-          lifestyleHint={lifestyleHint(store.lifestyle_style, store.visual_tone_of_voice)}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Only the product's Shopify images can be upscaled, so it is disabled when there are none. */}
+          <UpscaleImagesDialog productUrlId={urlId} productTitle={product.title} images={product.images} />
+          {/* Works without Shopify images too: the source can be uploaded from the device (BA-150). */}
+          <GenerateImagesDialog
+            productUrlId={urlId}
+            productTitle={product.title}
+            imageTypes={imageTypesForCategory(product.categoryId)}
+            sourceImages={product.images}
+            lifestyleHint={lifestyleHint(store.lifestyle_style, store.visual_tone_of_voice)}
+          />
+        </div>
       </div>
 
       {/* Images first on small screens: they are what the page is about. */}

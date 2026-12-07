@@ -13,8 +13,9 @@ import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { addProductImage, removeProductImage } from "@/lib/shopify/media";
-import { getProductCategory, getProductTitles } from "@/lib/shopify/products";
+import { getProduct, getProductCategory, getProductTitles } from "@/lib/shopify/products";
 import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
+import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 
 export type ApprovalResult =
@@ -363,6 +364,7 @@ export async function undoReject(imageIdFromBrowser: string): Promise<ApprovalRe
 type ImageToRegenerate = {
   type: string;
   shopify_product_id: string;
+  source_image_id: string | null;
   source_image_url: string | null;
   source_storage_path: string | null;
   store_id: string;
@@ -395,7 +397,7 @@ export async function regenerateImage(
   let image: ImageToRegenerate;
   try {
     const [row] = await sql<ImageToRegenerate[]>`
-      SELECT gi.type, gi.shopify_product_id, gi.source_image_url, gi.source_storage_path,
+      SELECT gi.type, gi.shopify_product_id, gi.source_image_id, gi.source_image_url, gi.source_storage_path,
              s.id AS store_id, s.shopify_domain, s.lifestyle_style, s.visual_tone_of_voice
       FROM generated_image gi
       JOIN store s ON s.id = gi.store_id
@@ -415,10 +417,29 @@ export async function regenerateImage(
   const type = image.type;
   if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
 
-  // Read from Shopify now, since the category may have changed. Packshots fit every category, so they skip the call.
-  // A deleted product has no category, so its lifestyle image is made without a model.
+  // Read from Shopify now, since the category may have changed. Packshots and upscales fit every category, so they
+  // skip the call. A deleted product has no category, so its lifestyle image is made without a model.
   let categoryId: string | null = null;
-  if (type !== "packshot") {
+  let sourceSize: { width: number | null; height: number | null } | undefined;
+  if (type === "upscale") {
+    // The row does not store the source's size, so it is read from Shopify. The image may have been deleted there.
+    try {
+      const product = await getProduct(image.shopify_domain, image.shopify_product_id);
+      const shopifyImage = product?.images.find((i) => i.id === image.source_image_id);
+      if (!shopifyImage) return { ok: false, error: "The original image is no longer available." };
+      const plan = upscalePlan(shopifyImage.width, shopifyImage.height);
+      if (!plan.ok) {
+        return {
+          ok: false,
+          error: `This image can no longer be upscaled: ${UPSCALE_BLOCK_LABELS[plan.block].toLowerCase()}.`,
+        };
+      }
+      sourceSize = shopifyImage;
+    } catch (e) {
+      console.error(`Reading the source size for image ${imageId} failed:`, e);
+      return { ok: false, error: "The image could not be generated again. Try again." };
+    }
+  } else if (type !== "packshot") {
     try {
       const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
       if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
@@ -455,6 +476,7 @@ export async function regenerateImage(
       categoryId,
       lifestyleStyle: image.lifestyle_style,
       visualToneOfVoice: image.visual_tone_of_voice,
+      sourceSize,
     }));
   } catch (e) {
     console.error(`Generating image ${imageId} again failed:`, e);

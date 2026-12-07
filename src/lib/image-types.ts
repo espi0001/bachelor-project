@@ -3,13 +3,15 @@
  */
 
 // The ids are saved in generated_image.type, so do not rename one that has been used.
-export const IMAGE_TYPES = ["packshot", "onModel", "lifestyleImage"] as const;
+// "upscale" has its own dialog and is never offered in the generate dialog (see imageTypesForCategory).
+export const IMAGE_TYPES = ["packshot", "onModel", "lifestyleImage", "upscale"] as const;
 export type ImageType = (typeof IMAGE_TYPES)[number];
 
 export const IMAGE_TYPE_LABELS: Record<ImageType, string> = {
   packshot: "Packshot",
   onModel: "On model",
   lifestyleImage: "Lifestyle",
+  upscale: "Upscale",
 };
 
 /** How an image's alt text starts ("… of <product>"). The labels above do not read well in a sentence. */
@@ -17,6 +19,7 @@ export const IMAGE_TYPE_ALT_TEXTS: Record<ImageType, string> = {
   packshot: "Packshot",
   onModel: "On-model image",
   lifestyleImage: "Lifestyle image",
+  upscale: "Upscaled image",
 };
 
 const APPAREL_IMAGE_TYPES: readonly ImageType[] = ["packshot", "onModel", "lifestyleImage"];
@@ -33,7 +36,10 @@ export function isApparel(categoryId: string | null): boolean {
   return categoryId === APPAREL_CATEGORY_ID || (categoryId?.startsWith(`${APPAREL_CATEGORY_ID}-`) ?? false);
 }
 
-/** The types a product can get, from its Shopify category. A product without a category counts as not apparel. */
+/**
+ * The types the generate dialog offers a product, from its Shopify category. A product without a category counts as
+ * not apparel. Upscale is not one of them: it fits every product and has its own dialog.
+ */
 export function imageTypesForCategory(categoryId: string | null): readonly ImageType[] {
   return isApparel(categoryId) ? APPAREL_IMAGE_TYPES : OTHER_IMAGE_TYPES;
 }

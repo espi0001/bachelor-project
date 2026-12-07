@@ -1,7 +1,7 @@
 'use server';
 /**
- * Server actions for the generate dialog: create an upload link for a source image from the user's device, and
- * generate one image from a source image and save it in Supabase Storage with a row in generated_image.
+ * Server actions for the generate and upscale dialogs: create an upload link for a source image from the user's device,
+ * and generate or upscale one image from a source image and save it in Supabase Storage with a row in generated_image.
  */
 
 import { randomUUID } from "node:crypto";
@@ -27,6 +27,7 @@ import {
   deleteGeneratedImage,
   downloadSourceImage,
 } from "@/lib/supabase/storage";
+import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
 
 export type GenerateImageResult =
   | {
@@ -98,6 +99,7 @@ export async function createSourceImageUpload(
  * Generates one image and saves it. The browser only sends which product, which type and which source image.
  * The server checks access and resolves the source itself (a Shopify image must be one of the product's images,
  * an upload must be in this store's folder for this product), because anything sent from the browser can be changed.
+ * Upscale only takes one of the product's Shopify images that upscalePlan allows.
  */
 export async function generateImage(
   productUrlIdFromBrowser: string,
@@ -130,8 +132,19 @@ export async function generateImage(
     const product = await getProduct(store.shopify_domain, productId);
     if (!product) return { ok: false, error: "The product was not found in your store." };
 
-    // The category comes from Shopify, not the browser. It may also have changed since the page was loaded.
-    if (!imageTypesForCategory(product.categoryId).includes(type)) {
+    // The size comes from Shopify, not the browser, so it can be trusted to pick the passes.
+    let sourceSize: { width: number | null; height: number | null } | undefined;
+    if (type === "upscale") {
+      if (sourceFromBrowser.kind !== "shopify") return { ok: false, error: "Only images from Shopify can be upscaled." };
+      const image = product.images.find((i) => i.id === sourceFromBrowser.imageId);
+      if (!image) return { ok: false, error: "Source image not found." };
+      const plan = upscalePlan(image.width, image.height);
+      if (!plan.ok) {
+        return { ok: false, error: `This image cannot be upscaled: ${UPSCALE_BLOCK_LABELS[plan.block].toLowerCase()}.` };
+      }
+      sourceSize = image;
+    } else if (!imageTypesForCategory(product.categoryId).includes(type)) {
+      // The category comes from Shopify, not the browser. It may also have changed since the page was loaded.
       return { ok: false, error: "This image type does not fit the product's category. Reload the page." };
     }
 
@@ -148,6 +161,7 @@ export async function generateImage(
       categoryId: product.categoryId,
       lifestyleStyle: store.lifestyle_style,
       visualToneOfVoice: store.visual_tone_of_voice,
+      sourceSize,
     }));
 
     // 5. Save the row. If that fails, delete the file again so no file is left without a row.

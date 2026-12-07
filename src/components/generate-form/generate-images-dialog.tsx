@@ -11,23 +11,22 @@ import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
 import { ApprovalCard, type ApprovalChange } from "@/components/approval-card";
+import {
+  DIALOG_CLASS_NAME,
+  estimateTimeLeft,
+  GenerateStatus,
+  StepList,
+  type DialogStatus,
+} from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { ImageTypeOption, type SourcePreview } from "@/components/generate-form/image-type-option";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPES, IMAGE_TYPE_LABELS, type ImageType } from "@/lib/image-types";
 import type { ProductImage } from "@/lib/shopify/products";
 
-type Status = "choosing" | "generating" | "approving";
 type Result = GenerateImageResult & { type: ImageType };
-
-const STEPS: { status: Status; label: string }[] = [
-  { status: "choosing", label: "Choose" },
-  { status: "generating", label: "Generate" },
-  { status: "approving", label: "Approve" },
-];
 
 export function GenerateImagesDialog({
   productUrlId,
@@ -62,7 +61,7 @@ export function GenerateImagesDialog({
     const first: PickedSource | null = sourceImages[0] ? { kind: "shopify", imageId: sourceImages[0].id } : null;
     return Object.fromEntries(IMAGE_TYPES.map((type) => [type, first])) as Record<ImageType, PickedSource | null>;
   });
-  const [status, setStatus] = useState<Status>("choosing");
+  const [status, setStatus] = useState<DialogStatus>("choosing");
   // The type whose source is being chosen. While set, the source picker replaces the list of image types.
   const [pickingFor, setPickingFor] = useState<ImageType | null>(null);
   // The types being generated, fixed when Generate is clicked. Results arrive in the same order.
@@ -183,22 +182,7 @@ export function GenerateImagesDialog({
           setPickingFor(null);
           if (Object.values(changes).includes("uploaded")) router.refresh();
         }}
-        // Mobile: a full-screen drawer. h-dvh, not h-screen, so the footer is not hidden behind the browser's toolbar,
-        // and max-h/max-w-none because the browser's own dialog styles keep a margin to the window edge.
-        // sm and up: one fixed size for every step, so the dialog does not jump. The width keeps the approval cards side by side.
-        // open:flex, not flex: a plain display class would override the browser hiding the closed dialog.
-        // overflow-y-auto only matters on very low screens, where even the fixed parts do not fit.
-        //
-        // The drawer slides up on open and down on close, in CSS only: starting: gives the open position to slide from,
-        // and transition-discrete keeps the dialog on screen (display, overlay) until the slide down is done.
-        // Firefox does not support the overlay transition yet, so it closes without sliding. No slide with reduced motion.
-        className={[
-          "m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto bg-surface p-4 text-primary backdrop:bg-black/40 open:flex",
-          "sm:m-auto sm:h-[min(48rem,calc(100dvh-4rem))] sm:max-w-4xl sm:rounded-xl sm:p-8 sm:shadow-xl",
-          "max-sm:motion-safe:transition-[translate,display,overlay] max-sm:motion-safe:transition-discrete",
-          "max-sm:motion-safe:duration-300 max-sm:motion-safe:ease-[cubic-bezier(0.76,0,0.24,1)]",
-          "max-sm:not-open:translate-y-full max-sm:starting:open:translate-y-full",
-        ].join(" ")}
+        className={DIALOG_CLASS_NAME}
       >
         <div className="mb-3 flex shrink-0 items-start justify-between gap-4 sm:mb-4">
           {/* tabIndex -1 lets openPicker() move focus here; it is not a tab stop. */}
@@ -216,25 +200,7 @@ export function GenerateImagesDialog({
           </Button>
         </div>
 
-        <ol aria-label="Steps" className="mb-4 flex shrink-0 flex-wrap gap-1.5 sm:mb-6 sm:gap-2">
-          {STEPS.map((step, i) => {
-            const isCurrent = step.status === status;
-            return (
-              <li
-                key={step.status}
-                aria-current={isCurrent ? "step" : undefined}
-                // Smaller on mobile, so all three steps fit on one line.
-                className={`rounded-full px-2.5 py-1 typography-label-sm sm:px-3 sm:typography-label ${
-                  isCurrent
-                    ? "bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "bg-subtle text-secondary"
-                }`}
-              >
-                {i + 1}&nbsp; {step.label}
-              </li>
-            );
-          })}
-        </ol>
+        <StepList current={status} />
 
         {status === "choosing" && pickingFor && (
           <SourceImagePicker
@@ -448,20 +414,4 @@ export function GenerateImagesDialog({
       </dialog>
     </>
   );
-}
-
-/** The status at the end of a row in the generate step: done, failed, generating now, or waiting. */
-function GenerateStatus({ result, isCurrent }: { result: Result | undefined; isCurrent: boolean }) {
-  if (result?.ok) return <Badge variant="success">Done</Badge>;
-  if (result) return <Badge variant="error">Failed</Badge>;
-  if (isCurrent) return <Badge variant="warning">Generating …</Badge>;
-  return <span className="typography-body-sm text-secondary">In queue</span>;
-}
-
-/** Guesses the time left from the average time per image so far. Null when nothing is left. */
-function estimateTimeLeft(elapsedMs: number, done: number, total: number): string | null {
-  const left = total - done;
-  if (left === 0) return null;
-  const secondsLeft = (elapsedMs / done / 1000) * left;
-  return secondsLeft < 60 ? "less than a minute left" : `approx. ${Math.round(secondsLeft / 60)} min. left`;
 }
