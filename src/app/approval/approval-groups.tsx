@@ -63,8 +63,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   // What happened to each image since the page loaded, reported by its card. An uploaded or rejected image cannot be
   // selected any more, the same way its card no longer offers Approve.
   const [changes, setChanges] = useState<Record<string, ApprovalChange>>({});
-  // Images that got a new file from Generate again, so they have a preview even if the page could not load the old one.
-  const [regeneratedIds, setRegeneratedIds] = useState<ReadonlySet<string>>(new Set());
+  // Whether the card can show its image after Generate again, which can save a new file without a link to show it.
+  const [previews, setPreviews] = useState<Record<string, boolean>>({});
   const [runningBulk, setRunningBulk] = useState<BulkKind | null>(null);
   const [bulkSummary, setBulkSummary] = useState("");
   // Each card's handle, so Approve selected and Reject selected can run the card's own action.
@@ -81,7 +81,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   const isUploadFailed = (image: ApprovalImage) =>
     changes[image.id] === undefined ? image.uploadFailed : changes[image.id] === "uploadFailed";
   // The card does not approve an image it cannot show, the same as its own Approve button.
-  const hasPreview = (image: ApprovalImage) => image.generatedUrl !== null || regeneratedIds.has(image.id);
+  const hasPreview = (image: ApprovalImage) => previews[image.id] ?? image.generatedUrl !== null;
 
   const hasMatches = groups.some(isGroupVisible);
   // Only images the user can see count, so a search never makes the buttons act on hidden images.
@@ -219,10 +219,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                   imageId={image.id}
                   uploading={image.uploading}
                   uploadFailed={image.uploadFailed}
-                  onChange={(change) => {
-                    setChanges((current) => ({ ...current, [image.id]: change }));
-                    if (change === "regenerated") setRegeneratedIds((current) => new Set(current).add(image.id));
-                  }}
+                  onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
+                  onPreviewChange={(hasPreview) => setPreviews((current) => ({ ...current, [image.id]: hasPreview }))}
                   typeLabel={image.typeLabel}
                   headingLevel="h3"
                   productTitle={productTitle}

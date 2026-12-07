@@ -52,6 +52,8 @@ type ApprovalCardProps = {
   uploadFailed: boolean;
   /** Called after Approve, Retry, Reject, Undo or Generate again changed the image. */
   onChange?: (change: ApprovalChange) => void;
+  /** Called after Generate again with whether the new image can be shown. Without a preview the card cannot approve it. */
+  onPreviewChange?: (hasPreview: boolean) => void;
   /** Shown as the heading, e.g. "Packshot". */
   typeLabel: string;
   /** h2 on the approval page (below its h1), h3 in the dialog (below its h2 title). */
@@ -94,6 +96,7 @@ export function ApprovalCard({
   uploading = false,
   uploadFailed,
   onChange,
+  onPreviewChange,
   typeLabel,
   headingLevel: Heading = "h2",
   productTitle,
@@ -143,6 +146,7 @@ export function ApprovalCard({
   function handleRegenerate(result: RegenerateResult) {
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
+    onPreviewChange?.(result.imageUrl !== null);
     setShownPath(result.storagePath);
     setShownSize(result.size);
     // Only a card that shows a date gets the new one; the dialog shows none.
