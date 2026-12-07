@@ -37,8 +37,11 @@ export type BulkOutcome = "done" | "failed" | "skipped";
  * button, so it shows the result, and its state stays the one source of truth for the image.
  */
 export type ApprovalCardHandle = {
-  approve: () => Promise<BulkOutcome>;
-  reject: () => Promise<BulkOutcome>;
+  /** The storage path of the image the card shows now. Changes when Generate again finishes. */
+  path: string;
+  /** Each skips the card if it no longer shows `expectedPath`, so a bulk run never acts on an image nobody has seen. */
+  approve: (expectedPath: string) => Promise<BulkOutcome>;
+  reject: (expectedPath: string) => Promise<BulkOutcome>;
 };
 
 type ApprovalCardProps = {
@@ -130,6 +133,8 @@ export function ApprovalCard({
   const [isActing, setIsActing] = useState(false);
 
   function change(next: CardState, reported: ApprovalChange) {
+    // A later result replaces the bulk run's error. runBulk sets it again after this if the bulk run itself failed.
+    setBulkError(null);
     setState(next);
     setLastChange(reported);
     onChange?.(reported);
@@ -182,13 +187,14 @@ export function ApprovalCard({
   // The same conditions as the card's own buttons, so a bulk action never does what the card would not allow.
   const isBusy = uploading || isRegenerating || isActing || bulkAction !== null;
   useImperativeHandle(ref, () => ({
-    approve: async () =>
+    path: shownPath,
+    approve: async (expectedPath) =>
       // Only drafts: a failed upload needs Retry, which the user should choose on purpose.
-      state !== "draft" || !imageUrl || isBusy
+      state !== "draft" || !imageUrl || isBusy || shownPath !== expectedPath
         ? "skipped"
         : runBulk("approve", () => approveImage(imageId, shownPath), handleUpload),
-    reject: async () =>
-      (state !== "draft" && state !== "uploadFailed") || isBusy
+    reject: async (expectedPath) =>
+      (state !== "draft" && state !== "uploadFailed") || isBusy || shownPath !== expectedPath
         ? "skipped"
         : runBulk("reject", () => rejectImage(imageId, shownPath), handleRejectOrUndo),
   }));

@@ -55,7 +55,7 @@ const DELETED_PRODUCT_TITLE = "Deleted product";
 /** Shopify is called once per approved image, so a few at a time keeps a long selection from hitting its rate limit. */
 const BULK_CONCURRENCY = 3;
 const NOTHING_SELECTED_ID = "approval-nothing-selected";
-const ONLY_FAILED_SELECTED_ID = "approval-only-failed-selected";
+const NOTHING_TO_APPROVE_ID = "approval-nothing-to-approve";
 
 export function ApprovalGroups({ title, description, groups }: ApprovalGroupsProps) {
   const [search, setSearch] = useState("");
@@ -63,6 +63,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   // What happened to each image since the page loaded, reported by its card. An uploaded or rejected image cannot be
   // selected any more, the same way its card no longer offers Approve.
   const [changes, setChanges] = useState<Record<string, ApprovalChange>>({});
+  // Images that got a new file from Generate again, so they have a preview even if the page could not load the old one.
+  const [regeneratedIds, setRegeneratedIds] = useState<ReadonlySet<string>>(new Set());
   const [runningBulk, setRunningBulk] = useState<BulkKind | null>(null);
   const [bulkSummary, setBulkSummary] = useState("");
   // Each card's handle, so Approve selected and Reject selected can run the card's own action.
@@ -78,14 +80,17 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   // The card's latest change wins over the state the page loaded with: Generate again or Undo makes a draft of it.
   const isUploadFailed = (image: ApprovalImage) =>
     changes[image.id] === undefined ? image.uploadFailed : changes[image.id] === "uploadFailed";
+  // The card does not approve an image it cannot show, the same as its own Approve button.
+  const hasPreview = (image: ApprovalImage) => image.generatedUrl !== null || regeneratedIds.has(image.id);
 
   const hasMatches = groups.some(isGroupVisible);
   // Only images the user can see count, so a search never makes the buttons act on hidden images.
   const visibleSelectable = groups.filter(isGroupVisible).flatMap((group) => group.images.filter(isSelectable));
   const selected = visibleSelectable.filter((image) => selectedIds.has(image.id));
   const isNothingSelected = selected.length === 0;
-  // Approve selected skips failed uploads (they need Retry upload on their card), so its count leaves them out.
-  const toApprove = selected.filter((image) => !isUploadFailed(image));
+  // Approve selected skips failed uploads (they need Retry upload) and images without a preview (they need Generate
+  // again), so its count leaves them out. Both can still be rejected.
+  const toApprove = selected.filter((image) => !isUploadFailed(image) && hasPreview(image));
 
   function setSelected(images: ApprovalImage[], checked: boolean) {
     setSelectedIds((current) => {
@@ -100,14 +105,19 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
 
   async function runBulk(kind: BulkKind) {
     const ids = (kind === "approve" ? toApprove : selected).map((image) => image.id);
+    // The image each card shows when the user clicks. If Generate again replaces it while the card waits in the queue,
+    // the card skips, because nobody has seen the new image yet.
+    const expectedPaths = new Map(ids.map((id) => [id, cardHandles.current.get(id)?.path]));
     setRunningBulk(kind);
     setBulkSummary("");
     const outcomes: BulkOutcome[] = [];
     let next = 0;
     async function worker() {
       while (next < ids.length) {
-        const handle = cardHandles.current.get(ids[next++]);
-        outcomes.push(handle ? await handle[kind]() : "skipped");
+        const id = ids[next++];
+        const handle = cardHandles.current.get(id);
+        const expectedPath = expectedPaths.get(id);
+        outcomes.push(handle && expectedPath ? await handle[kind](expectedPath) : "skipped");
       }
     }
     await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, ids.length) }, worker));
@@ -120,7 +130,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   const approveDisabledProps = isNothingSelected
     ? noneSelectedProps
     : toApprove.length === 0
-      ? { "aria-describedby": ONLY_FAILED_SELECTED_ID }
+      ? { "aria-describedby": NOTHING_TO_APPROVE_ID }
       : {};
 
   return (
@@ -153,8 +163,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
               </p>
             )}
             {!isNothingSelected && toApprove.length === 0 && (
-              <p id={ONLY_FAILED_SELECTED_ID} className="typography-body-sm text-secondary dark:text-zinc-400">
-                Failed uploads are not approved here. Use Retry upload on their card.
+              <p id={NOTHING_TO_APPROVE_ID} className="typography-body-sm text-secondary dark:text-zinc-400">
+                None of the selected images can be approved here. Use Retry upload or Generate again on their card.
               </p>
             )}
           </div>
@@ -209,7 +219,10 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                   imageId={image.id}
                   uploading={image.uploading}
                   uploadFailed={image.uploadFailed}
-                  onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
+                  onChange={(change) => {
+                    setChanges((current) => ({ ...current, [image.id]: change }));
+                    if (change === "regenerated") setRegeneratedIds((current) => new Set(current).add(image.id));
+                  }}
                   typeLabel={image.typeLabel}
                   headingLevel="h3"
                   productTitle={productTitle}
