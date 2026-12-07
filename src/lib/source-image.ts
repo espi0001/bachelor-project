@@ -19,9 +19,6 @@ export type SourceImageContentType = keyof typeof SOURCE_IMAGE_EXTENSIONS;
 /** Same as file_size_limit on the "source-images" bucket, which enforces it again on upload. */
 export const SOURCE_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 
-/** Smaller images give poor results in Photoroom. Only checked in the browser: the server has no image library. */
-export const SOURCE_IMAGE_MIN_PIXELS = 500;
-
 export function isSourceImageContentType(value: unknown): value is SourceImageContentType {
   return typeof value === "string" && Object.hasOwn(SOURCE_IMAGE_EXTENSIONS, value);
 }

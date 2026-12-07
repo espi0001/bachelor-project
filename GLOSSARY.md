@@ -24,6 +24,9 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Modelbillede** (`onModel`) – et billede af tøj eller accessories på en AI-model på en neutral, ensfarvet baggrund, ligesom et packshot. I appen: "On model".
 *Undgå:* studiebillede
 
+**Opskaleret billede** (`upscale`) – et af produktets billeder fra Shopify, gjort større med AI uden at blive ændret ellers, så det når kravet på 500 × 500 px. I appen: "Upscale".
+*Undgå:* forstørret billede, HD-billede
+
 **Packshot** (`packshot`) – et billede af produktet alene på en neutral baggrund.
 *Undgå:* produktbillede (dækker alle billedtyper), studiebillede
 
