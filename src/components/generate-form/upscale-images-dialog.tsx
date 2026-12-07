@@ -212,6 +212,7 @@ export function UpscaleImagesDialog({
                 </Button>
               </div>
             }
+            scrollLabel={upscalableIds(images).length === 0 ? "Product images" : undefined}
           >
             {/* A group instead of a fieldset, because its heading sits in the fixed part above the scroll area. */}
             <div role="group" aria-labelledby={`${baseId}-images-heading`}>
