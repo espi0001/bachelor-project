@@ -7,7 +7,7 @@ import { ProductList } from "@/components/product-list/product-list";
 import { countLabel, formatNumber, useProductPages } from "@/components/product-list/use-product-pages";
 import { ProductFilterBar } from "@/components/product-filter-bar";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
+import { SearchField } from "@/components/search-field";
 import type { ImageIssue } from "@/lib/image-requirements";
 import {
   NO_PRODUCT_FILTERS,
@@ -28,7 +28,6 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
   // Starts A to Z, like Shopify's own list, and a click only flips it. Sorted here too, because Shopify's order can
   // differ (e.g. "10" before "2").
   const [nameSort, setNameSort] = useState<NameSort | null>("ascending");
-  const inputRef = useRef<HTMLInputElement>(null);
   const firstFilterRef = useRef<HTMLSelectElement>(null);
 
   // Spaces around the text are ignored, so a field with only spaces shows every product.
@@ -70,43 +69,14 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
       <div className="flex flex-col gap-3">
         {/* The filters sit next to the search field when there is room for both, as in Figma. */}
         <div className="flex flex-col gap-3 xl:flex-row">
-          {/* Fills the space it has at every width. 16px text (typography-body) also keeps iOS from zooming in on focus. */}
-          <div className="relative w-full xl:w-auto xl:flex-1">
-            <label htmlFor="product-search" className="sr-only">
-              Search products
-            </label>
-            <Icon
-              name="search"
-              size="xs"
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-secondary dark:text-zinc-400"
-            />
-            {/* The 1px border is part of Figma's 12/10 padding, so the padding is 1px less on those sides. */}
-            <input
-              ref={inputRef}
-              id="product-search"
-              type="search"
-              value={search}
-              onChange={(event) => changeSearch(event.target.value)}
-              placeholder="Search products"
-              autoComplete="off"
-              className="w-full rounded-md border border-default bg-surface py-2.25 pl-9 pr-11 [&::-webkit-search-cancel-button]:hidden typography-body text-primary placeholder:text-secondary hover:border-zinc-400 focus-ring dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100 dark:placeholder:text-zinc-400 dark:hover:border-white/30"
-            />
-            {/* Our own clear button, because the browser's built-in one cannot be reached with Tab. */}
-            {search !== "" && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  changeSearch("");
-                  // The button disappears, so keyboard focus moves back to the field instead of being lost.
-                  inputRef.current?.focus();
-                }}
-                className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-secondary hover:bg-subtle hover:text-primary focus-ring dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-zinc-100"
-              >
-                <Icon name="close" size="xs" />
-              </button>
-            )}
-          </div>
+          {/* Fills the space it has at every width. */}
+          <SearchField
+            id="product-search"
+            label="Search products"
+            value={search}
+            onChange={changeSearch}
+            className="w-full xl:w-auto xl:flex-1"
+          />
           <ProductFilterBar filters={filters} onChange={changeFilters} firstFilterRef={firstFilterRef} />
         </div>
         {isFiltering && (

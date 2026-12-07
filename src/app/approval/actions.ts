@@ -7,6 +7,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { generateAndUploadImage } from "@/lib/generated-image";
+import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
 import { ShopifyAuthError } from "@/lib/shopify/client";
@@ -34,6 +35,8 @@ export type RegenerateResult =
       storagePath: string;
       /** When the new file was generated, so the card can update its date. */
       generatedAt: Date;
+      /** The new file's size, so the card can check it against the image rules again. */
+      size: GeneratedImageSize;
     }
   | { ok: false; error: string };
 
@@ -442,8 +445,9 @@ export async function regenerateImage(
 
   // 5. Generate and save the new file next to the old one.
   let newPath: string;
+  let size: GeneratedImageSize;
   try {
-    newPath = await generateAndUploadImage({
+    ({ path: newPath, size } = await generateAndUploadImage({
       source,
       type,
       storeId: image.store_id,
@@ -451,7 +455,7 @@ export async function regenerateImage(
       categoryId,
       lifestyleStyle: image.lifestyle_style,
       visualToneOfVoice: image.visual_tone_of_voice,
-    });
+    }));
   } catch (e) {
     console.error(`Generating image ${imageId} again failed:`, e);
     if (e instanceof PhotoroomQuotaError) return { ok: false, error: PHOTOROOM_QUOTA_MESSAGE };
@@ -465,7 +469,8 @@ export async function regenerateImage(
   try {
     const [swapped] = await sql<{ generated_at: Date }[]>`
       UPDATE generated_image gi
-      SET storage_path = ${newPath}, status = 'draft', generated_at = now()
+      SET storage_path = ${newPath}, status = 'draft', generated_at = now(),
+          width = ${size.width}, height = ${size.height}, file_size = ${size.fileSize}
       FROM store s
       WHERE gi.id = ${imageId}
         AND gi.store_id = s.id
@@ -492,11 +497,11 @@ export async function regenerateImage(
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt };
+    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt, size };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt };
+    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt, size };
   }
 }
 

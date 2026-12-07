@@ -1,12 +1,16 @@
 'use client';
 /**
- * One generated image to approve, reject, un-reject or generate again: the original next to the generated image (each
- * can be enlarged), its type, product and actions. Used on the approval page and in the generate dialog's last step.
+ * One generated image to approve, reject, un-reject or generate again: the original next to the generated image, its
+ * type, product, requirement check and actions. On the approval page it can also be selected for Approve selected.
  */
 
-import { useState } from "react";
+import { useImperativeHandle, useState, type Ref } from "react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { generatedImageStatus } from "@/components/image-issues/image-status";
+import { IssueSummary } from "@/components/image-issues/issue-summary";
+import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { ActionButton } from "@/components/action-button";
 import { ImagePreview } from "@/components/image-preview";
 import {
@@ -25,6 +29,18 @@ export type ApprovalChange = "uploaded" | "rejected" | "uploadFailed" | "undone"
 /** Where the image is on this card. "draft" also covers a rejection that was undone. */
 type CardState = "draft" | "uploaded" | "rejected" | "uploadFailed";
 
+/** What Approve selected or Reject selected did to one card. "skipped": the image's state does not allow it. */
+export type BulkOutcome = "done" | "failed" | "skipped";
+
+/**
+ * Lets the approval page run Approve or Reject on many cards at once. The card runs the same server action as its own
+ * button, so it shows the result, and its state stays the one source of truth for the image.
+ */
+export type ApprovalCardHandle = {
+  approve: () => Promise<BulkOutcome>;
+  reject: () => Promise<BulkOutcome>;
+};
+
 type ApprovalCardProps = {
   imageId: string;
   /** True while the image is being uploaded, e.g. started from another tab. Shows no buttons, since the server refuses them. */
@@ -39,6 +55,8 @@ type ApprovalCardProps = {
   headingLevel?: "h2" | "h3";
   /** Null if the product was deleted in Shopify. */
   productTitle: string | null;
+  /** False on the approval page, where the product's name is already the heading of the group the card is in. */
+  showProductTitle?: boolean;
   /** A Shopify image, or a signed link to a source uploaded from the device. Null if that file is missing in Storage. */
   originalUrl: string | null;
   /** Null if the file is missing in Storage, so no signed link could be made. Replaced on the card by Generate again. */
@@ -47,6 +65,12 @@ type ApprovalCardProps = {
   storagePath: string;
   /** When the image was generated. Left out in the generate dialog, where every image was just made. */
   generatedAt?: Date;
+  /** The file's size, checked against the image rules. Null for an image generated before sizes were saved. */
+  size: GeneratedImageSize | null;
+  /** The approval page's checkbox for Approve selected and Reject selected. Left out in the generate dialog. */
+  selection?: { checked: boolean; onCheckedChange: (checked: boolean) => void; disabled: boolean };
+  /** Set by the approval page to run Approve selected and Reject selected on this card. */
+  ref?: Ref<ApprovalCardHandle>;
 };
 
 // Vercel runs in UTC, so the time zone is set here to show the time the shop sees. A fixed zone also makes the server
@@ -58,7 +82,7 @@ const GENERATED_AT_FORMAT = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** The size an image takes in the card. On an enlargeable image it goes on the button around it. */
-const IMAGE_SIZE_CLASSES = "w-full @3xl:w-44";
+const IMAGE_SIZE_CLASSES = "w-full @3xl:w-37.5";
 /** block: an inline image inside the button would leave a gap below it for text descenders. */
 const IMAGE_CLASSES = "block aspect-square w-full rounded-md bg-subtle object-contain";
 
@@ -70,10 +94,14 @@ export function ApprovalCard({
   typeLabel,
   headingLevel: Heading = "h2",
   productTitle,
+  showProductTitle = true,
   originalUrl,
   generatedUrl,
   storagePath,
   generatedAt,
+  size,
+  selection,
+  ref,
 }: ApprovalCardProps) {
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
@@ -88,10 +116,18 @@ export function ApprovalCard({
   const [imageUrl, setImageUrl] = useState(generatedUrl);
   const [shownPath, setShownPath] = useState(storagePath);
   const [shownGeneratedAt, setShownGeneratedAt] = useState(generatedAt);
+  const [shownSize, setShownSize] = useState(size);
+  const requirements = generatedImageStatus(shownSize);
   // Approve and Reject wait while a new image is generated: the one they would act on is about to be replaced.
   const [isRegenerating, setIsRegenerating] = useState(false);
   // Only used to tell screen reader users that a new image arrived, since the badge may not change.
   const [lastChange, setLastChange] = useState<ApprovalChange | null>(null);
+
+  // Set while Approve selected or Reject selected runs on this card, which does not go through its own buttons.
+  const [bulkAction, setBulkAction] = useState<"approve" | "reject" | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  // True while the card's own Approve, Retry, Reject or Undo runs, so a bulk action skips the card meanwhile.
+  const [isActing, setIsActing] = useState(false);
 
   function change(next: CardState, reported: ApprovalChange) {
     setState(next);
@@ -103,6 +139,7 @@ export function ApprovalCard({
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
     setShownPath(result.storagePath);
+    setShownSize(result.size);
     // Only a card that shows a date gets the new one; the dialog shows none.
     if (shownGeneratedAt) setShownGeneratedAt(result.generatedAt);
     // The new image has not been reviewed, so it is a draft again, also if the old one was rejected.
@@ -121,13 +158,56 @@ export function ApprovalCard({
     else change("rejected", "rejected");
   }
 
+  async function runBulk(
+    kind: "approve" | "reject",
+    action: () => Promise<ApprovalResult>,
+    onResult: (result: ApprovalResult) => void,
+  ): Promise<BulkOutcome> {
+    setBulkAction(kind);
+    setBulkError(null);
+    try {
+      const result = await action();
+      onResult(result);
+      if (!result.ok) setBulkError(result.error);
+      return result.ok ? "done" : "failed";
+    } catch {
+      // The call itself failed (e.g. lost connection or the app was redeployed), as in ActionButton.
+      setBulkError("Could not reach the server. Try again.");
+      return "failed";
+    } finally {
+      setBulkAction(null);
+    }
+  }
+
+  // The same conditions as the card's own buttons, so a bulk action never does what the card would not allow.
+  const isBusy = uploading || isRegenerating || isActing || bulkAction !== null;
+  useImperativeHandle(ref, () => ({
+    approve: async () =>
+      // Only drafts: a failed upload needs Retry, which the user should choose on purpose.
+      state !== "draft" || !imageUrl || isBusy
+        ? "skipped"
+        : runBulk("approve", () => approveImage(imageId, shownPath), handleUpload),
+    reject: async () =>
+      (state !== "draft" && state !== "uploadFailed") || isBusy
+        ? "skipped"
+        : runBulk("reject", () => rejectImage(imageId, shownPath), handleRejectOrUndo),
+  }));
+
   return (
     // Container queries (@3xl:) instead of screen breakpoints (md:): the card is used both on a full page and
     // in a dialog, so it lays itself out by the space it gets. A container query only applies to the
     // container's children, so the wrapper is the container and the article inside it changes layout.
     <div className="@container">
-      <article className="flex flex-col gap-6 rounded-lg border border-default bg-surface p-6 @3xl:flex-row @3xl:items-center">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 @3xl:flex @3xl:gap-6">
+      <article className="flex flex-col gap-4 rounded-lg border border-default bg-surface p-5 @3xl:flex-row @3xl:items-center">
+        {selection && (
+          <Checkbox
+            checked={selection.checked}
+            onCheckedChange={selection.onCheckedChange}
+            disabled={selection.disabled}
+            aria-label={`Select ${typeLabel.toLowerCase()} of ${productName}`}
+          />
+        )}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 @3xl:flex">
           {originalUrl ? (
             <ImagePreview
               src={originalUrl}
@@ -148,7 +228,7 @@ export function ApprovalCard({
             <PreviewUnavailable />
           )}
           {/* Decorative: the alt texts already say which image is the original and which is generated. */}
-          <span aria-hidden="true" className="typography-heading-section text-secondary">
+          <span aria-hidden="true" className="typography-heading-page text-secondary">
             →
           </span>
           {imageUrl ? (
@@ -170,9 +250,11 @@ export function ApprovalCard({
 
         <div className="flex flex-1 flex-col items-start gap-2">
           <Heading className="typography-heading-section text-primary">{typeLabel}</Heading>
-          <p className="typography-body-sm text-secondary">
-            {productTitle ?? "This product was deleted in Shopify."}
-          </p>
+          {showProductTitle && (
+            <p className="typography-body-sm text-secondary">
+              {productTitle ?? "This product was deleted in Shopify."}
+            </p>
+          )}
           {shownGeneratedAt && (
             <p className="typography-caption-sm text-secondary">
               Generated{" "}
@@ -181,7 +263,11 @@ export function ApprovalCard({
           )}
           {/* Announced when it changes, so screen reader users hear the result of the button they clicked. */}
           <div aria-live="polite">
-            {isUploaded ? (
+            {bulkAction === "approve" ? (
+              <Badge variant="warning">Uploading…</Badge>
+            ) : bulkAction === "reject" ? (
+              <Badge variant="warning">Rejecting…</Badge>
+            ) : isUploaded ? (
               <Badge variant="success">Uploaded to Shopify</Badge>
             ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
@@ -190,11 +276,18 @@ export function ApprovalCard({
             ) : state === "uploadFailed" ? (
               <Badge variant="error">Upload failed</Badge>
             ) : (
-              // Hard-coded until the requirement checks exist.
-              <Badge variant="success">Label</Badge>
+              <Badge variant={requirements.status.variant}>{requirements.status.label}</Badge>
             )}
             {lastChange === "regenerated" && <span className="sr-only">New image generated.</span>}
           </div>
+          {state === "draft" && !uploading && bulkAction === null && requirements.lines.length > 0 && (
+            <IssueSummary issues={requirements.lines} />
+          )}
+          {bulkError && (
+            <p role="alert" className="typography-caption text-error">
+              {bulkError}
+            </p>
+          )}
         </div>
 
         {!uploading && (
@@ -207,9 +300,12 @@ export function ApprovalCard({
               label={state === "uploadFailed" ? "Retry upload" : "Approve"}
               pendingLabel="Uploading…"
               onResult={handleUpload}
+              onPendingChange={setIsActing}
               key={`${isRejected}-${isUploaded}`}
               // A rejected image must be undone first; the server refuses to approve it.
-              disabled={isUploaded || isRejected || isRegenerating || (state !== "uploadFailed" && !imageUrl)}
+              disabled={
+                isUploaded || isRejected || isRegenerating || bulkAction !== null || (state !== "uploadFailed" && !imageUrl)
+              }
             />
             {state === "draft" && !imageUrl && !isRegenerating && (
               <p className="typography-body-sm text-secondary">
@@ -226,7 +322,7 @@ export function ApprovalCard({
                 pendingLabel="Generating…"
                 onResult={handleRegenerate}
                 onPendingChange={setIsRegenerating}
-                disabled={isUploaded}
+                disabled={isUploaded || bulkAction !== null}
               />
             )}
             {/* Reject turns into Undo on the same button, so keyboard focus stays on it after rejecting. */}
@@ -236,7 +332,8 @@ export function ApprovalCard({
               label={isRejected ? "Undo reject" : "Reject"}
               pendingLabel={isRejected ? "Undoing…" : "Rejecting…"}
               onResult={handleRejectOrUndo}
-              disabled={isUploaded || isRegenerating}
+              onPendingChange={setIsActing}
+              disabled={isUploaded || isRegenerating || bulkAction !== null}
             />
           </div>
         )}

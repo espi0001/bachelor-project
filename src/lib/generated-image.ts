@@ -6,6 +6,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import type { GeneratedImageSize } from "@/lib/image-requirements";
 import type { ImageType } from "@/lib/image-types";
 import type { PhotoroomResult } from "@/lib/photoroom/client";
 import { generateLifestyleImage, generateOnModel, generatePackshot } from "@/lib/photoroom/generate";
@@ -73,7 +74,8 @@ async function withAiGeneratedMetadata(data: Buffer, contentType: string): Promi
 
 /**
  * Generates an image of `type` from `source` and uploads it to a new path under the store and product.
- * Returns the path. Saves no row: the caller does that, and deletes the file again if it cannot.
+ * Returns the path and the stored file's size, which the image rules check. Saves no row: the caller does that, and
+ * deletes the file again if it cannot.
  * Throws if Photoroom, writing the AI metadata or the upload fails, or Photoroom returns a file type the bucket does
  * not accept.
  */
@@ -96,7 +98,7 @@ export async function generateAndUploadImage({
   /** As saved on the store. An id the code no longer knows counts as no style. */
   lifestyleStyle: string | null;
   visualToneOfVoice: string | null;
-}): Promise<string> {
+}): Promise<{ path: string; size: GeneratedImageSize }> {
   const style = isLifestyleStyle(lifestyleStyle) ? lifestyleStyle : null;
   const result = await GENERATORS[type](source, { style, visualToneOfVoice }, categoryId);
 
@@ -110,6 +112,9 @@ export async function generateAndUploadImage({
   const path = `${storeId}/${productUrlId(productId)}/${randomUUID()}.${extension}`;
   // The tag goes in before the upload, so the stored file is the one that carries it.
   const data = await withAiGeneratedMetadata(result.data, contentType);
+  // Read from the file that is stored, so the size the rules check is the size that goes to Shopify.
+  const { width, height } = await sharp(data).metadata();
+  if (!width || !height) throw new Error(`Could not read the size of the generated ${contentType} file`);
   await uploadGeneratedImage(path, data, contentType);
-  return path;
+  return { path, size: { width, height, fileSize: data.length } };
 }
