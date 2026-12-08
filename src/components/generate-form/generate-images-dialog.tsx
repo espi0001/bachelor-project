@@ -4,7 +4,6 @@
  * then approve or reject each one.
  */
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -19,7 +18,9 @@ import {
   type DialogStatus,
 } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
-import { ImageTypeOption, type SourcePreview } from "@/components/generate-form/image-type-option";
+import { ImageTypeOption } from "@/components/generate-form/image-type-option";
+import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
+import { withCropNote } from "@/lib/source-image";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -62,8 +63,10 @@ export function GenerateImagesDialog({
     return Object.fromEntries(IMAGE_TYPES.map((type) => [type, first])) as Record<ImageType, PickedSource | null>;
   });
   const [status, setStatus] = useState<DialogStatus>("choosing");
-  // The type whose source is being chosen. While set, the source picker replaces the list of image types.
-  const [pickingFor, setPickingFor] = useState<ImageType | null>(null);
+  // The type whose source is being chosen, and whether its image is open in the crop view (which has its own title).
+  // While set, the source picker replaces the list of image types. One state, so leaving the picker always also
+  // leaves the crop view.
+  const [picker, setPicker] = useState<{ type: ImageType; isAdjusting: boolean } | null>(null);
   // The types being generated, fixed when Generate is clicked. Results arrive in the same order.
   const [queue, setQueue] = useState<ImageType[]>([]);
   const [results, setResults] = useState<Result[]>([]);
@@ -81,13 +84,16 @@ export function GenerateImagesDialog({
   /** What a type's source looks like in the dialog. Null if it has none, or its Shopify image is gone. */
   function previewOf(source: PickedSource | null): SourcePreview | null {
     if (!source) return null;
-    if (source.kind === "upload") return { url: source.previewUrl, label: "From device", isLocal: true };
+    if (source.kind === "upload") {
+      return { url: source.previewUrl, label: withCropNote("From device", source.crop), isLocal: true, crop: source.crop };
+    }
     const image = sourceImages.find((i) => i.id === source.imageId);
-    return image ? { url: image.url, label: "From Shopify", isLocal: false } : null;
+    if (!image) return null;
+    return { url: image.url, label: withCropNote("From Shopify", source.crop), isLocal: false, crop: source.crop };
   }
 
   function open() {
-    setPickingFor(null);
+    setPicker(null);
     // Closing the dialog does not stop generating, so reopening it during a run shows that run's progress.
     // Otherwise start fresh. Images from earlier runs are saved and wait on /approval.
     if (!generating) {
@@ -105,7 +111,7 @@ export function GenerateImagesDialog({
 
   function openPicker(type: ImageType) {
     // flushSync renders the picker first, so focus can move to its title. Otherwise focus stays on a Change button that is gone.
-    flushSync(() => setPickingFor(type));
+    flushSync(() => setPicker({ type, isAdjusting: false }));
     titleRef.current?.focus();
   }
 
@@ -113,9 +119,18 @@ export function GenerateImagesDialog({
   function closePicker(type: ImageType, source?: PickedSource) {
     flushSync(() => {
       if (source) setSources((current) => ({ ...current, [type]: source }));
-      setPickingFor(null);
+      setPicker(null);
     });
     changeButtonRefs.current[type]?.focus();
+  }
+
+  /**
+   * Opens or leaves the crop view. flushSync renders the new view first, so focus can move: to the title when the crop
+   * view opens, and to the Adjust button (moved there by the picker) when it closes.
+   */
+  function changeAdjusting(type: ImageType, isAdjusting: boolean) {
+    flushSync(() => setPicker({ type, isAdjusting }));
+    if (isAdjusting) titleRef.current?.focus();
   }
 
   function toggle(type: ImageType, checked: boolean) {
@@ -141,7 +156,9 @@ export function GenerateImagesDialog({
           result = await generateImage(
             productUrlId,
             type,
-            source.kind === "upload" ? { kind: "upload", path: source.path } : source,
+            source.kind === "upload"
+              ? { kind: "upload", path: source.path, crop: source.crop }
+              : { kind: "shopify", imageId: source.imageId, crop: source.crop },
           );
         } catch {
           // The call itself failed (e.g. lost connection or the app was redeployed). Record it and carry on.
@@ -179,7 +196,7 @@ export function GenerateImagesDialog({
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
         // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
         onClose={() => {
-          setPickingFor(null);
+          setPicker(null);
           if (Object.values(changes).includes("uploaded")) router.refresh();
         }}
         className={DIALOG_CLASS_NAME}
@@ -193,7 +210,11 @@ export function GenerateImagesDialog({
             // Smaller on mobile, so a long product name does not take three lines.
             className="typography-heading-section focus:outline-none sm:typography-heading-page"
           >
-            {pickingFor ? "Choose source image" : `Generate images for ${productTitle}`}
+            {picker
+              ? picker.isAdjusting
+                ? "Adjust reference area"
+                : "Choose source image"
+              : `Generate images for ${productTitle}`}
           </h2>
           <Button variant="tertiary" leadingIcon="close" onClick={close}>
             Close
@@ -202,18 +223,20 @@ export function GenerateImagesDialog({
 
         <StepList current={status} />
 
-        {status === "choosing" && pickingFor && (
+        {status === "choosing" && picker && (
           <SourceImagePicker
             productUrlId={productUrlId}
-            typeLabel={IMAGE_TYPE_LABELS[pickingFor]}
+            typeLabel={IMAGE_TYPE_LABELS[picker.type]}
             images={sourceImages}
-            current={sources[pickingFor]}
-            onUse={(source) => closePicker(pickingFor, source)}
-            onBack={() => closePicker(pickingFor)}
+            current={sources[picker.type]}
+            isAdjusting={picker.isAdjusting}
+            onAdjustingChange={(isAdjusting) => changeAdjusting(picker.type, isAdjusting)}
+            onUse={(source) => closePicker(picker.type, source)}
+            onBack={() => closePicker(picker.type)}
           />
         )}
 
-        {status === "choosing" && !pickingFor && (
+        {status === "choosing" && !picker && (
           <DialogStep
             top={
               <>
@@ -324,19 +347,7 @@ export function GenerateImagesDialog({
                 const source = previewOf(sources[type]);
                 return (
                   <li key={type} className="flex items-center gap-4 rounded-lg border border-default p-3">
-                    {/* Empty alt: the text next to it says what the image is. */}
-                    {source ? (
-                      <Image
-                        src={source.url}
-                        alt=""
-                        width={56}
-                        height={56}
-                        unoptimized={source.isLocal}
-                        className="size-14 shrink-0 rounded-md bg-subtle object-contain"
-                      />
-                    ) : (
-                      <div aria-hidden="true" className="size-14 shrink-0 rounded-md bg-subtle" />
-                    )}
+                    <SourceThumbnail source={source} className="size-14" />
                     <div className="min-w-0 flex-1">
                       <p className="typography-label text-primary">{IMAGE_TYPE_LABELS[type]}</p>
                       <p className="typography-body-sm text-secondary">Source: {source?.label ?? "Unknown"}</p>
@@ -393,6 +404,7 @@ export function GenerateImagesDialog({
                         headingLevel="h3"
                         productTitle={productTitle}
                         originalUrl={result.sourceImageUrl}
+                        originalCrop={result.sourceCrop}
                         generatedUrl={result.imageUrl}
                         storagePath={result.storagePath}
                         size={result.size}

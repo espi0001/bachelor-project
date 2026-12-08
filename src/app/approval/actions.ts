@@ -6,6 +6,7 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
@@ -14,6 +15,7 @@ import { ShopifyAuthError } from "@/lib/shopify/client";
 import { downloadShopifyImage } from "@/lib/shopify/images";
 import { addProductImage, removeProductImage } from "@/lib/shopify/media";
 import { getProduct, getProductCategory, getProductTitles } from "@/lib/shopify/products";
+import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
 import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
@@ -367,6 +369,8 @@ type ImageToRegenerate = {
   source_image_id: string | null;
   source_image_url: string | null;
   source_storage_path: string | null;
+  /** The part of the source the image was made from, or null for the whole image. Written by generateImage. */
+  source_crop: unknown;
   store_id: string;
   shopify_domain: string;
   lifestyle_style: string | null;
@@ -398,7 +402,7 @@ export async function regenerateImage(
   try {
     const [row] = await sql<ImageToRegenerate[]>`
       SELECT gi.type, gi.shopify_product_id, gi.source_image_id, gi.source_image_url, gi.source_storage_path,
-             s.id AS store_id, s.shopify_domain, s.lifestyle_style, s.visual_tone_of_voice
+             gi.source_crop, s.id AS store_id, s.shopify_domain, s.lifestyle_style, s.visual_tone_of_voice
       FROM generated_image gi
       JOIN store s ON s.id = gi.store_id
       WHERE gi.id = ${imageId}
@@ -459,6 +463,11 @@ export async function regenerateImage(
     if (image.source_storage_path) source = await downloadSourceImage(image.source_storage_path);
     else if (image.source_image_url) source = await downloadShopifyImage(image.source_image_url);
     else throw new Error("The row has no source"); // generated_image_one_source_check rules this out.
+    // The same part of the source as the first time. Checked again, since the column has no constraint on its shape.
+    if (image.source_crop !== null) {
+      if (!isCropArea(image.source_crop)) throw new Error("The row has an invalid source_crop");
+      source = await cropImage(source, image.source_crop);
+    }
   } catch (e) {
     console.error(`Fetching the source of image ${imageId} failed:`, e);
     return { ok: false, error: "The original image is no longer available." };
