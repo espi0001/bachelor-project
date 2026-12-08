@@ -11,6 +11,7 @@ import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { UpscaleImagesDialog } from "@/components/generate-form/upscale-images-dialog";
 import { ConnectStorePrompt } from "@/components/connect-store-prompt";
+import { imageRoleLabel } from "@/components/image-role-label";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
@@ -37,16 +38,6 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
       </Suspense>
     </div>
   );
-}
-
-/**
- * The first image is the main image. Later ones are extra images, numbered when there is more than one
- * so they can be told apart.
- */
-function imageRoleLabel(index: number, imageCount: number): string {
-  if (index === 0) return "Main image";
-  if (imageCount <= 2) return "Extra image";
-  return `Extra image ${index}`;
 }
 
 /** Says which visual tone of voice a lifestyle image will use. A style id the code no longer knows counts as no style. */

@@ -18,6 +18,7 @@ import {
   type DialogStatus,
 } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
+import { imageRoleLabel } from "@/components/image-role-label";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,11 +35,11 @@ function upscalableIds(images: ProductImage[]): string[] {
   return images.filter((image) => upscalePlan(image.width, image.height).ok).map((image) => image.id);
 }
 
-/** "Position 2", or "Position 1 (main image)", so the user can tell the images apart. */
 function positionLabel(images: ProductImage[], imageId: string): string {
   const index = images.findIndex((image) => image.id === imageId);
+  // The source can disappear if the product is refreshed while the dialog is open.
   if (index === -1) return "Removed image";
-  return index === 0 ? "Position 1 (main image)" : `Position ${index + 1}`;
+  return imageRoleLabel(index, images.length);
 }
 
 export function UpscaleImagesDialog({
@@ -222,6 +223,7 @@ export function UpscaleImagesDialog({
                     key={image.id}
                     image={image}
                     position={i}
+                    imageCount={images.length}
                     plan={upscalePlan(image.width, image.height)}
                     checked={selectedIds.includes(image.id)}
                     onCheckedChange={(checked) => toggle(image.id, checked)}
@@ -362,6 +364,7 @@ export function UpscaleImagesDialog({
 function UpscaleOption({
   image,
   position,
+  imageCount,
   plan,
   checked,
   onCheckedChange,
@@ -369,12 +372,14 @@ function UpscaleOption({
   image: ProductImage;
   /** The image's index; 0 is the main image. */
   position: number;
+  imageCount: number;
   plan: UpscalePlan;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
   const detailsId = useId();
   const isMain = position === 0;
+  const label = imageRoleLabel(position, imageCount);
   const size = image.width !== null && image.height !== null ? `${image.width} × ${image.height} px` : "Size unknown";
 
   return (
@@ -390,19 +395,16 @@ function UpscaleOption({
           onCheckedChange={onCheckedChange}
           aria-describedby={detailsId}
         />
-        {/* The alt text names the checkbox. Shopify's alt text is often empty, so fall back to the position. */}
+        {/* The alt text names the checkbox. Shopify's alt text is often empty, so fall back to the role name. */}
         <Image
           src={image.url}
-          alt={image.altText || `Product image ${position + 1}`}
+          alt={image.altText || label}
           width={56}
           height={56}
           className={`size-12 shrink-0 rounded-md bg-subtle object-contain sm:size-14 ${plan.ok ? "" : "opacity-60"}`}
         />
         <div id={detailsId} className="min-w-0 flex-1">
-          <p className="typography-label text-primary">
-            Position {position + 1}
-            {isMain && " (main image)"}
-          </p>
+          <p className="typography-label text-primary">{label}</p>
           <p className="typography-body-sm text-secondary">
             {size}
             {plan.ok && ` → ${plan.width} × ${plan.height} px`}
