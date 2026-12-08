@@ -64,12 +64,13 @@ const DIMENSION_RULES: ImageRuleId[] = [
 ];
 const FILE_SIZE_RULES: ImageRuleId[] = ["main-over-file-size", "extra-over-file-size"];
 
-// The detail's colour follows the status, like the icon. A passed rule's detail is only a fact, so it is muted.
+// The detail's colour follows the status, like the icon. A passed rule's detail is only a fact, so it uses the
+// quieter secondary colour. The status tokens are for light badges, so dark mode needs a lighter shade.
 const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
-  success: "text-muted",
-  error: "text-error",
-  warning: "text-warning",
-  "not-checked": "text-muted",
+  success: "text-secondary dark:text-zinc-400",
+  error: "text-error dark:text-red-400",
+  warning: "text-warning dark:text-amber-300",
+  "not-checked": "text-secondary dark:text-zinc-400",
 };
 
 /**
@@ -98,8 +99,10 @@ function countText(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
+// Round up to the next 0.1 MB. Rounding to the nearest tenth would show 16,000,001 bytes as "16.0 MB"
+// beside "File at most 16 MB".
 function formatMegabytes(bytes: number): string {
-  return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  return `${(Math.ceil(bytes / 100_000) / 10).toFixed(1)} MB`;
 }
 
 /** The short text at the end of a row, e.g. the main image's size when it is too small. Null when there is none. */
@@ -177,7 +180,7 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
           <h2 id="requirements-heading" className="text-xl font-semibold text-primary dark:text-zinc-100">
             Requirements
           </h2>
-          <p className="text-sm text-muted">Google Merchant</p>
+          <p className="text-sm text-secondary dark:text-zinc-400">Google Merchant</p>
         </div>
         <p className="typography-label-sm whitespace-nowrap text-secondary dark:text-zinc-400">
           {metCount} of {rows.length} met
@@ -185,7 +188,7 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
       </div>
       {groups.map((group) => (
         <div key={group.heading} className="flex flex-col gap-2">
-          <h3 className="typography-label-sm text-muted">{group.heading}</h3>
+          <h3 className="typography-label-sm text-secondary dark:text-zinc-400">{group.heading}</h3>
           <ul role="list" className="flex flex-col gap-2">
             {group.rows.map((row) => (
               <li key={row.id} className="flex items-center gap-2.5">
