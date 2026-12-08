@@ -14,7 +14,7 @@ import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts, type Product } from "@/lib/shopify/products";
 import { ProductCard } from "@/components/product-list/product-card";
 import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
-import { compareNames } from "@/components/product-list/name-sort";
+import { compareNames, toSortableProduct } from "@/components/product-list/product-sort";
 import { IssueList } from "./issue-list";
 import { StatCard } from "./stat-card";
 
@@ -119,7 +119,7 @@ async function OverviewContent() {
       </div>
       <IssueList
         products={withIssues.map(({ product, issues }) => ({
-          title: product.title,
+          ...toSortableProduct(product, issues),
           status: product.status,
           card: <ProductCard key={product.id} product={product} issues={issues} />,
         }))}
