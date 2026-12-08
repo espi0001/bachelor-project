@@ -1,7 +1,7 @@
 'use client';
 /**
- * Shows only the cropped area of an image, fitted inside its box like object-contain. Used wherever a source image the
- * user cropped is shown, so they see the part the AI got.
+ * Shows a source image fitted inside its box like object-contain: only the cropped area when the user cropped it, so
+ * they see the part the AI got, otherwise the whole image.
  */
 
 import Image from "next/image";
@@ -18,16 +18,31 @@ export function CroppedImage({
 }: {
   src: string;
   alt: string;
-  crop: CropArea;
+  /** The area to show. Null or undefined shows the whole image. */
+  crop?: CropArea | null;
   /** About how many pixels wide the box is shown, so the optimizer sends a file that stays sharp when zoomed in. */
   displaySize: number;
   unoptimized?: boolean;
-  /** Size and look of the box. The cropped area is centred in it. */
+  /** Size and look of the box. The image is centred in it. */
   className?: string;
 }) {
   // The image's own width over height, read once it has loaded, since it is not always known in advance.
   // Any resized copy from the optimizer keeps the proportions, so the ratio is right either way.
   const [imageRatio, setImageRatio] = useState<number | null>(null);
+
+  if (!crop) {
+    return (
+      <Image
+        src={src}
+        alt={alt}
+        width={displaySize}
+        height={displaySize}
+        unoptimized={unoptimized}
+        className={`block object-contain ${className ?? ""}`}
+      />
+    );
+  }
+
   const cropRatio = imageRatio ? (crop.width * imageRatio) / crop.height : 1;
   const requestSize = Math.min(2048, Math.round(displaySize / Math.min(crop.width, crop.height)));
 

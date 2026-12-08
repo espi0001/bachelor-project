@@ -62,3 +62,26 @@ export function isSourceImageChoice(value: unknown): value is SourceImageChoice 
   if (choice.kind === "upload") return typeof choice.path === "string";
   return false;
 }
+
+/** Places an element over `area` of its parent, with the area's shares as percentages. */
+export function areaStyle(area: CropArea) {
+  return {
+    left: `${area.x * 100}%`,
+    top: `${area.y * 100}%`,
+    width: `${area.width * 100}%`,
+    height: `${area.height * 100}%`,
+  };
+}
+
+/**
+ * The largest box with width over height `ratio` that fits a square, as shares of the square's side: the box an
+ * object-contain image fills in a square tile.
+ */
+export function containBox(ratio: number): { width: number; height: number } {
+  return ratio >= 1 ? { width: 1, height: 1 / ratio } : { width: ratio, height: 1 };
+}
+
+/** Adds " · cropped" to a text about a source image when it is cropped, so the dialog says it the same way everywhere. */
+export function withCropNote(text: string, crop: CropArea | undefined): string {
+  return crop ? `${text} · cropped` : text;
+}

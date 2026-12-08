@@ -20,6 +20,7 @@ import {
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { ImageTypeOption } from "@/components/generate-form/image-type-option";
 import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
+import { withCropNote } from "@/lib/source-image";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -62,10 +63,10 @@ export function GenerateImagesDialog({
     return Object.fromEntries(IMAGE_TYPES.map((type) => [type, first])) as Record<ImageType, PickedSource | null>;
   });
   const [status, setStatus] = useState<DialogStatus>("choosing");
-  // The type whose source is being chosen. While set, the source picker replaces the list of image types.
-  const [pickingFor, setPickingFor] = useState<ImageType | null>(null);
-  // True while the picker shows the chosen image in the crop view, which has its own title.
-  const [isAdjusting, setIsAdjusting] = useState(false);
+  // The type whose source is being chosen, and whether its image is open in the crop view (which has its own title).
+  // While set, the source picker replaces the list of image types. One state, so leaving the picker always also
+  // leaves the crop view.
+  const [picker, setPicker] = useState<{ type: ImageType; isAdjusting: boolean } | null>(null);
   // The types being generated, fixed when Generate is clicked. Results arrive in the same order.
   const [queue, setQueue] = useState<ImageType[]>([]);
   const [results, setResults] = useState<Result[]>([]);
@@ -83,17 +84,16 @@ export function GenerateImagesDialog({
   /** What a type's source looks like in the dialog. Null if it has none, or its Shopify image is gone. */
   function previewOf(source: PickedSource | null): SourcePreview | null {
     if (!source) return null;
-    const cropped = source.crop ? " · cropped" : "";
     if (source.kind === "upload") {
-      return { url: source.previewUrl, label: `From device${cropped}`, isLocal: true, crop: source.crop };
+      return { url: source.previewUrl, label: withCropNote("From device", source.crop), isLocal: true, crop: source.crop };
     }
     const image = sourceImages.find((i) => i.id === source.imageId);
-    return image ? { url: image.url, label: `From Shopify${cropped}`, isLocal: false, crop: source.crop } : null;
+    if (!image) return null;
+    return { url: image.url, label: withCropNote("From Shopify", source.crop), isLocal: false, crop: source.crop };
   }
 
   function open() {
-    setPickingFor(null);
-    setIsAdjusting(false);
+    setPicker(null);
     // Closing the dialog does not stop generating, so reopening it during a run shows that run's progress.
     // Otherwise start fresh. Images from earlier runs are saved and wait on /approval.
     if (!generating) {
@@ -111,7 +111,7 @@ export function GenerateImagesDialog({
 
   function openPicker(type: ImageType) {
     // flushSync renders the picker first, so focus can move to its title. Otherwise focus stays on a Change button that is gone.
-    flushSync(() => setPickingFor(type));
+    flushSync(() => setPicker({ type, isAdjusting: false }));
     titleRef.current?.focus();
   }
 
@@ -119,8 +119,7 @@ export function GenerateImagesDialog({
   function closePicker(type: ImageType, source?: PickedSource) {
     flushSync(() => {
       if (source) setSources((current) => ({ ...current, [type]: source }));
-      setPickingFor(null);
-      setIsAdjusting(false);
+      setPicker(null);
     });
     changeButtonRefs.current[type]?.focus();
   }
@@ -129,9 +128,9 @@ export function GenerateImagesDialog({
    * Opens or leaves the crop view. flushSync renders the new view first, so focus can move: to the title when the crop
    * view opens, and to the Adjust button (moved there by the picker) when it closes.
    */
-  function changeAdjusting(next: boolean) {
-    flushSync(() => setIsAdjusting(next));
-    if (next) titleRef.current?.focus();
+  function changeAdjusting(type: ImageType, isAdjusting: boolean) {
+    flushSync(() => setPicker({ type, isAdjusting }));
+    if (isAdjusting) titleRef.current?.focus();
   }
 
   function toggle(type: ImageType, checked: boolean) {
@@ -197,8 +196,7 @@ export function GenerateImagesDialog({
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
         // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
         onClose={() => {
-          setPickingFor(null);
-          setIsAdjusting(false);
+          setPicker(null);
           if (Object.values(changes).includes("uploaded")) router.refresh();
         }}
         className={DIALOG_CLASS_NAME}
@@ -212,8 +210,8 @@ export function GenerateImagesDialog({
             // Smaller on mobile, so a long product name does not take three lines.
             className="typography-heading-section focus:outline-none sm:typography-heading-page"
           >
-            {pickingFor
-              ? isAdjusting
+            {picker
+              ? picker.isAdjusting
                 ? "Adjust reference area"
                 : "Choose source image"
               : `Generate images for ${productTitle}`}
@@ -225,20 +223,20 @@ export function GenerateImagesDialog({
 
         <StepList current={status} />
 
-        {status === "choosing" && pickingFor && (
+        {status === "choosing" && picker && (
           <SourceImagePicker
             productUrlId={productUrlId}
-            typeLabel={IMAGE_TYPE_LABELS[pickingFor]}
+            typeLabel={IMAGE_TYPE_LABELS[picker.type]}
             images={sourceImages}
-            current={sources[pickingFor]}
-            isAdjusting={isAdjusting}
-            onAdjustingChange={changeAdjusting}
-            onUse={(source) => closePicker(pickingFor, source)}
-            onBack={() => closePicker(pickingFor)}
+            current={sources[picker.type]}
+            isAdjusting={picker.isAdjusting}
+            onAdjustingChange={(isAdjusting) => changeAdjusting(picker.type, isAdjusting)}
+            onUse={(source) => closePicker(picker.type, source)}
+            onBack={() => closePicker(picker.type)}
           />
         )}
 
-        {status === "choosing" && !pickingFor && (
+        {status === "choosing" && !picker && (
           <DialogStep
             top={
               <>

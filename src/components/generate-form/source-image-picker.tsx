@@ -10,14 +10,18 @@ import { createSourceImageUpload } from "@/app/products/[id]/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { CroppedImage } from "@/components/cropped-image";
 import { CropEditor } from "@/components/generate-form/crop-editor";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import type { ProductImage } from "@/lib/shopify/products";
 import {
+  areaStyle,
+  containBox,
   type CropArea,
   isSourceImageContentType,
   SOURCE_IMAGE_EXTENSIONS,
   SOURCE_IMAGE_MAX_BYTES,
+  withCropNote,
 } from "@/lib/source-image";
 
 /** What the file row shows about a file from the device. */
@@ -119,7 +123,7 @@ export function SourceImagePicker({
   const isUploadTab = activeTab === "upload";
 
   // The source "Use this image" would save, or null if there is none yet.
-  const uncropped: PickedSource | null = isUploadTab
+  const wholeImageChoice: PickedSource | null = isUploadTab
     ? upload.status === "done"
       ? { kind: "upload", path: upload.path, previewUrl: upload.file.previewUrl, file: upload.file }
       : null
@@ -127,7 +131,10 @@ export function SourceImagePicker({
       ? { kind: "shopify", imageId: pendingId }
       : null;
   const choice: PickedSource | null =
-    uncropped && crops[sourceKey(uncropped)] ? { ...uncropped, crop: crops[sourceKey(uncropped)] } : uncropped;
+    wholeImageChoice && crops[sourceKey(wholeImageChoice)]
+      ? { ...wholeImageChoice, crop: crops[sourceKey(wholeImageChoice)] }
+      : wholeImageChoice;
+  const uploadCrop = upload.status === "done" ? crops[sourceKey({ kind: "upload", path: upload.path })] : undefined;
   // Left in the footer, as in the design. When the button is disabled, it also says why, so the button points to it.
   const footerNote = isUploadTab
     ? upload.status === "done"
@@ -136,9 +143,7 @@ export function SourceImagePicker({
         ? "Uploading …"
         : "Upload an image first."
     : choice
-      ? choice.crop
-        ? "1 image selected · cropped"
-        : "1 image selected"
+      ? withCropNote("1 image selected", choice.crop)
       : "This product has no images in Shopify.";
 
   /** Arrow keys, Home and End move between tabs, as in the WAI-ARIA tabs pattern. Only the active tab is a tab stop. */
@@ -335,7 +340,8 @@ export function SourceImagePicker({
           <fieldset>
             <legend className="sr-only">Source image</legend>
             {/* p-1 leaves room for the focus outline, which overflow-x-auto would otherwise cut off. */}
-            <ul className="flex gap-4 overflow-x-auto p-1 pb-2">
+            {/* Scrolls sideways like a carousel. Snapping stops each swipe on a whole image. */}
+            <ul className="flex snap-x snap-mandatory scroll-p-1 gap-4 overflow-x-auto p-1 pb-2">
               {images.map((image, i) => {
                 const isSelected = image.id === pendingId;
                 const name = image.altText || `Product image ${i + 1}`;
@@ -343,9 +349,15 @@ export function SourceImagePicker({
                 const usedArea =
                   crop && image.width && image.height ? usedAreaStyle(crop, image.width / image.height) : null;
                 return (
-                  <li key={image.id} className="w-32 shrink-0 sm:w-36">
+                  // 3 images fill the row, and 4 from md (768 px), so each stays large enough to see clearly.
+                  // More scroll sideways. 2rem and 3rem are the gaps between them (gap-4).
+                  <li
+                    key={image.id}
+                    className="w-[calc((100%-2rem)/3)] shrink-0 snap-start md:w-[calc((100%-3rem)/4)]"
+                  >
                     {/* The square image, which the badge, the used area and Adjust are placed on. */}
-                    <div className="relative">
+                    {/* A container, so Adjust can drop its text when the tile is small (see below). */}
+                    <div className="@container relative">
                       <label className="block cursor-pointer">
                         <input
                           type="radio"
@@ -359,18 +371,15 @@ export function SourceImagePicker({
                         <Image
                           src={image.url}
                           alt={name}
-                          width={144}
-                          height={144}
+                          width={224}
+                          height={224}
                           className="aspect-square w-full rounded-lg border-2 border-transparent bg-subtle object-contain peer-checked:border-instant-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-instant-blue dark:peer-checked:border-blue-400 dark:peer-focus-visible:outline-blue-400"
                         />
                       </label>
                       {/* Hidden from screen readers: the footer and the tip say the image is cropped. */}
                       {crop && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute top-1.5 left-1.5 rounded-sm border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-brand dark:border-blue-800 dark:bg-blue-950 dark:text-blue-400"
-                        >
-                          Cropped
+                        <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5">
+                          <Badge variant="info">Cropped</Badge>
                         </span>
                       )}
                       {usedArea && (
@@ -382,16 +391,27 @@ export function SourceImagePicker({
                       )}
                       {/* Outside the label, since a button inside it would also pick the radio. Only on the chosen image. */}
                       {isSelected && (
-                        <button
+                        <Button
                           ref={adjustShopifyRef}
-                          type="button"
+                          variant="secondary"
+                          leadingIcon="crop"
                           onClick={() => onAdjustingChange(true)}
                           aria-label={`Adjust the area of ${name} the AI uses`}
-                          className="absolute right-1.5 bottom-1.5 flex items-center gap-1.5 rounded-md border border-default bg-surface py-1.5 pr-3 pl-2.5 text-xs font-medium text-primary shadow-sm focus-ring hover:bg-subtle"
+                          // The secondary hover fill (bg-subtle) is see-through, so over a photo the button would turn
+                          // transparent. zinc-100 is the same grey but solid. `!` because the variant's own hover class
+                          // would otherwise compete, as in image-preview.tsx.
+                          // On a tile under 12rem the text would cover most of the image, so it becomes a 40 px square
+                          // with a larger icon, as in the design. The invisible ::after makes the touch target 48 × 48 px,
+                          // the size Google recommends. aria-label names it. `!` on the padding because the variant's own
+                          // padding class would otherwise win.
+                          className={[
+                            "absolute right-1.5 bottom-1.5 not-disabled:hover:bg-zinc-100!",
+                            "size-10 px-0! [&_svg]:size-5.5 after:absolute after:-inset-1 after:content-['']",
+                            "@[12rem]:size-auto @[12rem]:px-3.75! @[12rem]:[&_svg]:size-4.5 @[12rem]:after:hidden",
+                          ].join(" ")}
                         >
-                          <Icon name="crop" size="xs" />
-                          Adjust
-                        </button>
+                          <span className="hidden @[12rem]:inline">Adjust</span>
+                        </Button>
                       )}
                     </div>
                     {/* Hidden from screen readers: the radio already says it is selected. */}
@@ -459,15 +479,16 @@ export function SourceImagePicker({
         {upload.status !== "empty" && (
           <div className="mt-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-default p-3">
-              {/* unoptimized: a blob: link only exists in this browser, so the image optimizer cannot fetch it. */}
+              {/* unoptimized: a blob: link only exists in this browser, so the image optimizer cannot fetch it.
+                  A cropped upload shows only the cropped area, like a cropped Shopify image's tile. */}
               {upload.file.previewUrl ? (
-                <Image
+                <CroppedImage
                   src={upload.file.previewUrl}
                   alt=""
-                  width={56}
-                  height={56}
+                  crop={uploadCrop}
+                  displaySize={56}
                   unoptimized
-                  className="size-14 shrink-0 rounded-md bg-subtle object-contain"
+                  className="size-14 shrink-0 rounded-md bg-subtle"
                 />
               ) : (
                 <div aria-hidden="true" className="size-14 shrink-0 rounded-md bg-subtle" />
@@ -480,10 +501,10 @@ export function SourceImagePicker({
                 {upload.file.width !== null && (
                   <p className="typography-body-sm text-secondary">
                     {upload.file.width} × {upload.file.height} px
-                    {upload.status === "done" && crops[sourceKey({ kind: "upload", path: upload.path })] && " · cropped"}
                   </p>
                 )}
               </div>
+              {uploadCrop && <Badge variant="info">Cropped</Badge>}
               {/* Announced when the upload finishes or fails. */}
               <span aria-live="polite">
                 {upload.status === "uploading" ? (
@@ -583,14 +604,11 @@ function sourceKey(source: { kind: "shopify"; imageId: string } | { kind: "uploa
  * shares are of the image's box in the middle of the tile, not of the tile. `imageRatio` is width divided by height.
  */
 function usedAreaStyle(crop: CropArea, imageRatio: number) {
-  const boxWidth = imageRatio >= 1 ? 1 : imageRatio;
-  const boxHeight = imageRatio >= 1 ? 1 / imageRatio : 1;
-  const left = (1 - boxWidth) / 2 + crop.x * boxWidth;
-  const top = (1 - boxHeight) / 2 + crop.y * boxHeight;
-  return {
-    left: `${left * 100}%`,
-    top: `${top * 100}%`,
-    width: `${crop.width * boxWidth * 100}%`,
-    height: `${crop.height * boxHeight * 100}%`,
-  };
+  const box = containBox(imageRatio);
+  return areaStyle({
+    x: (1 - box.width) / 2 + crop.x * box.width,
+    y: (1 - box.height) / 2 + crop.y * box.height,
+    width: crop.width * box.width,
+    height: crop.height * box.height,
+  });
 }

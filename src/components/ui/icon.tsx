@@ -1,6 +1,6 @@
 /**
  * Icons from the Figma icon set (Icons 174:1283), drawn inline so they take the text colour.
- * All are drawn on a 24x24 grid; `size` scales them without changing the drawing.
+ * All render on a 24x24 grid (crop is scaled up from 14x14); `size` scales them without changing the drawing.
  */
 
 import type { ReactNode, SVGProps } from "react";

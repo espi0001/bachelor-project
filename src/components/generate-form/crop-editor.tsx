@@ -5,30 +5,25 @@
  */
 
 import Image from "next/image";
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogStep } from "@/components/generate-form/dialog-step";
-import { MIN_CROP_SIDE, type CropArea } from "@/lib/source-image";
+import { areaStyle, MIN_CROP_SIDE, type CropArea } from "@/lib/source-image";
 
 const FULL_IMAGE: CropArea = { x: 0, y: 0, width: 1, height: 1 };
-
-/** Width divided by height in pixels. Null is "Free"; "original" is the image's own proportions. */
-const ASPECT_RATIOS = [
-  { id: "free", label: "Free", ratio: null },
-  { id: "square", label: "1:1", ratio: 1 },
-  { id: "portrait", label: "4:5", ratio: 4 / 5 },
-  { id: "original", label: "Original", ratio: "original" },
-] as const;
-type AspectRatioId = (typeof ASPECT_RATIOS)[number]["id"];
 
 const CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 type Corner = (typeof CORNERS)[number];
 
-const CORNER_INFO: Record<Corner, { label: string; sx: 0 | 1; sy: 0 | 1; rotate: number; position: string }> = {
-  topLeft: { label: "top left", sx: 0, sy: 0, rotate: 0, position: "-top-2 -left-2" },
-  topRight: { label: "top right", sx: 1, sy: 0, rotate: 90, position: "-top-2 -right-2" },
-  bottomRight: { label: "bottom right", sx: 1, sy: 1, rotate: 180, position: "-right-2 -bottom-2" },
-  bottomLeft: { label: "bottom left", sx: 0, sy: 1, rotate: 270, position: "-bottom-2 -left-2" },
+/** Where each corner is, how its handle is turned (the design draws only the top left one) and where it sits. */
+const CORNER_INFO: Record<
+  Corner,
+  { label: string; isRight: boolean; isBottom: boolean; rotate: number; position: string }
+> = {
+  topLeft: { label: "top left", isRight: false, isBottom: false, rotate: 0, position: "-top-2 -left-2" },
+  topRight: { label: "top right", isRight: true, isBottom: false, rotate: 90, position: "-top-2 -right-2" },
+  bottomRight: { label: "bottom right", isRight: true, isBottom: true, rotate: 180, position: "-right-2 -bottom-2" },
+  bottomLeft: { label: "bottom left", isRight: false, isBottom: true, rotate: 270, position: "-bottom-2 -left-2" },
 };
 
 /** How far one arrow key press moves the frame or a corner, as a share of the image. Shift moves ten times as far. */
@@ -62,23 +57,22 @@ export function CropEditor({
   onCancel: () => void;
 }) {
   const [crop, setCrop] = useState<CropArea>(initialCrop ?? FULL_IMAGE);
-  const [aspectRatioId, setAspectRatioId] = useState<AspectRatioId>("free");
   // Read from the loaded image when the size is not known in advance. Only then is the image loaded unoptimized, so
   // the size read is the file's own and not a resized copy's.
   const [loadedSize, setLoadedSize] = useState<{ width: number; height: number } | null>(null);
+  // Read out to screen readers. Set only when a key moves the frame or a drag ends: during a drag the size changes on
+  // every pointer move, which would be far too much to hear.
+  const [announcedPixels, setAnnouncedPixels] = useState<string | null>(null);
   const imageBoxRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
-  const aspectRatioLabelId = useId();
 
   const knownSize = width && height ? { width, height } : null;
   const size = knownSize ?? loadedSize;
-  // Width over height of the image itself, which turns a pixel ratio into a ratio of shares.
   const imageRatio = size ? size.width / size.height : 1;
-  const ratio = ratioOf(aspectRatioId, imageRatio);
-  const cropPixels = size ? `${Math.round(crop.width * size.width)} × ${Math.round(crop.height * size.height)} px` : null;
+  const cropPixels = size ? pixelsOf(crop, size) : null;
 
-  /** The frame for `kind` after the pointer or a key moved by (dx, dy), in shares of the image. */
-  function moved(kind: Drag["kind"], start: CropArea, dx: number, dy: number): CropArea {
+  /** The frame after the pointer or a key moved it, or one of its corners (`kind`), by (dx, dy) in shares of the image. */
+  function movedFrame(kind: Drag["kind"], start: CropArea, dx: number, dy: number): CropArea {
     if (kind === "move") {
       return {
         ...start,
@@ -86,19 +80,18 @@ export function CropEditor({
         y: clamp(start.y + dy, 0, 1 - start.height),
       };
     }
-    const { sx, sy } = CORNER_INFO[kind];
+    const { isRight, isBottom } = CORNER_INFO[kind];
     // The opposite corner stays put; the dragged corner follows the pointer.
-    const anchorX = sx === 1 ? start.x : start.x + start.width;
-    const anchorY = sy === 1 ? start.y : start.y + start.height;
-    const pointX = clamp((sx === 1 ? start.x + start.width : start.x) + dx, 0, 1);
-    const pointY = clamp((sy === 1 ? start.y + start.height : start.y) + dy, 0, 1);
+    const anchorX = isRight ? start.x : start.x + start.width;
+    const anchorY = isBottom ? start.y : start.y + start.height;
+    const pointX = clamp((isRight ? start.x + start.width : start.x) + dx, 0, 1);
+    const pointY = clamp((isBottom ? start.y + start.height : start.y) + dy, 0, 1);
     // Room from the anchor to the image edge in the direction the corner points.
-    const roomX = sx === 1 ? 1 - anchorX : anchorX;
-    const roomY = sy === 1 ? 1 - anchorY : anchorY;
-    let w = clamp(sx === 1 ? pointX - anchorX : anchorX - pointX, MIN_CROP_SIDE, roomX);
-    let h = clamp(sy === 1 ? pointY - anchorY : anchorY - pointY, MIN_CROP_SIDE, roomY);
-    if (ratio) ({ w, h } = fitRatio(w, h, ratio, roomX, roomY));
-    return { x: sx === 1 ? anchorX : anchorX - w, y: sy === 1 ? anchorY : anchorY - h, width: w, height: h };
+    const roomX = isRight ? 1 - anchorX : anchorX;
+    const roomY = isBottom ? 1 - anchorY : anchorY;
+    const width = clamp(isRight ? pointX - anchorX : anchorX - pointX, MIN_CROP_SIDE, roomX);
+    const height = clamp(isBottom ? pointY - anchorY : anchorY - pointY, MIN_CROP_SIDE, roomY);
+    return { x: isRight ? anchorX : anchorX - width, y: isBottom ? anchorY : anchorY - height, width, height };
   }
 
   function handlePointerDown(e: PointerEvent<HTMLElement>, kind: Drag["kind"]) {
@@ -116,12 +109,16 @@ export function CropEditor({
     if (!current || !box) return;
     const dx = (e.clientX - current.startX) / box.width;
     const dy = (e.clientY - current.startY) / box.height;
-    setCrop(moved(current.kind, current.start, dx, dy));
+    setCrop(movedFrame(current.kind, current.start, dx, dy));
   }
 
   function handlePointerUp() {
+    if (drag.current && size) setAnnouncedPixels(pixelsOf(crop, size));
     drag.current = null;
   }
+
+  // Shared by the frame and each corner: once a drag has started on one of them, it follows the pointer from there.
+  const followDrag = { onPointerMove: handlePointerMove, onPointerUp: handlePointerUp, onPointerCancel: handlePointerUp };
 
   /** Arrow keys move the frame, or the corner that has focus, so the crop works without a mouse. */
   function handleKeyDown(e: KeyboardEvent<HTMLElement>, kind: Drag["kind"]) {
@@ -134,18 +131,14 @@ export function CropEditor({
       : null;
     if (!delta) return;
     e.preventDefault();
-    setCrop(moved(kind, crop, delta[0], delta[1]));
-  }
-
-  function chooseAspectRatio(id: AspectRatioId) {
-    setAspectRatioId(id);
-    const next = ratioOf(id, imageRatio);
-    if (next) setCrop(largestCentred(crop, next));
+    const next = movedFrame(kind, crop, delta[0], delta[1]);
+    setCrop(next);
+    if (size) setAnnouncedPixels(pixelsOf(next, size));
   }
 
   function reset() {
-    setAspectRatioId("free");
     setCrop(FULL_IMAGE);
+    if (size) setAnnouncedPixels(pixelsOf(FULL_IMAGE, size));
   }
 
   const isFullImage = crop.x <= 0 && crop.y <= 0 && crop.width >= 1 && crop.height >= 1;
@@ -162,46 +155,21 @@ export function CropEditor({
       }
       bottom={
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <p id={aspectRatioLabelId} className="mr-1 typography-label text-primary">
-              Aspect ratio
-            </p>
-            {/* Toggle buttons rather than radios: each one also changes the frame at once. */}
-            <div role="group" aria-labelledby={aspectRatioLabelId} className="flex flex-wrap gap-2">
-              {ASPECT_RATIOS.map((option) => {
-                const isActive = option.id === aspectRatioId;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => chooseAspectRatio(option.id)}
-                    className={`rounded-full px-3 py-1.5 typography-label-sm focus-ring ${
-                      isActive
-                        ? "bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                        : "bg-subtle text-secondary hover:text-primary"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-            <Button variant="tertiary" onClick={reset} className="ml-auto">
-              Reset
-            </Button>
-          </div>
-          <p className="mt-4 rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
+          <p className="rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
             The original image is not changed. You can adjust the area again before you generate.
           </p>
         </>
       }
       footer={
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {/* Announced while the frame is moved with the keyboard, so screen reader users hear the new size. */}
-          <p aria-live="polite" className="mr-auto typography-body-sm text-secondary">
-            {cropPixels && `Area: ${cropPixels}`}
+          <p className="mr-auto typography-body-sm text-secondary">{cropPixels && `Area: ${cropPixels}`}</p>
+          {/* Only for screen readers: the size after a key press or a drag (see announcedPixels). */}
+          <p aria-live="polite" className="sr-only">
+            {announcedPixels && `Area: ${announcedPixels}`}
           </p>
+          <Button variant="tertiary" onClick={reset}>
+            Reset
+          </Button>
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
@@ -209,7 +177,7 @@ export function CropEditor({
         </div>
       }
     >
-      {/* From sm up the canvas fills the space between the intro and the aspect ratio row, so nothing scrolls. On mobile
+      {/* From sm up the canvas fills the space between the intro and the info box, so nothing scrolls. On mobile
           the step scrolls as a whole, so it gets a height of its own. */}
       <div className="h-[55dvh] rounded-lg bg-zinc-900 p-4 sm:h-full sm:min-h-60">
         {/* A size container, so the image box below can be as large as fits both its width and height. */}
@@ -233,14 +201,14 @@ export function CropEditor({
                   setLoadedSize({ width: img.naturalWidth, height: img.naturalHeight });
                 }
               }}
-              className="block size-full bg-zinc-100"
+              className="block size-full bg-surface"
             />
 
             {/* overflow-hidden on the box keeps the dimming shadow to the image. */}
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
               <div
-                className="absolute shadow-[0_0_0_9999px_rgb(9_9_11/0.6)]"
-                style={frameStyle(crop)}
+                className="absolute shadow-[0_0_0_9999px] shadow-zinc-950/60"
+                style={areaStyle(crop)}
               />
             </div>
 
@@ -248,7 +216,7 @@ export function CropEditor({
               role="group"
               aria-label="Crop frame"
               className="absolute rounded-sm border-[1.5px] border-white"
-              style={frameStyle(crop)}
+              style={areaStyle(crop)}
             >
               {/* Rule of thirds, as in the design. */}
               <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -262,11 +230,9 @@ export function CropEditor({
                 type="button"
                 aria-label="Move frame. Use the arrow keys."
                 onPointerDown={(e) => handlePointerDown(e, "move")}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
+                {...followDrag}
                 onKeyDown={(e) => handleKeyDown(e, "move")}
-                className="absolute inset-0 cursor-move focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400"
+                className="absolute inset-0 cursor-move focus-ring hover:bg-white/10"
               />
 
               {CORNERS.map((corner) => {
@@ -277,13 +243,12 @@ export function CropEditor({
                     type="button"
                     aria-label={`Resize from the ${info.label} corner. Use the arrow keys.`}
                     onPointerDown={(e) => handlePointerDown(e, corner)}
-                    onPointerMove={handlePointerMove}
-                    onPointerUp={handlePointerUp}
-                    onPointerCancel={handlePointerUp}
+                    {...followDrag}
                     onKeyDown={(e) => handleKeyDown(e, corner)}
-                    className={`absolute size-6 rounded-sm ${info.position} ${
-                      info.sx === info.sy ? "cursor-nwse-resize" : "cursor-nesw-resize"
-                    } focus-visible:outline-2 focus-visible:outline-blue-400`}
+                    // Grows a little on hover, so it is clear the corner can be dragged.
+                    className={`absolute size-6 rounded-sm transition-transform hover:scale-125 ${info.position} ${
+                      info.isRight === info.isBottom ? "cursor-nwse-resize" : "cursor-nesw-resize"
+                    } focus-ring motion-reduce:transition-none`}
                   >
                     {/* Handle · TL from the design (572:2617), turned for the other corners. */}
                     <svg
@@ -308,7 +273,7 @@ export function CropEditor({
             {cropPixels && (
               <p
                 aria-hidden="true"
-                className="pointer-events-none absolute mt-2 rounded-sm bg-zinc-950 px-2 py-1 text-[11px] font-medium text-white"
+                className="pointer-events-none absolute mt-2 rounded-sm bg-zinc-950 px-2 py-0.5 typography-label-sm whitespace-nowrap text-white"
                 // Below the frame, or inside its bottom edge when the frame reaches the bottom of the image.
                 style={{
                   left: `${crop.x * 100}%`,
@@ -330,46 +295,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-/** The ratio of shares for an aspect ratio option: a pixel ratio divided by the image's own. Null for "Free". */
-function ratioOf(id: AspectRatioId, imageRatio: number): number | null {
-  const option = ASPECT_RATIOS.find((o) => o.id === id);
-  if (!option || option.ratio === null) return null;
-  return option.ratio === "original" ? 1 : option.ratio / imageRatio;
-}
-
-/** Shrinks one side of a w × h frame so it has `ratio`, without going past the room to the image edge. */
-function fitRatio(w: number, h: number, ratio: number, roomX: number, roomY: number): { w: number; h: number } {
-  let width = w;
-  let height = h;
-  if (width / height > ratio) width = height * ratio;
-  else height = width / ratio;
-  // Never smaller than the minimum, unless the room to the edge does not allow it.
-  if (width < MIN_CROP_SIDE) [width, height] = [MIN_CROP_SIDE, MIN_CROP_SIDE / ratio];
-  if (height < MIN_CROP_SIDE) [width, height] = [MIN_CROP_SIDE * ratio, MIN_CROP_SIDE];
-  if (width > roomX) [width, height] = [roomX, roomX / ratio];
-  if (height > roomY) [width, height] = [roomY * ratio, roomY];
-  return { w: width, h: height };
-}
-
-/** The largest frame with `ratio` that fits the image, centred where the current frame is. */
-function largestCentred(current: CropArea, ratio: number): CropArea {
-  const width = ratio >= 1 ? 1 : ratio;
-  const height = ratio >= 1 ? 1 / ratio : 1;
-  const centreX = current.x + current.width / 2;
-  const centreY = current.y + current.height / 2;
-  return {
-    x: clamp(centreX - width / 2, 0, 1 - width),
-    y: clamp(centreY - height / 2, 0, 1 - height),
-    width,
-    height,
-  };
-}
-
-function frameStyle(crop: CropArea) {
-  return {
-    left: `${crop.x * 100}%`,
-    top: `${crop.y * 100}%`,
-    width: `${crop.width * 100}%`,
-    height: `${crop.height * 100}%`,
-  };
+/** The frame's size in the image's own pixels, e.g. "960 × 1200 px". */
+function pixelsOf(crop: CropArea, size: { width: number; height: number }): string {
+  return `${Math.round(crop.width * size.width)} × ${Math.round(crop.height * size.height)} px`;
 }

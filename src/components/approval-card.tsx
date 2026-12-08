@@ -66,7 +66,7 @@ type ApprovalCardProps = {
   showProductTitle?: boolean;
   /** A Shopify image, or a signed link to a source uploaded from the device. Null if that file is missing in Storage. */
   originalUrl: string | null;
-  /** The part of the original the AI got, or null/undefined for the whole image. Only that part is shown. */
+  /** The part of the original the AI got, or null for the whole image. Only that part is shown. */
   originalCrop?: CropArea | null;
   /** Null if the file is missing in Storage, so no signed link could be made. Replaced on the card by Generate again. */
   generatedUrl: string | null;
@@ -92,8 +92,9 @@ const GENERATED_AT_FORMAT = new Intl.DateTimeFormat("en-GB", {
 
 /** The size an image takes in the card. On an enlargeable image it goes on the button around it. */
 const IMAGE_SIZE_CLASSES = "w-full @3xl:w-37.5";
+const IMAGE_BOX_CLASSES = "aspect-square w-full rounded-md bg-subtle";
 /** block: an inline image inside the button would leave a gap below it for text descenders. */
-const IMAGE_CLASSES = "block aspect-square w-full rounded-md bg-subtle object-contain";
+const IMAGE_CLASSES = `block object-contain ${IMAGE_BOX_CLASSES}`;
 
 export function ApprovalCard({
   imageId,
@@ -227,29 +228,18 @@ export function ApprovalCard({
             <ImagePreview
               src={originalUrl}
               alt={originalAlt}
-              crop={originalCrop ?? undefined}
+              crop={originalCrop}
               unoptimized={isOriginalUnoptimized}
               className={IMAGE_SIZE_CLASSES}
             >
-              {originalCrop ? (
-                <CroppedImage
-                  src={originalUrl}
-                  alt={originalAlt}
-                  crop={originalCrop}
-                  displaySize={352}
-                  unoptimized={isOriginalUnoptimized}
-                  className="aspect-square w-full rounded-md bg-subtle"
-                />
-              ) : (
-                <Image
-                  src={originalUrl}
-                  alt={originalAlt}
-                  width={352}
-                  height={352}
-                  unoptimized={isOriginalUnoptimized}
-                  className={IMAGE_CLASSES}
-                />
-              )}
+              <CroppedImage
+                src={originalUrl}
+                alt={originalAlt}
+                crop={originalCrop}
+                displaySize={352}
+                unoptimized={isOriginalUnoptimized}
+                className={IMAGE_BOX_CLASSES}
+              />
             </ImagePreview>
           ) : (
             <PreviewUnavailable />

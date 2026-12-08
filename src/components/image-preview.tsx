@@ -16,7 +16,7 @@ type ImagePreviewProps = {
   /** Same as on next/image. Pass true for signed links, which expire and must not be cached by the optimizer. */
   unoptimized?: boolean;
   /** When set, the enlarged image also shows only this part, like the small one. */
-  crop?: CropArea;
+  crop?: CropArea | null;
   /** Size and layout of the button, which takes the small image's place in the layout. */
   className?: string;
 };
