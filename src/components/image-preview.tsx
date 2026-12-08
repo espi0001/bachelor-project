@@ -64,14 +64,16 @@ export function ImagePreview({ children, src, alt, unoptimized = false, crop, cl
         {/* Full size, unlike the small image: sizes="90vw" makes the optimizer send a large enough file. Lazy by
             default, so nothing extra loads until the dialog is opened. */}
         {crop ? (
-          // A fixed box the cropped area is fitted into, since its size is only known once the image has loaded.
+          // A fixed box the cropped area is fitted into, since its size is only known once the image has loaded. The
+          // box lets clicks through, so a click on the empty space around the image still reaches the dialog and
+          // closes it; only the image itself catches them.
           <CroppedImage
             src={src}
             alt={alt}
             crop={crop}
             displaySize={1600}
             unoptimized={unoptimized}
-            className="h-[80dvh] w-[90vw] *:rounded-md"
+            className="pointer-events-none h-[80dvh] w-[90vw] *:pointer-events-auto *:rounded-md"
           />
         ) : (
           <Image

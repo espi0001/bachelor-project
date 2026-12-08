@@ -62,7 +62,7 @@ export function CropEditor({
   const [loadedSize, setLoadedSize] = useState<{ width: number; height: number } | null>(null);
   // Read out to screen readers. Set only when a key moves the frame or a drag ends: during a drag the size changes on
   // every pointer move, which would be far too much to hear.
-  const [announcedPixels, setAnnouncedPixels] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
   const imageBoxRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
 
@@ -113,7 +113,7 @@ export function CropEditor({
   }
 
   function handlePointerUp() {
-    if (drag.current && size) setAnnouncedPixels(pixelsOf(crop, size));
+    if (drag.current && size) setAnnouncement(announcementOf(crop, size));
     drag.current = null;
   }
 
@@ -133,12 +133,12 @@ export function CropEditor({
     e.preventDefault();
     const next = movedFrame(kind, crop, delta[0], delta[1]);
     setCrop(next);
-    if (size) setAnnouncedPixels(pixelsOf(next, size));
+    if (size) setAnnouncement(announcementOf(next, size));
   }
 
   function reset() {
     setCrop(FULL_IMAGE);
-    if (size) setAnnouncedPixels(pixelsOf(FULL_IMAGE, size));
+    if (size) setAnnouncement(announcementOf(FULL_IMAGE, size));
   }
 
   const isFullImage = crop.x <= 0 && crop.y <= 0 && crop.width >= 1 && crop.height >= 1;
@@ -163,9 +163,9 @@ export function CropEditor({
       footer={
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p className="mr-auto typography-body-sm text-secondary">{cropPixels && `Area: ${cropPixels}`}</p>
-          {/* Only for screen readers: the size after a key press or a drag (see announcedPixels). */}
+          {/* Only for screen readers: the size and position after a key press or a drag (see announcement). */}
           <p aria-live="polite" className="sr-only">
-            {announcedPixels && `Area: ${announcedPixels}`}
+            {announcement && `Area: ${announcement}`}
           </p>
           <Button variant="tertiary" onClick={reset}>
             Reset
@@ -293,6 +293,14 @@ export function CropEditor({
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/**
+ * What screen readers hear about the frame, e.g. "960 × 1200 px, left 120 px, top 80 px". With the position, so moving
+ * the frame (which keeps its size) still changes the text and is read out.
+ */
+function announcementOf(crop: CropArea, size: { width: number; height: number }): string {
+  return `${pixelsOf(crop, size)}, left ${Math.round(crop.x * size.width)} px, top ${Math.round(crop.y * size.height)} px`;
 }
 
 /** The frame's size in the image's own pixels, e.g. "960 × 1200 px". */
