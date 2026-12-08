@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
@@ -18,6 +19,7 @@ import {
   isSourceImageContentType,
   SOURCE_IMAGE_EXTENSIONS,
   SOURCE_IMAGE_MAX_BYTES,
+  type CropArea,
   type SourceImageChoice,
 } from "@/lib/source-image";
 import {
@@ -40,6 +42,8 @@ export type GenerateImageResult =
       storagePath: string;
       /** The source image it was generated from, shown next to it for comparison. */
       sourceImageUrl: string;
+      /** The part of the source the AI got, or null for the whole image. The card shows only that part. */
+      sourceCrop: CropArea | null;
       /** The file's size, which the card checks against the image rules. */
       size: GeneratedImageSize;
     }
@@ -99,7 +103,8 @@ export async function createSourceImageUpload(
  * Generates one image and saves it. The browser only sends which product, which type and which source image.
  * The server checks access and resolves the source itself (a Shopify image must be one of the product's images,
  * an upload must be in this store's folder for this product), because anything sent from the browser can be changed.
- * Upscale only takes one of the product's Shopify images that upscalePlan allows.
+ * With a crop, only that part of the source is sent to Photoroom. Upscale only takes a whole Shopify image that
+ * upscalePlan allows.
  */
 export async function generateImage(
   productUrlIdFromBrowser: string,
@@ -116,6 +121,7 @@ export async function generateImage(
   let size: GeneratedImageSize;
   let imageId: string;
   let sourceImageUrl: string;
+  let sourceCrop: CropArea | null;
   try {
     // 2. Who is asking, and which store do they own?
     const { orgId } = await auth();
@@ -136,6 +142,8 @@ export async function generateImage(
     let sourceSize: { width: number | null; height: number | null } | undefined;
     if (type === "upscale") {
       if (sourceFromBrowser.kind !== "shopify") return { ok: false, error: "Only images from Shopify can be upscaled." };
+      // The plan below is made from the whole image's size.
+      if (sourceFromBrowser.crop) return { ok: false, error: "A cropped image cannot be upscaled." };
       const image = product.images.find((i) => i.id === sourceFromBrowser.imageId);
       if (!image) return { ok: false, error: "Source image not found." };
       const plan = upscalePlan(image.width, image.height);
@@ -152,9 +160,19 @@ export async function generateImage(
     if (!source) return { ok: false, error: "Source image not found." };
     sourceImageUrl = source.previewUrl;
 
-    // 4. Generate and save the file.
+    // 4. Generate and save the file. Only the cropped part goes to Photoroom; the row keeps the whole source and the crop.
+    // Copied field by field, so nothing else the browser put in the object ends up in the database.
+    const crop: CropArea | null = sourceFromBrowser.crop
+      ? {
+          x: sourceFromBrowser.crop.x,
+          y: sourceFromBrowser.crop.y,
+          width: sourceFromBrowser.crop.width,
+          height: sourceFromBrowser.crop.height,
+        }
+      : null;
+    sourceCrop = crop;
     ({ path, size } = await generateAndUploadImage({
-      source: source.photoroomImage,
+      source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,
       storeId: store.id,
       productId: product.id,
@@ -168,11 +186,11 @@ export async function generateImage(
     try {
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
-          (store_id, shopify_product_id, type, source_image_id, source_image_url, source_storage_path, storage_path,
-           width, height, file_size)
+          (store_id, shopify_product_id, type, source_image_id, source_image_url, source_storage_path, source_crop,
+           storage_path, width, height, file_size)
         VALUES
           (${store.id}, ${product.id}, ${type}, ${source.shopifyImageId}, ${source.shopifyImageUrl},
-           ${source.storagePath}, ${path}, ${size.width}, ${size.height}, ${size.fileSize})
+           ${source.storagePath}, ${crop ? sql.json(crop) : null}, ${path}, ${size.width}, ${size.height}, ${size.fileSize})
         RETURNING id
       `;
       imageId = row.id;
@@ -195,7 +213,7 @@ export async function generateImage(
   try {
     const url = (await createSignedImageUrls([path])).get(path);
     if (!url) throw new Error(`No signed link returned for ${path}`);
-    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, size };
+    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, sourceCrop, size };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
     return { ok: false, error: "The image was saved, but its preview could not be loaded." };

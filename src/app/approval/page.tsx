@@ -10,6 +10,7 @@ import { sql } from "@/lib/db";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProductTitles, productUrlId } from "@/lib/shopify/products";
+import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, createSignedSourceImageUrls } from "@/lib/supabase/storage";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 import { ApprovalGroups, type ApprovalGroup } from "./approval-groups";
@@ -60,6 +61,8 @@ type DraftImage = {
   source_image_url: string | null;
   /** Set for a source uploaded from the device, in the "source-images" bucket. */
   source_storage_path: string | null;
+  /** The part of the source the AI got, or null for the whole image. Checked with isCropArea before it is used. */
+  source_crop: unknown;
   storage_path: string;
   /** When the file shown was generated; set again by Generate again. */
   generated_at: Date;
@@ -101,7 +104,7 @@ async function ApprovalContent() {
   // it stays here until it is in Shopify or rejected. Failed uploads come first, so they are not missed
   // below a long list of drafts.
   const drafts = await sql<DraftImage[]>`
-    SELECT gi.id, gi.shopify_product_id, gi.type, gi.source_image_url, gi.source_storage_path, gi.storage_path, gi.generated_at, uploading,
+    SELECT gi.id, gi.shopify_product_id, gi.type, gi.source_image_url, gi.source_storage_path, gi.source_crop, gi.storage_path, gi.generated_at, uploading,
            gi.width, gi.height, gi.file_size,
            gi.status = 'approved' AND NOT uploading AS upload_failed
     FROM generated_image gi
@@ -180,6 +183,8 @@ async function ApprovalContent() {
       typeLabel: isImageType(draft.type) ? IMAGE_TYPE_LABELS[draft.type] : draft.type,
       originalUrl:
         draft.source_image_url ?? (draft.source_storage_path && sourceUrls.get(draft.source_storage_path)) ?? null,
+      // The column has no constraint on its shape, so a value that is not a valid crop shows the whole image.
+      originalCrop: isCropArea(draft.source_crop) ? draft.source_crop : null,
       generatedUrl: imageUrls.get(draft.storage_path) ?? null,
       storagePath: draft.storage_path,
       generatedAt: draft.generated_at,

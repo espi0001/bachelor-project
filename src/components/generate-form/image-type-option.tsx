@@ -3,19 +3,10 @@
  * One image type in the generate dialog: a checkbox, and when it is checked, the source image it will be generated from.
  */
 
-import Image from "next/image";
 import { useId, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-
-/** What the row shows about a type's source image. */
-export type SourcePreview = {
-  url: string;
-  /** "From Shopify" or "From device". */
-  label: string;
-  /** True for a blob: link to a file on the device, which the image optimizer cannot fetch. */
-  isLocal: boolean;
-};
+import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
 
 export function ImageTypeOption({
   label,
@@ -61,19 +52,7 @@ export function ImageTypeOption({
       {checked && (
         <div className="mt-2 flex items-center gap-3 rounded-lg border border-default p-3 sm:ml-8 sm:gap-4">
           {/* No indent and a smaller thumbnail on mobile, so the label and button fit next to each other. */}
-          {/* Empty alt: the text next to it says what the image is. */}
-          {source ? (
-            <Image
-              src={source.url}
-              alt=""
-              width={48}
-              height={48}
-              unoptimized={source.isLocal}
-              className="size-10 shrink-0 rounded-md bg-subtle object-contain sm:size-12"
-            />
-          ) : (
-            <div aria-hidden="true" className="size-10 shrink-0 rounded-md bg-subtle sm:size-12" />
-          )}
+          <SourceThumbnail source={source} className="size-10 sm:size-12" />
           <div className="min-w-0 flex-1">
             {/* Hidden on mobile, where it wraps and squeezes the button; the thumbnail and label say enough. */}
             <p className="typography-body-sm text-secondary max-sm:hidden">Source image</p>

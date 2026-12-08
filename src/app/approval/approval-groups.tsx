@@ -17,6 +17,7 @@ import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
+import type { CropArea } from "@/lib/source-image";
 
 export type ApprovalImage = {
   id: string;
@@ -24,6 +25,8 @@ export type ApprovalImage = {
   uploadFailed: boolean;
   typeLabel: string;
   originalUrl: string | null;
+  /** The part of the original the AI got, or null for the whole image. */
+  originalCrop: CropArea | null;
   generatedUrl: string | null;
   storagePath: string;
   generatedAt: Date;
@@ -226,6 +229,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                   productTitle={productTitle}
                   showProductTitle={false}
                   originalUrl={image.originalUrl}
+                  originalCrop={image.originalCrop}
                   generatedUrl={image.generatedUrl}
                   storagePath={image.storagePath}
                   generatedAt={image.generatedAt}
