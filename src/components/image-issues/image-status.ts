@@ -9,6 +9,10 @@ import type { ProductImage } from "@/lib/shopify/products";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { IssueLine } from "./issue-summary";
 
+/** Worst first. Sorting the product list by status uses this order. */
+export const IMAGE_STATUS_LABELS = ["Error", "Not checked", "Warning", "OK"] as const;
+export type ImageStatusLabel = (typeof IMAGE_STATUS_LABELS)[number];
+
 const SIZE_UNKNOWN: IssueLine = { severity: "not_checked", text: imageRule("size-unknown").issueText };
 const FILE_SIZE_UNKNOWN: IssueLine = { severity: "not_checked", text: imageRule("file-size-unknown").issueText };
 
@@ -29,7 +33,10 @@ export function hasUnknownFileSize(images: ProductImage[]): boolean {
  * An error always wins. Without one, an image with no size or no file size says Not checked, because the rules
  * that need them were skipped for it; a warning or OK would claim more than was checked.
  */
-export function imageStatus(issues: ImageIssue[], images: ProductImage[]): { variant: BadgeVariant; label: string } {
+export function imageStatus(
+  issues: ImageIssue[],
+  images: ProductImage[],
+): { variant: BadgeVariant; label: ImageStatusLabel } {
   if (issues.some((issue) => issue.severity === "error")) return { variant: "error", label: "Error" };
   if (hasUnknownSize(images) || hasUnknownFileSize(images)) return { variant: "warning", label: "Not checked" };
   if (issues.length > 0) return { variant: "warning", label: "Warning" };

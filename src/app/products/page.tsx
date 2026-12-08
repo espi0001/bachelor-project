@@ -11,6 +11,7 @@ import { getStoreForOrg } from "@/lib/store";
 import { ShopifyAuthError } from "@/lib/shopify/client";
 import { getProducts } from "@/lib/shopify/products";
 import { ProductCard } from "@/components/product-list/product-card";
+import { toSortableProduct } from "@/components/product-list/product-sort";
 import { SearchableProductTable } from "./searchable-product-table";
 
 export const metadata = {
@@ -68,7 +69,7 @@ async function ProductList() {
       products={products.map((product) => {
         const issues = imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage });
         return {
-          title: product.title,
+          ...toSortableProduct(product, issues),
           status: product.status,
           issues,
           card: <ProductCard key={product.id} product={product} issues={issues} />,
