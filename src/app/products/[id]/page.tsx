@@ -39,6 +39,16 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
   );
 }
 
+/**
+ * The first image is the main image. Later ones are extra images, numbered when there is more than one
+ * so they can be told apart.
+ */
+function imageRoleLabel(index: number, imageCount: number): string {
+  if (index === 0) return "Main image";
+  if (imageCount <= 2) return "Extra image";
+  return `Extra image ${index}`;
+}
+
 /** Says which visual tone of voice a lifestyle image will use. A style id the code no longer knows counts as no style. */
 function lifestyleHint(savedStyle: string | null, ownDetails: string | null): string {
   const style = isLifestyleStyle(savedStyle) ? LIFESTYLE_STYLES[savedStyle].label : null;
@@ -162,7 +172,7 @@ async function ProductDetail({ urlId }: { urlId: string }) {
                       className="aspect-square w-full rounded-md border border-black/10 bg-zinc-100 object-contain dark:border-white/15 dark:bg-zinc-900"
                     />
                     <figcaption className="mt-2 text-sm text-zinc-500">
-                      Position {i + 1} ·{" "}
+                      {imageRoleLabel(i, imageCount)} ·{" "}
                       {image.width && image.height ? `${image.width} × ${image.height} px` : "size unknown"}
                     </figcaption>
                   </figure>
