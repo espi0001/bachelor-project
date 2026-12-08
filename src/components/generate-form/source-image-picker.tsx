@@ -117,7 +117,6 @@ export function SourceImagePicker({
   // Counts files picked, so a slow upload that finishes after a newer file was picked is ignored.
   const uploadCount = useRef(0);
   const baseId = useId();
-  const radioName = `${baseId}-source`;
   const footerNoteId = `${baseId}-footer-note`;
   const uploadErrorId = `${baseId}-upload-error`;
   const isUploadTab = activeTab === "upload";
@@ -146,7 +145,10 @@ export function SourceImagePicker({
       ? withCropNote("1 image selected", choice.crop)
       : "This product has no images in Shopify.";
 
-  /** Arrow keys, Home and End move between tabs, as in the WAI-ARIA tabs pattern. Only the active tab is a tab stop. */
+  /**
+   * Arrow keys, Home and End move between tabs, as in the WAI-ARIA tabs pattern. Both tabs are also tab stops (the
+   * pattern makes only the active one a stop), so Tab reaches "From device" without knowing the arrow keys.
+   */
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
     const last = TABS.length - 1;
     const next =
@@ -281,7 +283,6 @@ export function SourceImagePicker({
                   id={`${baseId}-tab-${tab.id}`}
                   aria-selected={isActive}
                   aria-controls={`${baseId}-panel-${tab.id}`}
-                  tabIndex={isActive ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, i)}
                   className={`rounded-md px-3 py-2 typography-label focus-ring ${
@@ -336,9 +337,9 @@ export function SourceImagePicker({
             This product has no images in Shopify. Upload one from your device instead.
           </p>
         ) : (
-          // Native radios, so arrow keys move between the images and screen readers say "1 of 4, selected".
-          <fieldset>
-            <legend className="sr-only">Source image</legend>
+          // Toggle buttons rather than radios, so Tab reaches every image (radios share one tab stop and move with the
+          // arrow keys, which many users do not know). Screen readers say "pressed" on the chosen one.
+          <div role="group" aria-label="Source image">
             {/* p-1 leaves room for the focus outline, which overflow-x-auto would otherwise cut off. */}
             {/* Scrolls sideways like a carousel. Snapping stops each swipe on a whole image. */}
             <ul className="flex snap-x snap-mandatory scroll-p-1 gap-4 overflow-x-auto p-1 pb-2">
@@ -358,24 +359,21 @@ export function SourceImagePicker({
                     {/* The square image, which the badge, the used area and Adjust are placed on. */}
                     {/* A container, so Adjust can drop its text when the tile is small (see below). */}
                     <div className="@container relative">
-                      <label className="block cursor-pointer">
-                        <input
-                          type="radio"
-                          name={radioName}
-                          value={image.id}
-                          checked={isSelected}
-                          onChange={() => setPendingId(image.id)}
-                          className="peer sr-only"
-                        />
-                        {/* The alt text is the radio's name. Shopify's alt text is often empty, so fall back to the position. */}
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setPendingId(image.id)}
+                        className="group block w-full cursor-pointer rounded-lg focus-ring"
+                      >
+                        {/* The alt text is the button's name. Shopify's alt text is often empty, so fall back to the position. */}
                         <Image
                           src={image.url}
                           alt={name}
                           width={224}
                           height={224}
-                          className="aspect-square w-full rounded-lg border-2 border-transparent bg-subtle object-contain peer-checked:border-instant-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-instant-blue dark:peer-checked:border-blue-400 dark:peer-focus-visible:outline-blue-400"
+                          className="aspect-square w-full rounded-lg border-2 border-transparent bg-subtle object-contain group-aria-pressed:border-instant-blue dark:group-aria-pressed:border-blue-400"
                         />
-                      </label>
+                      </button>
                       {/* Hidden from screen readers: the footer and the tip say the image is cropped. */}
                       {crop && (
                         <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5">
@@ -389,7 +387,7 @@ export function SourceImagePicker({
                           style={usedArea}
                         />
                       )}
-                      {/* Outside the label, since a button inside it would also pick the radio. Only on the chosen image. */}
+                      {/* Next to the image's button, not inside it: a button cannot hold another. Only on the chosen image. */}
                       {isSelected && (
                         <Button
                           ref={adjustShopifyRef}
@@ -414,7 +412,7 @@ export function SourceImagePicker({
                         </Button>
                       )}
                     </div>
-                    {/* Hidden from screen readers: the radio already says it is selected. */}
+                    {/* Hidden from screen readers: the button already says it is pressed. */}
                     {isSelected && (
                       <p aria-hidden="true" className="mt-2 flex items-center gap-1 typography-label text-brand">
                         <Icon name="checkbox-check" size="xs" />
@@ -425,7 +423,7 @@ export function SourceImagePicker({
                 );
               })}
             </ul>
-          </fieldset>
+          </div>
         )}
       </div>
 
