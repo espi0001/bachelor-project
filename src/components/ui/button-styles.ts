@@ -8,10 +8,12 @@ export type ButtonVariant = (typeof BUTTON_VARIANTS)[number];
 
 // Tailwind v4 gives <button> the default arrow cursor (only links get the hand), so set it here.
 // Hover styles use `not-disabled:` so a disabled button keeps its disabled look under the mouse.
+// The hover colour eases in instead of snapping.
 const BASE_CLASSES = [
   "inline-flex cursor-pointer items-center justify-center whitespace-nowrap typography-label",
   "focus-ring",
   "disabled:cursor-not-allowed",
+  "transition-colors duration-200 ease-out",
 ].join(" ");
 
 // Both filled variants have a 1px border, so the padding is 1px less than Figma's 16/10 to keep
