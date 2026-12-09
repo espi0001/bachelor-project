@@ -14,6 +14,7 @@ import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/cl
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
 import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
+import { getOrganizationSettings } from "@/lib/organization-settings";
 import {
   isSourceImageChoice,
   isSourceImageContentType,
@@ -130,8 +131,9 @@ export async function generateImage(
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    // 3. The product must exist in this org's Instant catalog, and the source must belong to it.
-    const product = await getInstantProduct(productId);
+    // 3. The product must exist in this org's Instant catalog, and the source must belong to it. The settings are read
+    // now, so a change in Settings applies to the next image without reloading the page.
+    const [product, settings] = await Promise.all([getInstantProduct(productId), getOrganizationSettings(orgId)]);
     if (!product) return { ok: false, error: "The product was not found in Instant." };
 
     // The size comes from Instant, not the browser, so it can be trusted to pick the passes.
@@ -170,15 +172,13 @@ export async function generateImage(
         }
       : null;
     sourceCrop = crop;
-    // The lifestyle style and visual tone of voice live on the Shopify store row, which an Instant organization does
-    // not have, so they are left out until it is decided where they go.
     ({ path, size } = await generateAndUploadImage({
       source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,
       folder,
       categoryId: product.categoryId,
-      lifestyleStyle: null,
-      visualToneOfVoice: null,
+      lifestyleStyle: settings.lifestyleStyle,
+      visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));
 

@@ -1,5 +1,5 @@
 'use client';
-/** Form on the Settings page where the store picks a lifestyle style and writes its visual tone of voice. */
+/** Form on the Settings page where the organization picks a lifestyle style and writes its visual tone of voice. */
 
 import { startTransition, useActionState, useState, type SubmitEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,11 +9,9 @@ import { saveVisualToneOfVoice, type SaveVisualToneOfVoiceState } from "./action
 import { VISUAL_TONE_OF_VOICE_MAX_LENGTH, VISUAL_TONE_OF_VOICE_TEMPLATE } from "./visual-tone-of-voice";
 
 type VisualToneOfVoiceFormProps = {
-  /** The store the form is shown for, so a save never lands on a store connected since. */
-  storeId: string;
-  /** The saved style, or `null` when the store has none (or one the code no longer knows). */
+  /** The saved style, or `null` when the organization has none (or one the code no longer knows). */
   initialStyle: LifestyleStyle | null;
-  /** The saved text, or `null` when the store has none yet. */
+  /** The saved text, or `null` when the organization has none yet. */
   initialText: string | null;
 };
 
@@ -23,7 +21,7 @@ const STYLE_OPTIONS: { value: LifestyleStyle | ""; label: string; description: s
   { value: "", label: "No style", description: "Use only your own text below." },
 ];
 
-export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: VisualToneOfVoiceFormProps) {
+export function VisualToneOfVoiceForm({ initialStyle, initialText }: VisualToneOfVoiceFormProps) {
   const [state, formAction, isPending] = useActionState<SaveVisualToneOfVoiceState, FormData>(
     async (prev, formData) => {
       const result = await saveVisualToneOfVoice(prev, formData);
@@ -56,7 +54,6 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
   return (
     // `action` is kept for submits made before the page has hydrated.
     <form action={formAction} onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <input type="hidden" name="storeId" value={storeId} />
       <fieldset className="flex flex-col gap-2">
         <legend className="typography-label text-primary dark:text-zinc-100">Style</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -124,7 +121,7 @@ export function VisualToneOfVoiceForm({ storeId, initialStyle, initialText }: Vi
           {isPending ? "Saving…" : "Save"}
         </Button>
         <p className="typography-body-sm text-secondary dark:text-zinc-400">
-          Saved with your store. Disconnecting the store deletes it.
+          Saved for your organization, so every member uses the same.
         </p>
       </div>
     </form>

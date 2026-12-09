@@ -20,6 +20,8 @@ import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { saveImageCheck } from "@/lib/instant/image-check";
 import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
+import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
+import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/shopify/products";
 import { RequirementsPanel } from "./requirements-panel";
 
@@ -40,8 +42,14 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
   );
 }
 
-// The visual tone of voice is saved on the Shopify store row, which an Instant organization does not have.
-const LIFESTYLE_HINT = "No visual tone of voice is used for Instant products yet.";
+/** Says which visual tone of voice a lifestyle image will use. A style id the code no longer knows counts as no style. */
+function lifestyleHint(savedStyle: string | null, ownDetails: string | null): string {
+  const style = isLifestyleStyle(savedStyle) ? LIFESTYLE_STYLES[savedStyle].label : null;
+  const hasOwnDetails = Boolean(ownDetails?.trim());
+  if (style) return `Uses your visual tone of voice: ${style}${hasOwnDetails ? " and your own details" : ""}.`;
+  if (hasOwnDetails) return "Uses your visual tone of voice: your own details.";
+  return "No visual tone of voice is set. You can add one in Settings.";
+}
 
 async function ProductDetail({ urlId }: { urlId: string }) {
   // Only signed-in users may see product data.
@@ -58,8 +66,9 @@ async function ProductDetail({ urlId }: { urlId: string }) {
   if (!isInstantProductId(urlId)) notFound();
 
   let product: Product | null;
+  let settings: OrganizationSettings;
   try {
-    product = await getInstantProduct(urlId);
+    [product, settings] = await Promise.all([getInstantProduct(urlId), getOrganizationSettings(orgId)]);
   } catch (e) {
     if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
@@ -123,7 +132,7 @@ async function ProductDetail({ urlId }: { urlId: string }) {
             productTitle={product.title}
             imageTypes={imageTypesForCategory(product.categoryId)}
             sourceImages={product.images}
-            lifestyleHint={LIFESTYLE_HINT}
+            lifestyleHint={lifestyleHint(settings.lifestyleStyle, settings.visualToneOfVoice)}
           />
         </div>
       </div>

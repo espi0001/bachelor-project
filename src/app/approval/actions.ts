@@ -14,6 +14,7 @@ import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/cl
 import { isImageType } from "@/lib/image-types";
 import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
 import { getInstantProduct } from "@/lib/instant/products";
+import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
 import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
@@ -191,9 +192,10 @@ type ImageToRegenerate = {
 };
 
 /**
- * Generates a draft or rejected image again from the same source and type. The new file replaces the old one on the
- * same row, which becomes a draft again; the old file is deleted. If generating fails, the row and its file are left
- * as they were. The image ID comes from the browser, so every query only matches an image of the org.
+ * Generates a draft or rejected image again from the same source and type, with the organization's current lifestyle
+ * style and visual tone of voice. The new file replaces the old one on the same row, which becomes a draft again; the
+ * old file is deleted. If generating fails, the row and its file are left as they were. The image ID comes from the
+ * browser, so every query only matches an image of the org.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
 export async function regenerateImage(
@@ -282,15 +284,15 @@ export async function regenerateImage(
   let newPath: string;
   let size: GeneratedImageSize;
   try {
+    const settings = await getOrganizationSettings(orgId);
     ({ path: newPath, size } = await generateAndUploadImage({
       source,
       type,
       // The same folder as the first generation: "{org_id}/{product id}".
       folder: `${orgId}/${image.instant_product_id}`,
       categoryId,
-      // Saved on the Shopify store row, which an Instant organization does not have.
-      lifestyleStyle: null,
-      visualToneOfVoice: null,
+      lifestyleStyle: settings.lifestyleStyle,
+      visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));
   } catch (e) {

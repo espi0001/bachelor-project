@@ -1,5 +1,6 @@
 /**
- * Webhook from Clerk: when an organization is deleted, deletes its store and the store's Shopify credentials.
+ * Webhook from Clerk: when an organization is deleted, deletes its settings, its store and the store's Shopify
+ * credentials.
  */
 
 import type { NextRequest } from 'next/server';
@@ -21,6 +22,9 @@ export async function POST(request: NextRequest) {
 
   const orgId = event.data.id;
   if (!orgId) return new Response('Missing organization id', { status: 400 });
+
+  // An org that never saved settings deletes no rows, which is fine.
+  await sql`DELETE FROM organization_settings WHERE auth_org_id = ${orgId}`;
 
   // An org without a store deletes no rows, which is fine.
   const deleted = await sql<{ shopify_domain: string }[]>`
