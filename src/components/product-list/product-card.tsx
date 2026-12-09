@@ -6,6 +6,7 @@ import { imagesWithIssues, type ImageIssue } from "@/lib/image-requirements";
 import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";
+import type { CheckNeed } from "@/lib/instant/image-check";
 import { productUrlId, type Product } from "@/lib/shopify/products";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
@@ -14,13 +15,24 @@ import { PRODUCT_COLUMNS } from "./product-list-header";
 type ProductCardProps = {
   product: Product;
   issues: ImageIssue[];
+  /**
+   * Set when the stored image check is missing or out of date. "not-checked": the issues are unknown, so the card
+   * says so instead of "OK". "images-changed": the issues are from the last check and may no longer be right.
+   */
+  checkNeed?: CheckNeed;
+  /** How many images the product has, when `product.images` holds only the main image (a product not checked yet). */
+  imageCount?: number;
 };
 
-export function ProductCard({ product, issues }: ProductCardProps) {
-  const lines = issueLines(issues, product.images);
+const NOT_CHECKED_STATUS = { variant: "warning", label: "Not checked yet" } as const;
+const IMAGES_CHANGED_NOTE = "Images changed since last check";
+
+export function ProductCard({ product, issues, checkNeed, imageCount = product.images.length }: ProductCardProps) {
+  const isNotChecked = checkNeed === "not-checked";
+  const lines = isNotChecked ? issues : issueLines(issues, product.images);
   const hasIssue = lines.length > 0;
-  const status = imageStatus(issues, product.images);
-  const badImages = imagesWithIssues(product.images);
+  const status = isNotChecked && !hasIssue ? NOT_CHECKED_STATUS : imageStatus(issues, product.images);
+  const badImages = isNotChecked ? 0 : imagesWithIssues(product.images);
 
   return (
     // The link on the name covers the whole card with its ::after, so "+N more" can sit on top as its own control.
@@ -46,7 +58,12 @@ export function ProductCard({ product, issues }: ProductCardProps) {
             {hasIssue ? (
               <IssueSummary issues={lines} />
             ) : (
-              <p className="typography-body-sm text-secondary dark:text-zinc-400">Meets all requirements</p>
+              <p className="typography-body-sm text-secondary dark:text-zinc-400">
+                {isNotChecked ? "Not checked yet" : "Meets all requirements"}
+              </p>
+            )}
+            {checkNeed === "images-changed" && (
+              <p className="typography-body-sm text-secondary dark:text-zinc-400">{IMAGES_CHANGED_NOTE}</p>
             )}
           </div>
           {/* Google is the only channel, so the Meta badge in Figma is left out. */}
@@ -64,7 +81,7 @@ export function ProductCard({ product, issues }: ProductCardProps) {
           className="hidden lg:block lg:max-xl:col-start-3 lg:max-xl:row-start-1"
           value={
             <>
-              {product.images.length}
+              {imageCount}
               {badImages > 0 && (
                 // Figma's text is 14/24; caption-sm is 14/20, so the line height is set here.
                 <span className="block typography-caption-sm leading-6 text-error dark:text-red-400">
@@ -77,7 +94,16 @@ export function ProductCard({ product, issues }: ProductCardProps) {
         <RowDetail
           label="Status"
           className="rows:max-lg:col-start-3 rows:max-xl:row-start-1 lg:max-xl:col-start-4"
-          value={<Badge variant={status.variant}>{status.label}</Badge>}
+          value={
+            <>
+              <Badge variant={status.variant}>{status.label}</Badge>
+              {checkNeed === "images-changed" && (
+                <span className="mt-1 block typography-caption-sm text-secondary dark:text-zinc-400">
+                  {IMAGES_CHANGED_NOTE}
+                </span>
+              )}
+            </>
+          }
         />
         {/* Compact rows show the issues on their own line, and nothing there when there are none. */}
         <RowDetail

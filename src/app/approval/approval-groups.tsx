@@ -35,9 +35,9 @@ export type ApprovalImage = {
 };
 
 export type ApprovalGroup = {
-  /** The Shopify product ID, unique per group. */
+  /** The Instant product id, unique per group. */
   productId: string;
-  /** Null if the product was deleted in Shopify. */
+  /** Null if the product no longer exists in Instant. */
   productTitle: string | null;
   /** The product page's URL. Null if the product was deleted, so there is no page to open. */
   productHref: string | null;
@@ -55,7 +55,7 @@ type ApprovalGroupsProps = {
 type BulkKind = "approve" | "reject";
 
 const DELETED_PRODUCT_TITLE = "Deleted product";
-/** Shopify is called once per approved image, so a few at a time keeps a long selection from hitting its rate limit. */
+/** Instant is called once per approved image, so a few at a time keeps a long selection from hitting its rate limit. */
 const BULK_CONCURRENCY = 3;
 const NOTHING_SELECTED_ID = "approval-nothing-selected";
 const NOTHING_TO_APPROVE_ID = "approval-nothing-to-approve";

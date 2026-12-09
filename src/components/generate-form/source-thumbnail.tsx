@@ -9,7 +9,7 @@ import type { CropArea } from "@/lib/source-image";
 /** What the dialog shows about a type's source image. */
 export type SourcePreview = {
   url: string;
-  /** "From Shopify" or "From device", with the crop note when cropped (see withCropNote in @/lib/source-image). */
+  /** "From the product" or "From device", with the crop note when cropped (see withCropNote in @/lib/source-image). */
   label: string;
   /** True for a blob: link to a file on the device, which the image optimizer cannot fetch. */
   isLocal: boolean;

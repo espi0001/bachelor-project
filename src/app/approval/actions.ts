@@ -1,7 +1,8 @@
 'use server';
 /**
- * Server actions for the approval card: approve a draft image and upload it to Shopify, retry a failed upload,
- * reject an image, undo a rejection, or generate the image again.
+ * Server actions for the approval card: approve a draft image and upload it to its product in Instant, retry a failed
+ * upload, reject an image, undo a rejection, or generate the image again. Every query matches only images of the
+ * active Clerk organization.
  */
 
 import { auth } from "@clerk/nextjs/server";
@@ -11,12 +12,27 @@ import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
-import { ShopifyAuthError } from "@/lib/shopify/client";
-import { downloadShopifyImage } from "@/lib/shopify/images";
-import { addProductImage, removeProductImage } from "@/lib/shopify/media";
-import { getProduct, getProductCategory, getProductTitles } from "@/lib/shopify/products";
+import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
+import {
+  attachMediaToProduct,
+  detachMediaFromProduct,
+  instantMediaProblem,
+  setMediaAltText,
+  uploadMedia,
+} from "@/lib/instant/media";
+import {
+  getInstantProduct,
+  getInstantProductCategory,
+  getInstantProductNameAndLocales,
+} from "@/lib/instant/products";
+import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isCropArea } from "@/lib/source-image";
-import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
+import {
+  createSignedImageUrls,
+  deleteGeneratedImage,
+  downloadGeneratedImage,
+  downloadSourceImage,
+} from "@/lib/supabase/storage";
 import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 
@@ -25,7 +41,7 @@ export type ApprovalResult =
   | {
       ok: false;
       error: string;
-      /** True if the image was approved but is not in Shopify, so the card should offer Retry. */
+      /** True if the image was approved but is not in the shop, so the card should offer Retry. */
       uploadFailed?: boolean;
     };
 
@@ -48,27 +64,25 @@ export type RegenerateResult =
  * Approve, Reject and Generate again therefore also send the storage path the card shows, and only act if the row
  * still has it. Otherwise another tab or user could approve a file nobody reviewed. The path is no secret: the signed
  * link the browser already has contains it. Also used when the image was not found or has already been handled, so
- * the message does not reveal whether an ID exists in another store.
+ * the message does not reveal whether an ID exists in another organization.
  */
 const STALE_IMAGE_ERROR =
   "The image was not found, was generated again, or has already been handled. Reload the page to see it.";
-
-/** What the upload needs to know about an image and its store. */
-type ImageToUpload = {
-  shopify_product_id: string;
-  type: string;
-  storage_path: string;
-  shopify_domain: string;
-};
 
 /** IDs are bigint, so only plain numbers are valid. */
 function isImageId(value: string): boolean {
   return /^\d+$/.test(value);
 }
 
+/** What uploading an image needs to know about it. */
+type ImageToUpload = {
+  instant_product_id: string;
+  type: string;
+  storage_path: string;
+};
+
 /**
- * Approves a draft image and adds it to its product in Shopify.
- * If the upload fails, the image stays approved without a Shopify media ID, so it can be retried.
+ * Approves a draft image and uploads it to its product in Instant.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
 export async function approveImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
@@ -82,20 +96,18 @@ export async function approveImage(imageIdFromBrowser: string, shownPathFromBrow
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
   // 3. Approve and mark the upload as started. Only one request can move an image out of 'draft', so a double
-  // click or a second tab cannot upload the same image twice. The join is the org check, and the path check makes
-  // sure the file uploaded is the one the user approved.
+  // click or a second tab cannot upload the same image twice. The path check makes sure the file uploaded is the one
+  // the user approved.
   let image: ImageToUpload;
   try {
     const [approved] = await sql<ImageToUpload[]>`
-      UPDATE generated_image gi
+      UPDATE generated_image
       SET status = 'approved', upload_started_at = now()
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
-        AND gi.status = 'draft'
-        AND gi.storage_path = ${shownPath}
-      RETURNING gi.shopify_product_id, gi.type, gi.storage_path, s.shopify_domain
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND status = 'draft'
+        AND storage_path = ${shownPath}
+      RETURNING instant_product_id, type, storage_path
     `;
     if (!approved) return { ok: false, error: STALE_IMAGE_ERROR };
     image = approved;
@@ -106,10 +118,10 @@ export async function approveImage(imageIdFromBrowser: string, shownPathFromBrow
 
   // 4. Upload. From here on the image is approved, whatever happens to the upload.
   // No refresh(): the card shows the result itself and stays until the next page load.
-  return uploadToShopify(imageId, orgId, image);
+  return uploadToInstant(imageId, orgId, image);
 }
 
-/** Uploads an approved image again after an earlier upload failed. */
+/** Uploads an approved image again after a failed upload. */
 export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalResult> {
   // 1. Validate input from the browser.
   const imageId = String(imageIdFromBrowser);
@@ -119,22 +131,19 @@ export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalR
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
-  // 3. Mark the upload as started, if the image is approved, not in Shopify, and not being uploaded right now
-  // (or that upload crashed). One statement checks and claims, so two retries at once cannot both upload.
-  // The join is the org check.
+  // 3. Mark the upload as started, if the image is approved, not uploaded, and not being uploaded right now (or that
+  // upload crashed). One statement checks and claims, so two retries at once cannot both upload.
   let image: ImageToUpload;
   try {
     const [failed] = await sql<ImageToUpload[]>`
-      UPDATE generated_image gi
+      UPDATE generated_image
       SET upload_started_at = now()
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
-        AND gi.status = 'approved'
-        AND gi.shopify_media_id IS NULL
-        AND (gi.upload_started_at IS NULL OR gi.upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
-      RETURNING gi.shopify_product_id, gi.type, gi.storage_path, s.shopify_domain
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND status = 'approved'
+        AND instant_media_id IS NULL
+        AND (upload_started_at IS NULL OR upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
+      RETURNING instant_product_id, type, storage_path
     `;
     if (!failed) {
       return { ok: false, error: "The image was not found, is being uploaded, or has already been uploaded." };
@@ -146,18 +155,13 @@ export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalR
   }
 
   // 4. Upload. No refresh(): the card shows the result itself and stays until the next page load.
-  return uploadToShopify(imageId, orgId, image);
+  return uploadToInstant(imageId, orgId, image);
 }
 
-/**
- * Adds an approved image to its product in Shopify and records the upload. Shared by approve and retry.
- * Callers have already checked that the image belongs to the org and marked the upload as started.
- * The queries here still filter on the org, so they stay safe if a new caller forgets that check.
- * If the upload fails, the mark is removed again, so the image can be retried or rejected straight away.
- */
-async function uploadToShopify(imageId: string, orgId: string, image: ImageToUpload): Promise<ApprovalResult> {
-  // 1. Upload. If it fails, nothing is in Shopify, so the image can be retried or rejected straight away.
-  const sent = await sendToShopify(imageId, image);
+/** Uploads a claimed image and records the result. Clears the "upload started" mark if nothing reached Instant. */
+async function uploadToInstant(imageId: string, orgId: string, image: ImageToUpload): Promise<ApprovalResult> {
+  // 1. Upload. If it fails, nothing is attached in Instant, so the image can be retried or rejected straight away.
+  const sent = await sendToInstant(imageId, image);
   if (!sent.ok) {
     await releaseUpload(imageId, orgId);
     return sent;
@@ -167,62 +171,52 @@ async function uploadToShopify(imageId: string, orgId: string, image: ImageToUpl
   return recordUpload(imageId, orgId, image, sent.mediaId);
 }
 
-/** Removes the "upload started" mark. If that fails, the image becomes retryable after UPLOAD_TIMEOUT instead. */
-async function releaseUpload(imageId: string, orgId: string): Promise<void> {
-  try {
-    await sql`
-      UPDATE generated_image gi
-      SET upload_started_at = NULL
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
-    `;
-  } catch (e) {
-    console.error(`Could not clear upload_started_at on image ${imageId}. It can be retried after ${UPLOAD_TIMEOUT}:`, e);
-  }
-}
-
-/** Adds the image to its product in Shopify. Returns the new media ID, or the error to show. */
-async function sendToShopify(
+/** Checks the file, uploads it to the media library and attaches it to the product. */
+async function sendToInstant(
   imageId: string,
   image: ImageToUpload,
 ): Promise<{ ok: true; mediaId: string } | Extract<ApprovalResult, { ok: false }>> {
   try {
-    const titles = await getProductTitles(image.shopify_domain, [image.shopify_product_id]);
-    const title = titles.get(image.shopify_product_id);
-    if (!title) return { ok: false, error: "Approved, but the product no longer exists in Shopify.", uploadFailed: true };
+    // Also checks that the product still exists: Instant answers 404 for a deleted one, or another org's.
+    const [product, file] = await Promise.all([
+      getInstantProductNameAndLocales(image.instant_product_id),
+      downloadGeneratedImage(image.storage_path),
+    ]);
+    if (!product) return { ok: false, error: "Approved, but the product no longer exists in Instant.", uploadFailed: true };
 
-    // Shopify downloads the file itself from this link while addProductImage waits. It is valid for an hour.
-    const url = (await createSignedImageUrls([image.storage_path])).get(image.storage_path);
-    if (!url) throw new Error(`No signed link returned for ${image.storage_path}`);
+    // Instant refuses some files Photoroom can make (AVIF, or an upscale over 10 MB). Said plainly, since a retry
+    // cannot fix it.
+    const problem = instantMediaProblem(file);
+    if (problem) return { ok: false, error: `Approved, but not uploaded. ${problem}`, uploadFailed: true };
 
-    // BA-153: the alt text says the image is AI-generated, so shoppers and screen reader users can tell.
+    const filename = image.storage_path.split("/").at(-1) ?? "generated-image";
+    const mediaId = await uploadMedia(file, filename);
+
+    try {
+      await attachMediaToProduct(image.instant_product_id, mediaId);
+    } catch (e) {
+      // The file is in the media library, but not on the product. A retry uploads a new copy; this one is unused.
+      console.error(`Media ${mediaId} for image ${imageId} was uploaded, but attaching it failed:`, e);
+      throw e;
+    }
+
+    // The alt text says the image is AI-generated, so shoppers and screen reader users can tell. Written in the
+    // locales of the product's name, since the catalog decides which locales exist. The image is already on the
+    // product, so a failure here is only logged: Retry would upload a second copy just to fix the text.
     const typeLabel = isImageType(image.type) ? IMAGE_TYPE_ALT_TEXTS[image.type] : image.type;
-    const mediaId = await addProductImage(
-      image.shopify_domain,
-      image.shopify_product_id,
-      url,
-      `${typeLabel} of ${title}. Generated with AI.`,
-    );
+    try {
+      await setMediaAltText(mediaId, product.locales, `${typeLabel} of ${product.title}. Generated with AI.`);
+    } catch (e) {
+      console.error(`Image ${imageId} is on the product as ${mediaId}, but setting its alt text failed:`, e);
+    }
     return { ok: true, mediaId };
   } catch (e) {
-    console.error(`Uploading image ${imageId} to Shopify failed:`, e);
-    if (e instanceof ShopifyAuthError) {
-      return {
-        ok: false,
-        error: "Approved, but Shopify no longer accepts the connection. Reconnect the store.",
-        uploadFailed: true,
-      };
-    }
-    return { ok: false, error: "Approved, but the upload to Shopify failed.", uploadFailed: true };
+    console.error(`Uploading image ${imageId} to Instant failed:`, e);
+    return { ok: false, error: "Approved, but the upload to Instant failed.", uploadFailed: true };
   }
 }
 
-/**
- * Saves the media ID of an image that is now in Shopify. If saving fails, the image is removed from Shopify again,
- * so the database ("not in Shopify, can be retried") is true and a retry cannot add it twice.
- */
+/** Saves the media id. If that fails, detaches the image again, so Instant never has one the app does not know. */
 async function recordUpload(
   imageId: string,
   orgId: string,
@@ -231,50 +225,62 @@ async function recordUpload(
 ): Promise<ApprovalResult> {
   try {
     const updated = await sql`
-      UPDATE generated_image gi
-      SET shopify_media_id = ${mediaId}, uploaded_at = now(), upload_started_at = NULL
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
+      UPDATE generated_image
+      SET instant_media_id = ${mediaId}, uploaded_at = now(), upload_started_at = NULL
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
     `;
     // Should not happen, since the caller claimed this row. Treated like a failed save rather than ignored.
     if (updated.count === 0) throw new Error(`No row matched image ${imageId} in org ${orgId}`);
     return { ok: true };
   } catch (e) {
-    console.error(`Image ${imageId} is in Shopify as ${mediaId}, but saving that failed:`, e);
+    console.error(`Image ${imageId} is in Instant as ${mediaId}, but saving that failed:`, e);
   }
 
   try {
-    await removeProductImage(image.shopify_domain, image.shopify_product_id, mediaId);
+    await detachMediaFromProduct(image.instant_product_id, mediaId);
   } catch (e) {
-    // Now Shopify has an image the database does not know about. Keep the "upload started" mark, so Retry and
+    // Now Instant has an image the database does not know about. Keep the "upload started" mark, so Retry and
     // Reject stay blocked until UPLOAD_TIMEOUT has passed, giving someone time to remove it by hand.
     console.error(
-      `Could not remove ${mediaId} from ${image.shopify_product_id} either. Remove it in Shopify admin before retrying image ${imageId}:`,
+      `Could not detach ${mediaId} from ${image.instant_product_id} either. Remove it in Instant before retrying image ${imageId}:`,
       e,
     );
     return {
       ok: false,
-      error: "The image is in Shopify, but saving that failed. Remove it in Shopify admin before retrying.",
+      error: "The image is in Instant, but saving that failed. Remove it in Instant before retrying.",
       uploadFailed: true,
     };
   }
 
-  // Back to "approved, not in Shopify", which is now true, so it can be retried straight away.
+  // Back to "approved, not uploaded", which is now true, so it can be retried straight away.
   await releaseUpload(imageId, orgId);
   return {
     ok: false,
-    error: "The upload could not be saved, so it was removed from Shopify again. Try again.",
+    error: "The upload could not be saved, so it was removed from the product again. Try again.",
     uploadFailed: true,
   };
 }
 
+/** Clears the "upload started" mark, so the image can be retried or rejected at once. */
+async function releaseUpload(imageId: string, orgId: string): Promise<void> {
+  try {
+    await sql`
+      UPDATE generated_image
+      SET upload_started_at = NULL
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+    `;
+  } catch (e) {
+    console.error(`Could not clear upload_started_at on image ${imageId}. It can be retried after ${UPLOAD_TIMEOUT}:`, e);
+  }
+}
+
 /**
- * Rejects a draft image, or an approved image whose upload failed (it is not in Shopify, so nothing needs undoing).
- * An image that is being uploaded cannot be rejected: it may be in Shopify a few seconds later.
+ * Rejects a draft image, or an approved image whose upload failed (it is not in Instant, so nothing needs undoing).
+ * An image that is being uploaded cannot be rejected: it may be in Instant a few seconds later.
  * The file stays in Storage, so the decision can be looked up later.
- * The image ID comes from the browser, so the update only matches an image in the org's own store.
+ * The image ID comes from the browser, so the update only matches an image of the org.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
 export async function rejectImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
@@ -288,30 +294,28 @@ export async function rejectImage(imageIdFromBrowser: string, shownPathFromBrows
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    // 3. One statement checks access and updates, so nothing can change in between.
-    // An image that is already in Shopify, or being uploaded, cannot be rejected here.
-    // A crashed upload's mark is cleared, because only approved images may have one.
+    // 3. One statement checks access and updates, so nothing can change in between. An image that is already in
+    // Instant, or being uploaded, cannot be rejected here. A crashed upload's mark is cleared, because only approved
+    // images may have one.
     const updated = await sql<{ id: string }[]>`
-      UPDATE generated_image gi
+      UPDATE generated_image
       SET status = 'rejected', upload_started_at = NULL
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
-        AND gi.storage_path = ${shownPath}
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND storage_path = ${shownPath}
         AND (
-          gi.status = 'draft'
+          status = 'draft'
           OR (
-            gi.status = 'approved'
-            AND gi.shopify_media_id IS NULL
-            AND (gi.upload_started_at IS NULL OR gi.upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
+            status = 'approved'
+            AND instant_media_id IS NULL
+            AND (upload_started_at IS NULL OR upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
           )
         )
-      RETURNING gi.id
+      RETURNING id
     `;
 
-    // Wrong ID, another org's image, uploading, already handled or generated again: the user gets the same answer
-    // for all, so the message does not reveal whether an ID exists in another store.
+    // Wrong ID, another org's image, already handled or generated again: the user gets the same answer for all, so
+    // the message does not reveal whether an ID exists in another organization.
     if (updated.length === 0) return { ok: false, error: STALE_IMAGE_ERROR };
   } catch (e) {
     // Details go to the server log only; the user gets a short message.
@@ -325,8 +329,7 @@ export async function rejectImage(imageIdFromBrowser: string, shownPathFromBrows
 
 /**
  * Turns a rejected image back into a draft, so it can be approved or rejected again.
- * Always back to draft, also if it was a failed upload before: Approve uploads it just like Retry would.
- * The image ID comes from the browser, so the update only matches an image in the org's own store.
+ * The image ID comes from the browser, so the update only matches an image of the org.
  */
 export async function undoReject(imageIdFromBrowser: string): Promise<ApprovalResult> {
   // 1. Validate input from the browser.
@@ -340,14 +343,12 @@ export async function undoReject(imageIdFromBrowser: string): Promise<ApprovalRe
 
     // 3. One statement checks access and updates. Only a rejected image matches, so a double click is harmless.
     const updated = await sql<{ id: string }[]>`
-      UPDATE generated_image gi
+      UPDATE generated_image
       SET status = 'draft'
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
-        AND gi.status = 'rejected'
-      RETURNING gi.id
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND status = 'rejected'
+      RETURNING id
     `;
 
     // Same answer for a wrong ID, another org's image or one that is not rejected, so no ID is revealed.
@@ -362,26 +363,22 @@ export async function undoReject(imageIdFromBrowser: string): Promise<ApprovalRe
   return { ok: true };
 }
 
-/** What generating an image again needs to know about it and its store. */
+/** What generating an image again needs to know about it. */
 type ImageToRegenerate = {
   type: string;
-  shopify_product_id: string;
+  instant_product_id: string;
+  /** The Instant media id of a source from the product. */
   source_image_id: string | null;
-  source_image_url: string | null;
   source_storage_path: string | null;
   /** The part of the source the image was made from, or null for the whole image. Written by generateImage. */
   source_crop: unknown;
-  store_id: string;
-  shopify_domain: string;
-  lifestyle_style: string | null;
-  visual_tone_of_voice: string | null;
 };
 
 /**
- * Generates a draft or rejected image again from the same source and type, with the store's current lifestyle
- * style and visual tone of voice. The new file replaces the old one on the same row, which becomes a draft again; the old file is deleted.
- * If generating fails, the row and its file are left as they were.
- * The image ID comes from the browser, so every query only matches an image in the org's own store.
+ * Generates a draft or rejected image again from the same source and type, with the organization's current lifestyle
+ * style and visual tone of voice. The new file replaces the old one on the same row, which becomes a draft again; the
+ * old file is deleted. If generating fails, the row and its file are left as they were. The image ID comes from the
+ * browser, so every query only matches an image of the org.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
 export async function regenerateImage(
@@ -397,18 +394,16 @@ export async function regenerateImage(
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
-  // 3. Read what to generate. Only a draft or rejected image: an approved one may be in Shopify.
+  // 3. Read what to generate. Only a draft or rejected image: an approved one may be on its way to the shop.
   let image: ImageToRegenerate;
   try {
     const [row] = await sql<ImageToRegenerate[]>`
-      SELECT gi.type, gi.shopify_product_id, gi.source_image_id, gi.source_image_url, gi.source_storage_path,
-             gi.source_crop, s.id AS store_id, s.shopify_domain, s.lifestyle_style, s.visual_tone_of_voice
-      FROM generated_image gi
-      JOIN store s ON s.id = gi.store_id
-      WHERE gi.id = ${imageId}
-        AND s.auth_org_id = ${orgId}
-        AND gi.status IN ('draft', 'rejected')
-        AND gi.storage_path = ${shownPath}
+      SELECT type, instant_product_id, source_image_id, source_storage_path, source_crop
+      FROM generated_image
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND status IN ('draft', 'rejected')
+        AND storage_path = ${shownPath}
     `;
     // Checked here too, so a stale card does not spend a Photoroom generation that step 6 would throw away.
     if (!row) return { ok: false, error: STALE_IMAGE_ERROR };
@@ -421,31 +416,31 @@ export async function regenerateImage(
   const type = image.type;
   if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
 
-  // Read from Shopify now, since the category may have changed. Packshots and upscales fit every category, so they
+  // Read from Instant now, since the category may have changed. Packshots and upscales fit every category, so they
   // skip the call. A deleted product has no category, so its lifestyle image is made without a model.
   let categoryId: string | null = null;
   let sourceSize: { width: number | null; height: number | null } | undefined;
   if (type === "upscale") {
-    // The row does not store the source's size, so it is read from Shopify. The image may have been deleted there.
+    // The row does not store the source's size, so it is read from Instant. The image may have been deleted there.
     try {
-      const product = await getProduct(image.shopify_domain, image.shopify_product_id);
-      const shopifyImage = product?.images.find((i) => i.id === image.source_image_id);
-      if (!shopifyImage) return { ok: false, error: "The original image is no longer available." };
-      const plan = upscalePlan(shopifyImage.width, shopifyImage.height);
+      const product = image.source_image_id ? await getInstantProduct(image.instant_product_id) : null;
+      const productImage = product?.images.find((i) => i.id === image.source_image_id);
+      if (!productImage) return { ok: false, error: "The original image is no longer available." };
+      const plan = upscalePlan(productImage.width, productImage.height);
       if (!plan.ok) {
         return {
           ok: false,
           error: `This image can no longer be upscaled: ${UPSCALE_BLOCK_LABELS[plan.block].toLowerCase()}.`,
         };
       }
-      sourceSize = shopifyImage;
+      sourceSize = productImage;
     } catch (e) {
       console.error(`Reading the source size for image ${imageId} failed:`, e);
       return { ok: false, error: "The image could not be generated again. Try again." };
     }
   } else if (type !== "packshot") {
     try {
-      const product = await getProductCategory(image.shopify_domain, image.shopify_product_id);
+      const product = await getInstantProductCategory(image.instant_product_id);
       if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
         return { ok: false, error: "This image type no longer fits the product's category." };
       }
@@ -460,9 +455,16 @@ export async function regenerateImage(
   // product may even be deleted, as long as the file still exists.
   let source: Blob;
   try {
-    if (image.source_storage_path) source = await downloadSourceImage(image.source_storage_path);
-    else if (image.source_image_url) source = await downloadShopifyImage(image.source_image_url);
-    else throw new Error("The row has no source"); // generated_image_one_source_check rules this out.
+    if (image.source_storage_path) {
+      source = await downloadSourceImage(image.source_storage_path);
+    } else if (image.source_image_id) {
+      // Only the media id is saved, because Instant's links expire. Instant answers 404 for another org's image.
+      const url = await getInstantMediaUrl(image.source_image_id);
+      if (!url) throw new Error(`Instant has no media ${image.source_image_id}`);
+      source = await downloadProductImage(url);
+    } else {
+      throw new Error("The row has no source"); // generated_image_one_source_check rules this out.
+    }
     // The same part of the source as the first time. Checked again, since the column has no constraint on its shape.
     if (image.source_crop !== null) {
       if (!isCropArea(image.source_crop)) throw new Error("The row has an invalid source_crop");
@@ -477,14 +479,15 @@ export async function regenerateImage(
   let newPath: string;
   let size: GeneratedImageSize;
   try {
+    const settings = await getOrganizationSettings(orgId);
     ({ path: newPath, size } = await generateAndUploadImage({
       source,
       type,
-      storeId: image.store_id,
-      productId: image.shopify_product_id,
+      // The same folder as the first generation: "{org_id}/{product id}".
+      folder: `${orgId}/${image.instant_product_id}`,
       categoryId,
-      lifestyleStyle: image.lifestyle_style,
-      visualToneOfVoice: image.visual_tone_of_voice,
+      lifestyleStyle: settings.lifestyleStyle,
+      visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));
   } catch (e) {
@@ -499,16 +502,14 @@ export async function regenerateImage(
   let generatedAt: Date;
   try {
     const [swapped] = await sql<{ generated_at: Date }[]>`
-      UPDATE generated_image gi
+      UPDATE generated_image
       SET storage_path = ${newPath}, status = 'draft', generated_at = now(),
           width = ${size.width}, height = ${size.height}, file_size = ${size.fileSize}
-      FROM store s
-      WHERE gi.id = ${imageId}
-        AND gi.store_id = s.id
-        AND s.auth_org_id = ${orgId}
-        AND gi.status IN ('draft', 'rejected')
-        AND gi.storage_path = ${shownPath}
-      RETURNING gi.generated_at
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND status IN ('draft', 'rejected')
+        AND storage_path = ${shownPath}
+      RETURNING generated_at
     `;
     if (!swapped) {
       await deleteOrphan(newPath);

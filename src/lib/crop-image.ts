@@ -1,6 +1,6 @@
 /**
  * Cuts the part of a source image the user chose in the generate dialog, before it is sent to Photoroom.
- * The original file in Shopify or Storage is not changed.
+ * The original file in the shop or in Storage is not changed.
  */
 
 import "server-only";

@@ -23,7 +23,7 @@ export function ImageTypeOption({
   hint?: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  /** The image this type is generated from. Null until one is chosen (a product without Shopify images). */
+  /** The image this type is generated from. Null until one is chosen (a product without images). */
   source: SourcePreview | null;
   /** Called when the user clicks Change to pick another source. */
   onChangeSource: () => void;

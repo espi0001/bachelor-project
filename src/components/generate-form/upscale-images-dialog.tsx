@@ -1,6 +1,6 @@
 'use client';
 /**
- * "Upscale" button that opens a dialog in three steps: choose which of the product's Shopify images to upscale,
+ * "Upscale" button that opens a dialog in three steps: choose which of the product's images to upscale,
  * upscale them, then approve or reject each one.
  */
 
@@ -27,7 +27,7 @@ import { IMAGE_TYPE_LABELS } from "@/lib/image-types";
 import type { ProductImage } from "@/lib/shopify/products";
 import { UPSCALE_BLOCK_LABELS, UPSCALE_TARGET_SIDE, upscalePlan, type UpscalePlan } from "@/lib/upscale";
 
-/** A result, with the Shopify image it was upscaled from. */
+/** A result, with the product image it was upscaled from. */
 type Result = GenerateImageResult & { sourceId: string };
 
 /** The images that can be upscaled. They start selected: the dialog is there to fix images that are too small. */
@@ -50,7 +50,7 @@ export function UpscaleImagesDialog({
 }: {
   productUrlId: string;
   productTitle: string;
-  /** The product's images from Shopify. Upscale only takes these, never a file from the device. */
+  /** The product's own images. Upscale only takes these, never a file from the device. */
   images: ProductImage[];
   /** When set, the button is disabled and this text explains why. */
   disabledReason?: string;
@@ -114,7 +114,7 @@ export function UpscaleImagesDialog({
       for (const [i, image] of toUpscale.entries()) {
         let result: GenerateImageResult;
         try {
-          result = await generateImage(productUrlId, "upscale", { kind: "shopify", imageId: image.id });
+          result = await generateImage(productUrlId, "upscale", { kind: "product-image", imageId: image.id });
         } catch {
           // The call itself failed (e.g. lost connection or the app was redeployed). Record it and carry on.
           result = { ok: false, error: "Could not reach the server. Try again." };
@@ -178,7 +178,7 @@ export function UpscaleImagesDialog({
                   Product images
                 </h3>
                 <p className="typography-body-sm text-secondary">
-                  Choose the Shopify images to upscale. Each one is made larger with AI, so it meets the{" "}
+                  Choose the product images to upscale. Each one is made larger with AI, so it meets the{" "}
                   {UPSCALE_TARGET_SIDE} × {UPSCALE_TARGET_SIDE} px requirement.
                 </p>
               </>
@@ -358,7 +358,7 @@ export function UpscaleImagesDialog({
 }
 
 /**
- * One Shopify image in the choose step: a checkbox, the image, its size and what upscaling gives, and a label saying
+ * One product image in the choose step: a checkbox, the image, its size and what upscaling gives, and a label saying
  * whether upscaling is required, recommended or not possible.
  */
 function UpscaleOption({
@@ -395,7 +395,7 @@ function UpscaleOption({
           onCheckedChange={onCheckedChange}
           aria-describedby={detailsId}
         />
-        {/* The alt text names the checkbox. Shopify's alt text is often empty, so fall back to the role name. */}
+        {/* The alt text names the checkbox. Alt text is often empty, so fall back to the role name. */}
         <Image
           src={image.url}
           alt={image.altText || label}

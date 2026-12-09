@@ -1,17 +1,20 @@
-/** Desktop sidebar (Figma Sidebar 176:1554): logo, links to the main pages with the current one marked Active, and the footer. */
+/** Desktop sidebar (Figma Sidebar 176:1554): logo, links to the main pages with the current one marked Active, the sync status and the footer. */
 
 import type { IconName } from "@/components/ui/icon";
 import { Brand } from "./brand";
 import { NavItem } from "./nav-item";
+import { SyncProgress } from "@/components/sync/sync-progress";
 import { SidebarFooter } from "./sidebar-footer";
 
 // The pages that show the sidebar instead of the top header (see site-navigation.tsx).
 export const NAV_ITEMS: { href: string; icon: IconName; label: string }[] = [
   { href: "/overview", icon: "overview", label: "Overview" },
-  { href: "/products", icon: "products", label: "Products" },
   { href: "/approval", icon: "check-circle", label: "Approval" },
   { href: "/settings", icon: "settings", label: "Settings" },
 ];
+
+// Pages that show the sidebar without a link of their own: a product page is opened from the overview's list.
+export const SIDEBAR_ONLY_PATHS = ["/products"];
 
 // A prefix match, so a sub-page like /products/123 keeps Products active.
 export function isActivePath(pathname: string, href: string) {
@@ -39,7 +42,12 @@ export function Sidebar({ pathname }: { pathname: string }) {
           </ul>
         </nav>
       </div>
-      <SidebarFooter />
+      <div className="flex flex-col gap-3">
+        <div className="pl-2">
+          <SyncProgress />
+        </div>
+        <SidebarFooter />
+      </div>
     </aside>
   );
 }

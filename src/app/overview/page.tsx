@@ -1,45 +1,45 @@
 /**
- * Overview of the shop's product images.
+ * Overview of the organization's product images: every product from Instant with the issues its last image check
+ * found, search, filters and column sorting, "Sync with shop" to check new and changed products, and how many
+ * generated images are awaiting approval.
  */
 
 import { Suspense } from "react";
-import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
-import { ButtonLink } from "@/components/ui/button-link";
-import { countAwaitingApproval } from "@/lib/awaiting-approval";
-import { sql } from "@/lib/db";
-import { ShopifyAuthError } from "@/lib/shopify/client";
-import { getProducts, type Product } from "@/lib/shopify/products";
 import { ProductCard } from "@/components/product-list/product-card";
+import { toSortableProduct } from "@/components/product-list/product-sort";
+import { countAwaitingApproval } from "@/lib/awaiting-approval";
 import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
-import { compareNames, toSortableProduct } from "@/components/product-list/product-sort";
-import { IssueList } from "./issue-list";
+import { InstantApiError } from "@/lib/instant/client";
+import {
+  getLatestFinishedSync,
+  getLatestSync,
+  getStoredImageChecks,
+  productsNeedingCheck,
+  storedImagesForRules,
+} from "@/lib/instant/image-check";
+import { listInstantProducts, type InstantProductSummary } from "@/lib/instant/products";
+import type { Product, ProductImage } from "@/lib/shopify/products";
+import { SearchableProductTable } from "./searchable-product-table";
 import { StatCard } from "./stat-card";
+import { SyncBar } from "./sync-bar";
 
 export const metadata = {
   title: "Overview",
 };
 
+// Vercel runs in UTC, so the time zone is set here to show the time the shop sees.
+const LAST_CHECKED_FORMAT = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Europe/Copenhagen",
+});
+
 export default function OverviewPage() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title="Overview"
-        description="Each product image is checked against published requirements."
-        action={
-          <div className="flex flex-wrap gap-2">
-            <p id="sync-unavailable" className="sr-only">
-              Shop sync is not built yet.
-            </p>
-            <Button variant="secondary" disabled aria-describedby="sync-unavailable">
-              Sync with shop
-            </Button>
-            <ButtonLink href="#issues">Review issues</ButtonLink>
-          </div>
-        }
-      />
+      <PageHeader title="Overview" description="Each product image is checked against published requirements." />
       <Suspense fallback={<p className="text-secondary">Loading overview…</p>}>
         <OverviewContent />
       </Suspense>
@@ -47,87 +47,110 @@ export default function OverviewPage() {
   );
 }
 
+/**
+ * The images the rules check for one product. A checked product uses its stored check. A product not checked yet
+ * only has its main image from the list, without a size, so it gets no issues except "no image", which the list can tell.
+ */
+function imagesFor(product: InstantProductSummary, stored: ReturnType<typeof storedImagesForRules> | null) {
+  if (stored) return { images: stored, issues: imageIssues(stored) };
+  const mainImage: ProductImage[] = product.thumbnailUrl
+    ? [{ id: `${product.id}-main`, url: product.thumbnailUrl, altText: null, width: null, height: null, fileSize: null }]
+    : [];
+  return { images: mainImage, issues: product.imageCount === 0 ? imageIssues([]) : [] };
+}
+
 async function OverviewContent() {
   await auth.protect();
 
+  // Instant reads the organization from the session token; the stored checks are filtered by it.
   const { orgId } = await auth();
   if (!orgId) {
     return <p className="text-secondary">Select an organization first.</p>;
   }
 
-  const [store] = await sql<{ shopify_domain: string }[]>`
-    SELECT shopify_domain FROM store WHERE auth_org_id = ${orgId} LIMIT 1
-  `;
-  if (!store) {
-    return (
-      <p className="text-secondary">
-        No store connected.{" "}
-        <Link href="/connect-store" className="underline">
-          Connect a store
-        </Link>
-        .
-      </p>
-    );
-  }
-
-  let products: Product[];
+  let products: InstantProductSummary[];
   let awaitingApproval: number;
   try {
-    [products, awaitingApproval] = await Promise.all([
-      getProducts(store.shopify_domain),
-      countAwaitingApproval(orgId),
-    ]);
-  } catch (error) {
-    if (!(error instanceof ShopifyAuthError)) throw error;
+    [products, awaitingApproval] = await Promise.all([listInstantProducts(), countAwaitingApproval(orgId)]);
+  } catch (e) {
+    if (!(e instanceof InstantApiError)) throw e;
+    console.error(e);
     return (
-      <p className="text-secondary">
-        Shopify no longer accepts the connection to {store.shopify_domain}. The app may have been uninstalled.{" "}
-        <Link href="/connect-store?reconnect=1" className="underline">
-          Reconnect the store
-        </Link>
-        .
+      <p role="alert" className="text-secondary">
+        Instant did not return the products (status {e.status}). Try again in a moment.
       </p>
     );
   }
 
-  const reviewed = products.map((product) => ({
-    product,
-    issues: imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage }),
-  }));
-  const failing = reviewed.filter((row) => row.issues.some((issue) => issue.severity === "error"));
-  const attention = reviewed.filter((row) => row.issues.some((issue) => issue.severity === "attention"));
-  // Errors first, then by name.
-  const withIssues = reviewed
-    .filter((row) => row.issues.length > 0)
-    .sort((a, b) => issueRank(a.issues) - issueRank(b.issues) || compareNames(a.product.title, b.product.title));
+  const [stored, latestSync, latestFinishedSync] = await Promise.all([
+    getStoredImageChecks(orgId),
+    getLatestSync(orgId),
+    getLatestFinishedSync(orgId),
+  ]);
+  const needs = await productsNeedingCheck(products, stored);
+
+  const reviewed = products.map((summary) => {
+    const check = stored.get(summary.id);
+    const { images, issues } = imagesFor(summary, check ? storedImagesForRules(check, summary.thumbnailUrl) : null);
+    const product: Product = {
+      id: summary.id,
+      title: summary.title,
+      handle: "",
+      status: summary.status,
+      categoryId: null,
+      images,
+      mediaHasNextPage: false,
+    };
+    return { product, issues, checkNeed: needs.get(summary.id), imageCount: summary.imageCount };
+  });
+
+  const hasSeverity = (issues: ImageIssue[], severity: ImageIssue["severity"]) =>
+    issues.some((issue) => issue.severity === severity);
+  const failing = reviewed.filter((row) => hasSeverity(row.issues, "error")).length;
+  const attention = reviewed.filter((row) => hasSeverity(row.issues, "attention")).length;
+  const notChecked = reviewed.filter((row) => row.checkNeed === "not-checked").length;
+  const changed = reviewed.filter((row) => row.checkNeed === "images-changed").length;
 
   return (
     <div className="flex flex-col gap-6">
+      <SyncBar
+        lastChecked={latestFinishedSync?.finishedAt ? LAST_CHECKED_FORMAT.format(latestFinishedSync.finishedAt) : null}
+        newCount={notChecked}
+        changedCount={changed}
+        isLastSyncUnfinished={latestSync !== null && latestSync.finishedAt === null}
+      />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total products" value={String(products.length)} detail="Fetched from the shop" />
+        <StatCard label="Total products" value={String(products.length)} detail="From Instant" />
         <StatCard
           label="Does not meet requirements"
-          value={String(failing.length)}
+          value={String(failing)}
           detail="Fails an image requirement"
         />
-        <StatCard label="Needs attention" value={String(attention.length)} detail="Does not disapprove the product" />
+        <StatCard label="Needs attention" value={String(attention)} detail="Does not disapprove the product" />
         <StatCard
           label="Awaiting approval"
           value={String(awaitingApproval)}
           detail="Generated images on the Approval page"
         />
       </div>
-      <IssueList
-        products={withIssues.map(({ product, issues }) => ({
+      <SearchableProductTable
+        products={reviewed.map(({ product, issues, checkNeed, imageCount }) => ({
           ...toSortableProduct(product, issues),
+          // An unchecked product only has its thumbnail in `images`, so the count comes from Instant's list.
+          imageCount,
           status: product.status,
-          card: <ProductCard key={product.id} product={product} issues={issues} />,
+          issues,
+          card: (
+            <ProductCard
+              key={product.id}
+              product={product}
+              issues={issues}
+              checkNeed={checkNeed}
+              imageCount={imageCount}
+            />
+          ),
         }))}
       />
     </div>
   );
-}
-
-function issueRank(issues: ImageIssue[]): number {
-  return issues.some((issue) => issue.severity === "error") ? 0 : 1;
 }

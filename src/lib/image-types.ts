@@ -37,7 +37,7 @@ export function isApparel(categoryId: string | null): boolean {
 }
 
 /**
- * The types the generate dialog offers a product, from its Shopify category. A product without a category counts as
+ * The types the generate dialog offers a product, from its taxonomy category. A product without a category counts as
  * not apparel. Upscale is not one of them: it fits every product and has its own dialog.
  */
 export function imageTypesForCategory(categoryId: string | null): readonly ImageType[] {

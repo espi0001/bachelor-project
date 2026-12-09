@@ -1,6 +1,6 @@
 'use client';
 /**
- * The "Choose source image" view in the generate dialog: picks which of the product's Shopify images, or which image
+ * The "Choose source image" view in the generate dialog: picks which of the product's images, or which image
  * uploaded from the user's device, a type is generated from, and which part of it the AI uses (see CropEditor).
  */
 
@@ -40,7 +40,7 @@ type FileInfo = {
  * `crop` is the part the AI uses; without it, the whole image.
  */
 export type PickedSource =
-  | { kind: "shopify"; imageId: string; crop?: CropArea }
+  | { kind: "product-image"; imageId: string; crop?: CropArea }
   | { kind: "upload"; path: string; previewUrl: string; file: FileInfo; crop?: CropArea };
 
 /** The state of the file in the "From device" tab. */
@@ -56,7 +56,7 @@ type FileCheck =
   | { ok: false; reason: string; message: string; width: number | null; height: number | null };
 
 const TABS = [
-  { id: "shopify", label: "From the Shopify product" },
+  { id: "product-image", label: "From the product" },
   { id: "upload", label: "From device" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -78,7 +78,7 @@ export function SourceImagePicker({
   /** The image type the source is for, e.g. "Packshot". */
   typeLabel: string;
   images: ProductImage[];
-  /** The type's source when the picker opens. Null if it has none yet (a product without Shopify images). */
+  /** The type's source when the picker opens. Null if it has none yet (a product without images). */
   current: PickedSource | null;
   /** True while the chosen image is open in the crop view. The dialog keeps it, since it changes the dialog's title. */
   isAdjusting: boolean;
@@ -92,16 +92,16 @@ export function SourceImagePicker({
   // Only pending choices: they are saved when the user clicks "Use this image", and dropped on Back or Close.
   // An upload dropped this way stays in Storage without a row (known gap, BA-150).
   const [pendingId, setPendingId] = useState(
-    current?.kind === "shopify" ? current.imageId : (images[0]?.id ?? ""),
+    current?.kind === "product-image" ? current.imageId : (images[0]?.id ?? ""),
   );
   const [upload, setUpload] = useState<Upload>(
     current?.kind === "upload"
       ? { status: "done", file: { ...current.file, previewUrl: current.previewUrl }, path: current.path }
       : { status: "empty" },
   );
-  // Opens where the current source is. Without Shopify images, upload is the only way to get one.
+  // Opens where the current source is. Without product images, upload is the only way to get one.
   const [activeTab, setActiveTab] = useState<Tab>(
-    current?.kind === "upload" || images.length === 0 ? "upload" : "shopify",
+    current?.kind === "upload" || images.length === 0 ? "upload" : "product-image",
   );
   // The crop per image, so switching to another image and back keeps it. Keyed by sourceKey().
   const [crops, setCrops] = useState<Record<string, CropArea>>(() =>
@@ -109,7 +109,7 @@ export function SourceImagePicker({
   );
   const [isDragging, setIsDragging] = useState(false);
   // The Adjust buttons, so focus can go back to the right one when the user leaves the crop view.
-  const adjustShopifyRef = useRef<HTMLButtonElement>(null);
+  const adjustProductImageRef = useRef<HTMLButtonElement>(null);
   const adjustUploadRef = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -127,7 +127,7 @@ export function SourceImagePicker({
       ? { kind: "upload", path: upload.path, previewUrl: upload.file.previewUrl, file: upload.file }
       : null
     : pendingId
-      ? { kind: "shopify", imageId: pendingId }
+      ? { kind: "product-image", imageId: pendingId }
       : null;
   const choice: PickedSource | null =
     wholeImageChoice && crops[sourceKey(wholeImageChoice)]
@@ -143,7 +143,7 @@ export function SourceImagePicker({
         : "Upload an image first."
     : choice
       ? withCropNote("1 image selected", choice.crop)
-      : "This product has no images in Shopify.";
+      : "This product has no images.";
 
   /**
    * Arrow keys, Home and End move between tabs, as in the WAI-ARIA tabs pattern. Both tabs are also tab stops (the
@@ -223,7 +223,7 @@ export function SourceImagePicker({
       });
     }
     onAdjustingChange(false);
-    (isUploadTab ? adjustUploadRef : adjustShopifyRef).current?.focus();
+    (isUploadTab ? adjustUploadRef : adjustProductImageRef).current?.focus();
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
@@ -234,12 +234,12 @@ export function SourceImagePicker({
   }
 
   if (isAdjusting && choice) {
-    const shopifyIndex = choice.kind === "shopify" ? images.findIndex((i) => i.id === choice.imageId) : -1;
-    const shopifyImage = images[shopifyIndex];
+    const productImageIndex = choice.kind === "product-image" ? images.findIndex((i) => i.id === choice.imageId) : -1;
+    const productImage = images[productImageIndex];
     const image =
       choice.kind === "upload"
         ? { url: choice.previewUrl, isLocal: true, label: choice.file.name, ...choice.file }
-        : shopifyImage && { ...shopifyImage, isLocal: false, label: `Image ${shopifyIndex + 1}` };
+        : productImage && { ...productImage, isLocal: false, label: `Image ${productImageIndex + 1}` };
     if (image) {
       return (
         <CropEditor
@@ -297,11 +297,11 @@ export function SourceImagePicker({
         </>
       }
       bottom={
-        // Only on the Shopify tab, as in the design.
+        // Only on the product tab, as in the design.
         !isUploadTab && (
           <p className="rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
             {choice?.crop
-              ? "The AI only uses the area inside the frame. Click “Adjust” to change it. The original image in Shopify is not changed."
+              ? "The AI only uses the area inside the frame. Click “Adjust” to change it. The original image is not changed."
               : "Tip: click “Adjust” on the image to choose which part the AI should use as reference, e.g. only the product."}
           </p>
         )
@@ -330,11 +330,11 @@ export function SourceImagePicker({
         role="tabpanel"
         id={`${baseId}-panel-shopify`}
         aria-labelledby={`${baseId}-tab-shopify`}
-        hidden={activeTab !== "shopify"}
+        hidden={activeTab !== "product-image"}
       >
         {images.length === 0 ? (
           <p className="typography-body text-secondary">
-            This product has no images in Shopify. Upload one from your device instead.
+            This product has no images. Upload one from your device instead.
           </p>
         ) : (
           // Toggle buttons rather than radios, so Tab reaches every image (radios share one tab stop and move with the
@@ -346,7 +346,7 @@ export function SourceImagePicker({
               {images.map((image, i) => {
                 const isSelected = image.id === pendingId;
                 const name = image.altText || `Product image ${i + 1}`;
-                const crop = isSelected ? crops[sourceKey({ kind: "shopify", imageId: image.id })] : undefined;
+                const crop = isSelected ? crops[sourceKey({ kind: "product-image", imageId: image.id })] : undefined;
                 const usedArea =
                   crop && image.width && image.height ? usedAreaStyle(crop, image.width / image.height) : null;
                 return (
@@ -365,7 +365,7 @@ export function SourceImagePicker({
                         onClick={() => setPendingId(image.id)}
                         className="group block w-full cursor-pointer rounded-lg focus-ring"
                       >
-                        {/* The alt text is the button's name. Shopify's alt text is often empty, so fall back to the position. */}
+                        {/* The alt text is the button's name. Alt text is often empty, so fall back to the position. */}
                         <Image
                           src={image.url}
                           alt={name}
@@ -390,7 +390,7 @@ export function SourceImagePicker({
                       {/* Next to the image's button, not inside it: a button cannot hold another. Only on the chosen image. */}
                       {isSelected && (
                         <Button
-                          ref={adjustShopifyRef}
+                          ref={adjustProductImageRef}
                           variant="secondary"
                           leadingIcon="crop"
                           onClick={() => onAdjustingChange(true)}
@@ -478,7 +478,7 @@ export function SourceImagePicker({
           <div className="mt-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-default p-3">
               {/* unoptimized: a blob: link only exists in this browser, so the image optimizer cannot fetch it.
-                  A cropped upload shows only the cropped area, like a cropped Shopify image's tile. */}
+                  A cropped upload shows only the cropped area, like a cropped product image's tile. */}
               {upload.file.previewUrl ? (
                 <CroppedImage
                   src={upload.file.previewUrl}
@@ -593,8 +593,8 @@ async function checkFile(file: File): Promise<FileCheck> {
 }
 
 /** Identifies an image across both tabs, so each keeps its own crop. */
-function sourceKey(source: { kind: "shopify"; imageId: string } | { kind: "upload"; path: string }): string {
-  return source.kind === "shopify" ? `shopify:${source.imageId}` : `upload:${source.path}`;
+function sourceKey(source: { kind: "product-image"; imageId: string } | { kind: "upload"; path: string }): string {
+  return source.kind === "product-image" ? `product-image:${source.imageId}` : `upload:${source.path}`;
 }
 
 /**

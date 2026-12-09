@@ -1,5 +1,5 @@
 /**
- * The rules for upscaling a product's Shopify image: whether it can be upscaled, whether it is shrunk first, and with
+ * The rules for upscaling one of a product's own images: whether it can be upscaled, whether it is shrunk first, and with
  * how many Photoroom passes. Shared by the upscale dialog and the server, so both use the same rules.
  */
 
@@ -65,7 +65,7 @@ export const UPSCALE_BLOCK_LABELS: Record<UpscaleBlock, string> = {
 
 /**
  * Decides how to upscale an image of `width` × `height` px, or why it cannot be.
- * Width and height are null when Shopify does not host the image, so its size is unknown.
+ * Width and height are null when the shop does not report the size, so its size is unknown.
  */
 export function upscalePlan(width: number | null, height: number | null): UpscalePlan {
   if (width === null || height === null) return { ok: false, block: "size-unknown" };

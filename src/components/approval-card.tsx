@@ -50,7 +50,7 @@ type ApprovalCardProps = {
   imageId: string;
   /** True while the image is being uploaded, e.g. started from another tab. Shows no buttons, since the server refuses them. */
   uploading?: boolean;
-  /** True if the image is approved but its upload to Shopify failed when the card was loaded. Shows Retry instead of Approve. */
+  /** True if the image is approved but its upload to Instant failed when the card was loaded. Shows Retry instead of Approve. */
   uploadFailed: boolean;
   /** Called after Approve, Retry, Reject, Undo or Generate again changed the image. */
   onChange?: (change: ApprovalChange) => void;
@@ -60,11 +60,11 @@ type ApprovalCardProps = {
   typeLabel: string;
   /** h2 on the approval page (below its h1), h3 in the dialog (below its h2 title). */
   headingLevel?: "h2" | "h3";
-  /** Null if the product was deleted in Shopify. */
+  /** Null if the product no longer exists. */
   productTitle: string | null;
   /** False on the approval page, where the product's name is already the heading of the group the card is in. */
   showProductTitle?: boolean;
-  /** A Shopify image, or a signed link to a source uploaded from the device. Null if that file is missing in Storage. */
+  /** A product image, or a signed link to a source uploaded from the device. Null if that file is missing. */
   originalUrl: string | null;
   /** The part of the original the AI got, or null for the whole image. Only that part is shown. */
   originalCrop?: CropArea | null;
@@ -118,7 +118,8 @@ export function ApprovalCard({
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
   const generatedAlt = `Generated ${typeLabel.toLowerCase()} of ${productName}`;
-  // Shopify images go through the image optimizer. A signed Storage link expires, so it is not cached.
+  // Shopify images go through the image optimizer. Instant's and Storage's links are signed and expire, so they are not
+  // cached.
   const isOriginalUnoptimized = !originalUrl?.startsWith("https://cdn.shopify.com/");
   // The card keeps its own state, so a handled image stays visible with its result until the next page load.
   const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
@@ -269,7 +270,7 @@ export function ApprovalCard({
           <Heading className="typography-heading-section text-primary">{typeLabel}</Heading>
           {showProductTitle && (
             <p className="typography-body-sm text-secondary">
-              {productTitle ?? "This product was deleted in Shopify."}
+              {productTitle ?? "This product no longer exists."}
             </p>
           )}
           {shownGeneratedAt && (
@@ -285,7 +286,7 @@ export function ApprovalCard({
             ) : bulkAction === "reject" ? (
               <Badge variant="warning">Rejecting…</Badge>
             ) : isUploaded ? (
-              <Badge variant="success">Uploaded to Shopify</Badge>
+              <Badge variant="success">Uploaded</Badge>
             ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
             ) : uploading ? (

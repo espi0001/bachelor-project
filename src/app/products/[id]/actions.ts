@@ -1,7 +1,7 @@
 'use server';
 /**
  * Server actions for the generate and upscale dialogs: create an upload link for a source image from the user's device,
- * and generate or upscale one image from a source image and save it in Supabase Storage with a row in generated_image.
+ * and generate or upscale one image of an Instant product and save it in Supabase Storage with a row in generated_image.
  */
 
 import { randomUUID } from "node:crypto";
@@ -12,8 +12,9 @@ import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
-import { downloadShopifyImage } from "@/lib/shopify/images";
-import { getProduct, productIdFromUrl, productUrlId } from "@/lib/shopify/products";
+import { downloadProductImage } from "@/lib/instant/images";
+import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
+import { getOrganizationSettings } from "@/lib/organization-settings";
 import {
   isSourceImageChoice,
   isSourceImageContentType,
@@ -60,8 +61,16 @@ export type SourceImageUploadResult =
   | { ok: false; error: string };
 
 /**
+ * The folder for an Instant product's files in both buckets: "{org_id}/{product id}". The organization comes from
+ * auth(), so a file can never land in (or later be read from) another organization's folder.
+ */
+function productFolder(orgId: string, productId: string): string {
+  return `${orgId}/${productId}`;
+}
+
+/**
  * Creates a link the browser uploads a source image from the user's device to. The server picks the path, under the
- * org's own store, so a file can never land in (or later be read from) another store's folder.
+ * org's own folder, so a file can never land in another organization's folder.
  */
 export async function createSourceImageUpload(
   productUrlIdFromBrowser: string,
@@ -69,8 +78,8 @@ export async function createSourceImageUpload(
   sizeFromBrowser: number,
 ): Promise<SourceImageUploadResult> {
   // The browser checks these too, but anyone can call a server action directly. The bucket checks them again on upload.
-  const productId = productIdFromUrl(String(productUrlIdFromBrowser));
-  if (!productId) return { ok: false, error: "Invalid product." };
+  const productId = String(productUrlIdFromBrowser);
+  if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
   if (!isSourceImageContentType(contentTypeFromBrowser)) {
     return { ok: false, error: "Choose a JPG, PNG or WebP image." };
   }
@@ -82,15 +91,10 @@ export async function createSourceImageUpload(
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    const [store] = await sql<{ id: string }[]>`
-      SELECT id FROM store WHERE auth_org_id = ${orgId} LIMIT 1
-    `;
-    if (!store) return { ok: false, error: "No store connected." };
-
-    // No Shopify lookup here, to keep the upload quick: the path is inside this org's store either way,
+    // No Instant lookup here, to keep the upload quick: the path is inside this org's folder either way,
     // and generateImage checks that the product exists before it uses the file.
     const extension = SOURCE_IMAGE_EXTENSIONS[contentTypeFromBrowser];
-    const path = `${store.id}/${productUrlId(productId)}/${randomUUID()}.${extension}`;
+    const path = `${productFolder(orgId, productId)}/${randomUUID()}.${extension}`;
     const uploadUrl = await createSourceImageUploadUrl(path);
     return { ok: true, path, uploadUrl };
   } catch (e) {
@@ -101,10 +105,10 @@ export async function createSourceImageUpload(
 
 /**
  * Generates one image and saves it. The browser only sends which product, which type and which source image.
- * The server checks access and resolves the source itself (a Shopify image must be one of the product's images,
- * an upload must be in this store's folder for this product), because anything sent from the browser can be changed.
- * With a crop, only that part of the source is sent to Photoroom. Upscale only takes a whole Shopify image that
- * upscalePlan allows.
+ * The server checks access and resolves the source itself (a product image must be one of the product's images in
+ * Instant, an upload must be in this org's folder for this product), because anything sent from the browser can be
+ * changed. With a crop, only that part of the source is sent to Photoroom. Upscale only takes a whole product image
+ * that upscalePlan allows.
  */
 export async function generateImage(
   productUrlIdFromBrowser: string,
@@ -113,8 +117,8 @@ export async function generateImage(
 ): Promise<GenerateImageResult> {
   // 1. Validate input from the browser.
   if (!isImageType(type)) return { ok: false, error: "Unknown image type." };
-  const productId = productIdFromUrl(String(productUrlIdFromBrowser));
-  if (!productId) return { ok: false, error: "Invalid product." };
+  const productId = String(productUrlIdFromBrowser);
+  if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
   if (!isSourceImageChoice(sourceFromBrowser)) return { ok: false, error: "Source image not found." };
 
   let path: string;
@@ -123,25 +127,21 @@ export async function generateImage(
   let sourceImageUrl: string;
   let sourceCrop: CropArea | null;
   try {
-    // 2. Who is asking, and which store do they own?
+    // 2. Who is asking? Instant reads the same organization from the session token.
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    const [store] = await sql<
-      { id: string; shopify_domain: string; lifestyle_style: string | null; visual_tone_of_voice: string | null }[]
-    >`
-      SELECT id, shopify_domain, lifestyle_style, visual_tone_of_voice FROM store WHERE auth_org_id = ${orgId} LIMIT 1
-    `;
-    if (!store) return { ok: false, error: "No store connected." };
+    // 3. The product must exist in this org's Instant catalog, and the source must belong to it. The settings are read
+    // now, so a change in Settings applies to the next image without reloading the page.
+    const [product, settings] = await Promise.all([getInstantProduct(productId), getOrganizationSettings(orgId)]);
+    if (!product) return { ok: false, error: "The product was not found in Instant." };
 
-    // 3. The product must exist in this org's store, and the source must belong to it.
-    const product = await getProduct(store.shopify_domain, productId);
-    if (!product) return { ok: false, error: "The product was not found in your store." };
-
-    // The size comes from Shopify, not the browser, so it can be trusted to pick the passes.
+    // The size comes from Instant, not the browser, so it can be trusted to pick the passes.
     let sourceSize: { width: number | null; height: number | null } | undefined;
     if (type === "upscale") {
-      if (sourceFromBrowser.kind !== "shopify") return { ok: false, error: "Only images from Shopify can be upscaled." };
+      if (sourceFromBrowser.kind !== "product-image") {
+        return { ok: false, error: "Only images from the product can be upscaled." };
+      }
       // The plan below is made from the whole image's size.
       if (sourceFromBrowser.crop) return { ok: false, error: "A cropped image cannot be upscaled." };
       const image = product.images.find((i) => i.id === sourceFromBrowser.imageId);
@@ -152,11 +152,12 @@ export async function generateImage(
       }
       sourceSize = image;
     } else if (!imageTypesForCategory(product.categoryId).includes(type)) {
-      // The category comes from Shopify, not the browser. It may also have changed since the page was loaded.
+      // The category comes from the server, not the browser. It may also have changed since the page was loaded.
       return { ok: false, error: "This image type does not fit the product's category. Reload the page." };
     }
 
-    const source = await resolveSource(sourceFromBrowser, store.id, product);
+    const folder = productFolder(orgId, product.id);
+    const source = await resolveSource(sourceFromBrowser, folder, product);
     if (!source) return { ok: false, error: "Source image not found." };
     sourceImageUrl = source.previewUrl;
 
@@ -174,11 +175,10 @@ export async function generateImage(
     ({ path, size } = await generateAndUploadImage({
       source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,
-      storeId: store.id,
-      productId: product.id,
+      folder,
       categoryId: product.categoryId,
-      lifestyleStyle: store.lifestyle_style,
-      visualToneOfVoice: store.visual_tone_of_voice,
+      lifestyleStyle: settings.lifestyleStyle,
+      visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));
 
@@ -186,11 +186,11 @@ export async function generateImage(
     try {
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
-          (store_id, shopify_product_id, type, source_image_id, source_image_url, source_storage_path, source_crop,
-           storage_path, width, height, file_size)
+          (auth_org_id, instant_product_id, type, source_image_id, source_storage_path, source_crop, storage_path,
+           width, height, file_size)
         VALUES
-          (${store.id}, ${product.id}, ${type}, ${source.shopifyImageId}, ${source.shopifyImageUrl},
-           ${source.storagePath}, ${crop ? sql.json(crop) : null}, ${path}, ${size.width}, ${size.height}, ${size.fileSize})
+          (${orgId}, ${product.id}, ${type}, ${source.mediaId}, ${source.storagePath}, ${crop ? sql.json(crop) : null},
+           ${path}, ${size.width}, ${size.height}, ${size.fileSize})
         RETURNING id
       `;
       imageId = row.id;
@@ -225,38 +225,36 @@ type ResolvedSource = {
   photoroomImage: Blob;
   /** The link the dialog shows the source with, next to the generated image. */
   previewUrl: string;
-  /** Saved in generated_image: the Shopify columns for a Shopify source, the storage path for an upload. */
-  shopifyImageId: string | null;
-  shopifyImageUrl: string | null;
+  /** Saved in generated_image: the Instant media id for a product image, the storage path for an upload. */
+  mediaId: string | null;
   storagePath: string | null;
 };
 
-/** The shape of every path createSourceImageUpload makes: "{store_id}/{product number}/{uuid}.{ext}". */
-const SOURCE_PATH_PATTERN = /^\d+\/\d+\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
+/** The shape of every path createSourceImageUpload makes: "{org_id}/{product uuid}/{uuid}.{ext}". */
+const SOURCE_PATH_PATTERN = /^org_[A-Za-z0-9]+\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 
 /** Turns the browser's choice into links the server trusts. Returns null if the source does not belong to the product. */
 async function resolveSource(
   choice: SourceImageChoice,
-  storeId: string,
-  product: { id: string; images: { id: string; url: string }[] },
+  folder: string,
+  product: { images: { id: string; url: string }[] },
 ): Promise<ResolvedSource | null> {
-  if (choice.kind === "shopify") {
-    // Only the ID comes from the browser; the URL comes from Shopify.
+  if (choice.kind === "product-image") {
+    // Only the media id comes from the browser; the URL comes from Instant and is signed, so it is never saved.
     const image = product.images.find((i) => i.id === choice.imageId);
     if (!image) return null;
     return {
-      photoroomImage: await downloadShopifyImage(image.url),
+      photoroomImage: await downloadProductImage(image.url),
       previewUrl: image.url,
-      shopifyImageId: image.id,
-      shopifyImageUrl: image.url,
+      mediaId: image.id,
       storagePath: null,
     };
   }
 
-  // The folder is worked out here from auth() and Shopify, so a path into another store's folder is refused.
+  // The folder is worked out here from auth() and the product, so a path into another org's folder is refused.
   // The pattern also rules out tricks like "..".
   const path = choice.path;
-  if (!SOURCE_PATH_PATTERN.test(path) || !path.startsWith(`${storeId}/${productUrlId(product.id)}/`)) return null;
+  if (!SOURCE_PATH_PATTERN.test(path) || !path.startsWith(`${folder}/`)) return null;
 
   // Signing also checks that the file exists: a missing file gets no link.
   const previewUrl = (await createSignedSourceImageUrls([path])).get(path);
@@ -265,8 +263,7 @@ async function resolveSource(
   return {
     photoroomImage: await downloadSourceImage(path),
     previewUrl,
-    shopifyImageId: null,
-    shopifyImageUrl: null,
+    mediaId: null,
     storagePath: path,
   };
 }

@@ -12,7 +12,6 @@ import type { ImageType } from "@/lib/image-types";
 import type { PhotoroomResult } from "@/lib/photoroom/client";
 import { generateLifestyleImage, generateOnModel, generatePackshot, generateUpscale } from "@/lib/photoroom/generate";
 import { isLifestyleStyle, type LifestyleSettings } from "@/lib/photoroom/lifestyle-styles";
-import { productUrlId } from "@/lib/shopify/products";
 import { uploadGeneratedImage } from "@/lib/supabase/storage";
 import { UPSCALE_SLOW_MAX_SIDE, UPSCALE_TARGET_SIDE, upscalePlan } from "@/lib/upscale";
 
@@ -106,7 +105,7 @@ async function resizeToUpscaleTarget(result: PhotoroomResult): Promise<Photoroom
 }
 
 /**
- * Generates an image of `type` from `source` and uploads it to a new path under the store and product.
+ * Generates an image of `type` from `source` and uploads it to a new path in `folder`.
  * Returns the path and the stored file's size, which the image rules check. Saves no row: the caller does that, and
  * deletes the file again if it cannot.
  * Throws if Photoroom, writing the AI metadata or the upload fails, or Photoroom returns a file type the bucket does
@@ -116,8 +115,7 @@ async function resizeToUpscaleTarget(result: PhotoroomResult): Promise<Photoroom
 export async function generateAndUploadImage({
   source,
   type,
-  storeId,
-  productId,
+  folder,
   categoryId,
   lifestyleStyle,
   visualToneOfVoice,
@@ -125,15 +123,17 @@ export async function generateAndUploadImage({
 }: {
   source: Blob;
   type: ImageType;
-  storeId: string;
-  /** Full Shopify ID, e.g. "gid://shopify/Product/8123456789". */
-  productId: string;
-  /** The product's Shopify category, or null if it has none. */
+  /**
+   * "{owner}/{product}": the store and Shopify product number for a Shopify product, or the organization and
+   * Instant product id for an Instant product. The caller works it out on the server, never from the browser.
+   */
+  folder: string;
+  /** The product's category from Shopify's taxonomy (Instant uses the same ids), or null if it has none. */
   categoryId: string | null;
   /** As saved on the store. An id the code no longer knows counts as no style. */
   lifestyleStyle: string | null;
   visualToneOfVoice: string | null;
-  /** The source's size in pixels, from Shopify. Only used by upscale, which picks its passes from it. */
+  /** The source's size in pixels, from the shop. Only used by upscale, which picks its passes from it. */
   sourceSize?: { width: number | null; height: number | null };
 }): Promise<{ path: string; size: GeneratedImageSize }> {
   let result: PhotoroomResult;
@@ -155,12 +155,12 @@ export async function generateAndUploadImage({
   const extension = EXTENSIONS[contentType];
   if (!extension) throw new Error(`Photoroom returned an unsupported content type: ${result.contentType}`);
 
-  // The path starts with the store, and the random name means it cannot be guessed. A new name on every run also
+  // The path starts with the owner, and the random name means it cannot be guessed. A new name on every run also
   // means a browser or CDN can never show an older file that was cached under the same link.
-  const path = `${storeId}/${productUrlId(productId)}/${randomUUID()}.${extension}`;
+  const path = `${folder}/${randomUUID()}.${extension}`;
   // The tag goes in before the upload, so the stored file is the one that carries it.
   const data = await withAiGeneratedMetadata(result.data, contentType);
-  // Read from the file that is stored, so the size the rules check is the size that goes to Shopify.
+  // Read from the file that is stored, so the size the rules check is the size that goes to the shop.
   const { width, height } = await sharp(data).metadata();
   if (!width || !height) throw new Error(`Could not read the size of the generated ${contentType} file`);
   await uploadGeneratedImage(path, data, contentType);

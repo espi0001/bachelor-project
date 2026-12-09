@@ -55,7 +55,7 @@ const EXTRA_IMAGE_RULES: ImageRuleId[] = [
 ];
 const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = [...EXTRA_IMAGE_RULES, "no-alt-text"];
 
-// Rules that need an image's width and height, or its file size. Shopify can leave either out.
+// Rules that need an image's width and height, or its file size. The shop can leave either out.
 const DIMENSION_RULES: ImageRuleId[] = [
   "main-under-minimum",
   "main-over-maximum",

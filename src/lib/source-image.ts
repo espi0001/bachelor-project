@@ -1,5 +1,5 @@
 /**
- * The source image a generated image is made from: one of the product's Shopify images, or a file uploaded from the
+ * The source image a generated image is made from: one of the product's images, or a file uploaded from the
  * user's device, and optionally the part of it the AI uses. Shared by the generate dialog and the server actions.
  */
 
@@ -17,7 +17,7 @@ export const MIN_CROP_SIDE = 0.05;
  * Without `crop`, the whole image is used.
  */
 export type SourceImageChoice =
-  | { kind: "shopify"; imageId: string; crop?: CropArea }
+  | { kind: "product-image"; imageId: string; crop?: CropArea }
   | { kind: "upload"; path: string; crop?: CropArea };
 
 /** File extension per accepted content type. Matches allowed_mime_types on the "source-images" bucket. */
@@ -58,7 +58,7 @@ export function isSourceImageChoice(value: unknown): value is SourceImageChoice 
   if (typeof value !== "object" || value === null) return false;
   const choice = value as Record<string, unknown>;
   if (choice.crop !== undefined && !isCropArea(choice.crop)) return false;
-  if (choice.kind === "shopify") return typeof choice.imageId === "string";
+  if (choice.kind === "product-image") return typeof choice.imageId === "string";
   if (choice.kind === "upload") return typeof choice.path === "string";
   return false;
 }

@@ -38,9 +38,12 @@ export const IMAGES_PER_PRODUCT_IN_LIST = 50;
 
 const PRODUCT_GID_PREFIX = "gid://shopify/Product/";
 
-/** "gid://shopify/Product/8123456789" → "8123456789", the part we use in URLs. */
+/**
+ * "gid://shopify/Product/8123456789" → "8123456789", the part we use in URLs.
+ * An id without the prefix (an Instant UUID) is already the URL part and is returned as it is.
+ */
 export function productUrlId(productId: string): string {
-  return productId.slice(PRODUCT_GID_PREFIX.length);
+  return productId.startsWith(PRODUCT_GID_PREFIX) ? productId.slice(PRODUCT_GID_PREFIX.length) : productId;
 }
 
 /** "8123456789" → "gid://shopify/Product/8123456789". Returns null if the URL value isn't a plain number. */
