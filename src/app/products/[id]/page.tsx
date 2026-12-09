@@ -23,6 +23,7 @@ import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/shopify/products";
+import { ProductSkeleton } from "./product-skeleton";
 import { RequirementsPanel } from "./requirements-panel";
 
 export const metadata = {
@@ -33,7 +34,7 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
   return (
     <div className="">
       {/* With cacheComponents, params are request data and must be read inside Suspense. */}
-      <Suspense fallback={<p className="text-zinc-500">Loading product…</p>}>
+      <Suspense fallback={<ProductSkeleton />}>
         {params.then(({ id }) => (
           <ProductDetail urlId={id} />
         ))}

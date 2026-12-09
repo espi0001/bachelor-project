@@ -15,6 +15,7 @@ import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, createSignedSourceImageUrls } from "@/lib/supabase/storage";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 import { ApprovalGroups, type ApprovalGroup } from "./approval-groups";
+import { ApprovalSkeleton } from "./approval-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { awaitingApprovalCondition } from "@/lib/awaiting-approval";
 
@@ -33,7 +34,7 @@ export default function ApprovalPage() {
         fallback={
           <>
             <ApprovalHeader />
-            <p className="text-secondary dark:text-zinc-400">Loading…</p>
+            <ApprovalSkeleton />
           </>
         }
       >
