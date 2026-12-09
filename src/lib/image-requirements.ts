@@ -6,12 +6,23 @@ import type { ProductImage } from "@/lib/shopify/products";
 const MAIN_MIN_SIDE = imageRule("main-under-minimum").thresholds!.minSide!;
 const EXTRA_MIN_SIDE = imageRule("extra-under-minimum").thresholds!.minSide!;
 const MAX_PIXELS = imageRule("main-over-maximum").thresholds!.maxPixels!;
+const MAX_FILE_BYTES = imageRule("main-over-file-size").thresholds!.maxBytes!;
+const MAX_EXTRA_IMAGES = imageRule("too-many-extra-images").thresholds!.maxCount!;
 
 export type ImageIssue = {
   /** The catalog rule behind the issue. Match on this, not on `text`, which may be reworded. */
   ruleId: ImageRuleId;
   severity: "error" | "attention";
   text: string;
+};
+
+/** A generated file's size, saved on generated_image when it is generated. */
+export type GeneratedImageSize = {
+  /** Pixels. */
+  width: number;
+  height: number;
+  /** Bytes. */
+  fileSize: number;
 };
 
 export type ImageIssueOptions = {
@@ -24,6 +35,11 @@ function hasDimensions(image: ProductImage): image is ProductImage & { width: nu
 
 function shorterThan(width: number, height: number, side: number): boolean {
   return width < side || height < side;
+}
+
+/** False when Shopify gave no file size, so the file-size rules skip the image instead of passing it. */
+function isOverFileSize(image: ProductImage): boolean {
+  return image.fileSize !== null && image.fileSize > MAX_FILE_BYTES;
 }
 
 function lacksAlt(image: ProductImage): boolean {
@@ -56,6 +72,7 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
     if (shorterThan(main.width, main.height, MAIN_MIN_SIDE)) errors.push(issueFrom("main-under-minimum"));
     if (main.width * main.height > MAX_PIXELS) errors.push(issueFrom("main-over-maximum"));
   }
+  if (main && isOverFileSize(main)) attention.push(issueFrom("main-over-file-size"));
 
   let extraBelowMinimum = false;
   let extraAboveMaximum = false;
@@ -71,6 +88,8 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
 
   if (extraBelowMinimum) attention.push(issueFrom("extra-under-minimum"));
   if (extraAboveMaximum) attention.push(issueFrom("extra-over-maximum"));
+  if (extras.some(isOverFileSize)) attention.push(issueFrom("extra-over-file-size"));
+  if (extras.length > MAX_EXTRA_IMAGES) attention.push(issueFrom("too-many-extra-images"));
   if (images.some(lacksAlt)) attention.push(issueFrom("no-alt-text"));
   if (options.mediaHasNextPage) attention.push(issueFrom("scan-incomplete"));
 
@@ -97,12 +116,13 @@ export function issuesForImage(image: ProductImage, position: number): ImageIssu
       issues.push(issueFrom("extra-under-minimum"));
     }
   }
+  if (isOverFileSize(image)) issues.push(issueFrom(isMain ? "main-over-file-size" : "extra-over-file-size"));
   if (lacksAlt(image)) issues.push(issueFrom("no-alt-text"));
 
   return issues;
 }
 
-/** How many of the product's images break a rule on their own: size, pixel count or alt text. */
+/** How many of the product's images break a rule on their own: size, pixel count, file size or alt text. */
 export function imagesWithIssues(images: ProductImage[]): number {
   return images.filter((image, index) => issuesForImage(image, index).length > 0).length;
 }

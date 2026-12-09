@@ -10,6 +10,8 @@ import { after } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
+import { UpscaleImagesDialog } from "@/components/generate-form/upscale-images-dialog";
+import { imageRoleLabel } from "@/components/image-role-label";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
@@ -112,14 +114,18 @@ async function ProductDetail({ urlId }: { urlId: string }) {
             <Badge variant={productStatus.variant}>{productStatus.label}</Badge>
           </p>
         </div>
-        {/* Works without product images too: the source can be uploaded from the device (BA-150). */}
-        <GenerateImagesDialog
-          productUrlId={urlId}
-          productTitle={product.title}
-          imageTypes={imageTypesForCategory(product.categoryId)}
-          sourceImages={product.images}
-          lifestyleHint={LIFESTYLE_HINT}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Only the product's own images can be upscaled, so it is disabled when there are none. */}
+          <UpscaleImagesDialog productUrlId={urlId} productTitle={product.title} images={product.images} />
+          {/* Works without product images too: the source can be uploaded from the device (BA-150). */}
+          <GenerateImagesDialog
+            productUrlId={urlId}
+            productTitle={product.title}
+            imageTypes={imageTypesForCategory(product.categoryId)}
+            sourceImages={product.images}
+            lifestyleHint={LIFESTYLE_HINT}
+          />
+        </div>
       </div>
 
       {/* Images first on small screens: they are what the page is about. */}
@@ -153,7 +159,7 @@ async function ProductDetail({ urlId }: { urlId: string }) {
                       className="aspect-square w-full rounded-md border border-black/10 bg-zinc-100 object-contain dark:border-white/15 dark:bg-zinc-900"
                     />
                     <figcaption className="mt-2 text-sm text-zinc-500">
-                      Position {i + 1} ·{" "}
+                      {imageRoleLabel(i, imageCount)} ·{" "}
                       {image.width && image.height ? `${image.width} × ${image.height} px` : "size unknown"}
                     </figcaption>
                   </figure>

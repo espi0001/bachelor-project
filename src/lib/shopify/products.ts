@@ -12,6 +12,8 @@ export type ProductImage = {
   /** Pixels. Null when Shopify does not host the image, so the size is unknown. */
   width: number | null;
   height: number | null;
+  /** Bytes of the file the merchant uploaded. Null when Shopify does not report it. */
+  fileSize: number | null;
 };
 
 export type Product = {
@@ -73,6 +75,9 @@ const PRODUCT_FIELDS = /* GraphQL */ `
             width
             height
           }
+          originalSource {
+            fileSize
+          }
         }
       }
     }
@@ -117,6 +122,7 @@ type ProductNode = {
       id?: string;
       alt?: string | null;
       image?: { url: string; width: number | null; height: number | null } | null;
+      originalSource?: { fileSize: number | null } | null;
     }[];
   };
 };
@@ -148,6 +154,7 @@ function toProduct(node: ProductNode): Product {
               altText: media.alt ?? null,
               width: media.image.width,
               height: media.image.height,
+              fileSize: media.originalSource?.fileSize ?? null,
             },
           ]
         : [],

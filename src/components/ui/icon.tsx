@@ -1,6 +1,6 @@
 /**
  * Icons from the Figma icon set (Icons 174:1283), drawn inline so they take the text colour.
- * All are drawn on a 24x24 grid; `size` scales them without changing the drawing.
+ * All render on a 24x24 grid (crop is scaled up from 14x14); `size` scales them without changing the drawing.
  */
 
 import type { ReactNode, SVGProps } from "react";
@@ -182,6 +182,19 @@ const ICONS = {
       strokeLinejoin="round"
       stroke="currentColor"
     />
+  ),
+  // Exported on a 14x14 grid (icon/crop 572:2388), so it is scaled up to the 24x24 grid. The stroke is set so it
+  // draws 1.5 wide after scaling, like the other icons.
+  crop: (
+    <g transform="scale(1.7142857)">
+      <path
+        d="M3.5 1.16667V9.33333C3.5 9.64275 3.62292 9.9395 3.84171 10.1583C4.0605 10.3771 4.35725 10.5 4.66667 10.5H12.8333M10.5 12.8333V4.66667C10.5 4.35725 10.3771 4.0605 10.1583 3.84171C9.9395 3.62292 9.64275 3.5 9.33333 3.5H1.16667"
+        strokeWidth="0.875"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+    </g>
   ),
   delete: (
     <path

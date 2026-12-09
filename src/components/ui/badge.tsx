@@ -1,11 +1,11 @@
 /**
- * A status badge from the Figma style guide (Badge/Success 153:576, Badge/Error 153:579, Badge/Warning 153:582).
- * Shows a short status, e.g. whether an image meets the requirements.
+ * A badge from Figma (Badge/Success 153:576, Badge/Error 153:579, Badge/Warning 153:582, Badge · Cropped 572:2600).
+ * Shows a short status, e.g. whether an image meets the requirements, or a short fact, e.g. that an image is cropped.
  */
 
 import type { ReactNode } from "react";
 
-export const BADGE_VARIANTS = ["success", "error", "warning"] as const;
+export const BADGE_VARIANTS = ["success", "error", "warning", "info"] as const;
 export type BadgeVariant = (typeof BADGE_VARIANTS)[number];
 
 // The glyph is a text layer in Figma, not an icon, so it takes the font's size and colour.
@@ -13,11 +13,13 @@ export type BadgeVariant = (typeof BADGE_VARIANTS)[number];
 // (WCAG 1.4.1: colour must not be the only way to tell the variants apart).
 const VARIANTS: Record<
   BadgeVariant,
-  { classes: string; glyph: string; srLabel: string }
+  { classes: string; glyph: string | null; srLabel: string }
 > = {
   success: { classes: "bg-success text-success", glyph: "✓", srLabel: "Success:" },
   error: { classes: "bg-error text-error", glyph: "✕", srLabel: "Error:" },
   warning: { classes: "bg-warning text-warning", glyph: "!", srLabel: "Warning:" },
+  // A neutral fact, not a status, e.g. "Cropped" on a source image (Badge · Cropped 572:2600). No glyph in the design.
+  info: { classes: "bg-info text-info", glyph: null, srLabel: "Info:" },
 };
 
 type BadgeProps = {
@@ -32,7 +34,7 @@ export function Badge({ variant, children }: BadgeProps) {
     <span
       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md py-1 pr-2.5 pl-2 typography-label-sm ${classes}`}
     >
-      <span aria-hidden="true">{glyph}</span>
+      {glyph && <span aria-hidden="true">{glyph}</span>}
       <span className="sr-only">{srLabel}</span>
       {children}
     </span>

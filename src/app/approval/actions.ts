@@ -7,11 +7,16 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
+import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { isImageType } from "@/lib/image-types";
 import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
+import { getInstantProduct } from "@/lib/instant/products";
+import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
+import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
 
 export type ApprovalResult =
   | {
@@ -35,6 +40,8 @@ export type RegenerateResult =
       storagePath: string;
       /** When the new file was generated, so the card can update its date. */
       generatedAt: Date;
+      /** The new file's size, so the card can check it against the image rules again. */
+      size: GeneratedImageSize;
     }
   | { ok: false; error: string };
 
@@ -179,6 +186,8 @@ type ImageToRegenerate = {
   /** The Instant media id of a source from the product. */
   source_image_id: string | null;
   source_storage_path: string | null;
+  /** The part of the source the image was made from, or null for the whole image. Written by generateImage. */
+  source_crop: unknown;
 };
 
 /**
@@ -204,7 +213,7 @@ export async function regenerateImage(
   let image: ImageToRegenerate;
   try {
     const [row] = await sql<ImageToRegenerate[]>`
-      SELECT type, instant_product_id, source_image_id, source_storage_path
+      SELECT type, instant_product_id, source_image_id, source_storage_path, source_crop
       FROM generated_image
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
@@ -224,6 +233,26 @@ export async function regenerateImage(
 
   // The product's category is a field in Instant that the app does not read yet, so every type is allowed.
   const categoryId: string | null = null;
+  let sourceSize: { width: number | null; height: number | null } | undefined;
+  if (type === "upscale") {
+    // The row does not store the source's size, so it is read from Instant. The image may have been deleted there.
+    try {
+      const product = image.source_image_id ? await getInstantProduct(image.instant_product_id) : null;
+      const productImage = product?.images.find((i) => i.id === image.source_image_id);
+      if (!productImage) return { ok: false, error: "The original image is no longer available." };
+      const plan = upscalePlan(productImage.width, productImage.height);
+      if (!plan.ok) {
+        return {
+          ok: false,
+          error: `This image can no longer be upscaled: ${UPSCALE_BLOCK_LABELS[plan.block].toLowerCase()}.`,
+        };
+      }
+      sourceSize = productImage;
+    } catch (e) {
+      console.error(`Reading the source size for image ${imageId} failed:`, e);
+      return { ok: false, error: "The image could not be generated again. Try again." };
+    }
+  }
 
   // 4. Fetch the source. It is the one saved on the row, so it is not checked against the product again: the
   // product may even be deleted, as long as the file still exists.
@@ -239,6 +268,11 @@ export async function regenerateImage(
     } else {
       throw new Error("The row has no source"); // generated_image_one_source_check rules this out.
     }
+    // The same part of the source as the first time. Checked again, since the column has no constraint on its shape.
+    if (image.source_crop !== null) {
+      if (!isCropArea(image.source_crop)) throw new Error("The row has an invalid source_crop");
+      source = await cropImage(source, image.source_crop);
+    }
   } catch (e) {
     console.error(`Fetching the source of image ${imageId} failed:`, e);
     return { ok: false, error: "The original image is no longer available." };
@@ -246,8 +280,9 @@ export async function regenerateImage(
 
   // 5. Generate and save the new file next to the old one.
   let newPath: string;
+  let size: GeneratedImageSize;
   try {
-    newPath = await generateAndUploadImage({
+    ({ path: newPath, size } = await generateAndUploadImage({
       source,
       type,
       // The same folder as the first generation: "{org_id}/{product id}".
@@ -256,7 +291,8 @@ export async function regenerateImage(
       // Saved on the Shopify store row, which an Instant organization does not have.
       lifestyleStyle: null,
       visualToneOfVoice: null,
-    });
+      sourceSize,
+    }));
   } catch (e) {
     console.error(`Generating image ${imageId} again failed:`, e);
     if (e instanceof PhotoroomQuotaError) return { ok: false, error: PHOTOROOM_QUOTA_MESSAGE };
@@ -270,7 +306,8 @@ export async function regenerateImage(
   try {
     const [swapped] = await sql<{ generated_at: Date }[]>`
       UPDATE generated_image
-      SET storage_path = ${newPath}, status = 'draft', generated_at = now()
+      SET storage_path = ${newPath}, status = 'draft', generated_at = now(),
+          width = ${size.width}, height = ${size.height}, file_size = ${size.fileSize}
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
         AND status IN ('draft', 'rejected')
@@ -295,11 +332,11 @@ export async function regenerateImage(
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt };
+    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt, size };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt };
+    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt, size };
   }
 }
 

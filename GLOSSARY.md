@@ -18,11 +18,17 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Kildebillede** (`sourceImage`) – det billede, et genereret billede laves ud fra: ét af produktets billeder i Instant eller et billede uploadet fra brugerens enhed.
 *Undgå:* originalbillede, grundbillede, inputbillede
 
+**Referenceområde** (`crop`, UI: "reference area") – den del af kildebilledet, brugeren har beskåret til, og som AI'en genererer ud fra. Kildebilledet selv ændres ikke.
+*Undgå:* udsnit, crop-billede
+
 **Livsstilsbillede** (`lifestyleImage`) – et billede, der viser produktet i brug eller i et miljø. Tøj og accessories vises på en AI-model. I appen: "Lifestyle".
 *Undgå:* stemningsbillede, lifestyle-billede
 
 **Modelbillede** (`onModel`) – et billede af tøj eller accessories på en AI-model på en neutral, ensfarvet baggrund, ligesom et packshot. I appen: "On model".
 *Undgå:* studiebillede
+
+**Opskaleret billede** (`upscale`) – et af produktets billeder fra Shopify, gjort større med AI uden at blive ændret ellers, så det når kravet på 500 × 500 px. I appen: "Upscale".
+*Undgå:* forstørret billede, HD-billede
 
 **Packshot** (`packshot`) – et billede af produktet alene på en neutral baggrund.
 *Undgå:* produktbillede (dækker alle billedtyper), studiebillede

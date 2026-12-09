@@ -135,7 +135,7 @@ export async function productsNeedingCheck(
 
 /** The images of a stored check in the shape the image rules read. The URL is only set for the main image, from the list. */
 export function storedImagesForRules(check: StoredImageCheck, thumbnailUrl: string | null): ProductImage[] {
-  return check.images.map((image, i) => ({ ...image, url: i === 0 ? (thumbnailUrl ?? "") : "" }));
+  return check.images.map((image, i) => ({ ...image, url: i === 0 ? (thumbnailUrl ?? "") : "", fileSize: null }));
 }
 
 /** The organization's newest sync, or null if it never synced. */

@@ -87,6 +87,8 @@ export async function getProductImages(productId: string): Promise<ProductImage[
       altText: firstLocalizedText(media.fields.alt),
       width: media.width,
       height: media.height,
+      // The app does not read a file size from Instant yet, so the file size rules show it as unknown.
+      fileSize: null,
     }));
 }
 

@@ -1,13 +1,15 @@
 'use server';
 /**
- * Server actions for the generate dialog: create an upload link for a source image from the user's device, and
- * generate one image of an Instant product and save it in Supabase Storage with a row in generated_image.
+ * Server actions for the generate and upscale dialogs: create an upload link for a source image from the user's device,
+ * and generate or upscale one image of an Instant product and save it in Supabase Storage with a row in generated_image.
  */
 
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
+import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
@@ -17,6 +19,7 @@ import {
   isSourceImageContentType,
   SOURCE_IMAGE_EXTENSIONS,
   SOURCE_IMAGE_MAX_BYTES,
+  type CropArea,
   type SourceImageChoice,
 } from "@/lib/source-image";
 import {
@@ -26,6 +29,7 @@ import {
   deleteGeneratedImage,
   downloadSourceImage,
 } from "@/lib/supabase/storage";
+import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
 
 export type GenerateImageResult =
   | {
@@ -38,6 +42,10 @@ export type GenerateImageResult =
       storagePath: string;
       /** The source image it was generated from, shown next to it for comparison. */
       sourceImageUrl: string;
+      /** The part of the source the AI got, or null for the whole image. The card shows only that part. */
+      sourceCrop: CropArea | null;
+      /** The file's size, which the card checks against the image rules. */
+      size: GeneratedImageSize;
     }
   | { ok: false; error: string };
 
@@ -98,7 +106,8 @@ export async function createSourceImageUpload(
  * Generates one image and saves it. The browser only sends which product, which type and which source image.
  * The server checks access and resolves the source itself (a product image must be one of the product's images in
  * Instant, an upload must be in this org's folder for this product), because anything sent from the browser can be
- * changed.
+ * changed. With a crop, only that part of the source is sent to Photoroom. Upscale only takes a whole product image
+ * that upscalePlan allows.
  */
 export async function generateImage(
   productUrlIdFromBrowser: string,
@@ -112,8 +121,10 @@ export async function generateImage(
   if (!isSourceImageChoice(sourceFromBrowser)) return { ok: false, error: "Source image not found." };
 
   let path: string;
+  let size: GeneratedImageSize;
   let imageId: string;
   let sourceImageUrl: string;
+  let sourceCrop: CropArea | null;
   try {
     // 2. Who is asking? Instant reads the same organization from the session token.
     const { orgId } = await auth();
@@ -123,8 +134,23 @@ export async function generateImage(
     const product = await getInstantProduct(productId);
     if (!product) return { ok: false, error: "The product was not found in Instant." };
 
-    // The category comes from the server, not the browser. It may also have changed since the page was loaded.
-    if (!imageTypesForCategory(product.categoryId).includes(type)) {
+    // The size comes from Instant, not the browser, so it can be trusted to pick the passes.
+    let sourceSize: { width: number | null; height: number | null } | undefined;
+    if (type === "upscale") {
+      if (sourceFromBrowser.kind !== "product-image") {
+        return { ok: false, error: "Only images from the product can be upscaled." };
+      }
+      // The plan below is made from the whole image's size.
+      if (sourceFromBrowser.crop) return { ok: false, error: "A cropped image cannot be upscaled." };
+      const image = product.images.find((i) => i.id === sourceFromBrowser.imageId);
+      if (!image) return { ok: false, error: "Source image not found." };
+      const plan = upscalePlan(image.width, image.height);
+      if (!plan.ok) {
+        return { ok: false, error: `This image cannot be upscaled: ${UPSCALE_BLOCK_LABELS[plan.block].toLowerCase()}.` };
+      }
+      sourceSize = image;
+    } else if (!imageTypesForCategory(product.categoryId).includes(type)) {
+      // The category comes from the server, not the browser. It may also have changed since the page was loaded.
       return { ok: false, error: "This image type does not fit the product's category. Reload the page." };
     }
 
@@ -133,24 +159,38 @@ export async function generateImage(
     if (!source) return { ok: false, error: "Source image not found." };
     sourceImageUrl = source.previewUrl;
 
-    // 4. Generate and save the file. The lifestyle style and visual tone of voice live on the Shopify store row,
-    // which an Instant organization does not have, so they are left out until it is decided where they go.
-    path = await generateAndUploadImage({
-      source: source.photoroomImage,
+    // 4. Generate and save the file. Only the cropped part goes to Photoroom; the row keeps the whole source and the crop.
+    // Copied field by field, so nothing else the browser put in the object ends up in the database.
+    const crop: CropArea | null = sourceFromBrowser.crop
+      ? {
+          x: sourceFromBrowser.crop.x,
+          y: sourceFromBrowser.crop.y,
+          width: sourceFromBrowser.crop.width,
+          height: sourceFromBrowser.crop.height,
+        }
+      : null;
+    sourceCrop = crop;
+    // The lifestyle style and visual tone of voice live on the Shopify store row, which an Instant organization does
+    // not have, so they are left out until it is decided where they go.
+    ({ path, size } = await generateAndUploadImage({
+      source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,
       folder,
       categoryId: product.categoryId,
       lifestyleStyle: null,
       visualToneOfVoice: null,
-    });
+      sourceSize,
+    }));
 
     // 5. Save the row. If that fails, delete the file again so no file is left without a row.
     try {
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
-          (auth_org_id, instant_product_id, type, source_image_id, source_storage_path, storage_path)
+          (auth_org_id, instant_product_id, type, source_image_id, source_storage_path, source_crop, storage_path,
+           width, height, file_size)
         VALUES
-          (${orgId}, ${product.id}, ${type}, ${source.mediaId}, ${source.storagePath}, ${path})
+          (${orgId}, ${product.id}, ${type}, ${source.mediaId}, ${source.storagePath}, ${crop ? sql.json(crop) : null},
+           ${path}, ${size.width}, ${size.height}, ${size.fileSize})
         RETURNING id
       `;
       imageId = row.id;
@@ -173,7 +213,7 @@ export async function generateImage(
   try {
     const url = (await createSignedImageUrls([path])).get(path);
     if (!url) throw new Error(`No signed link returned for ${path}`);
-    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl };
+    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, sourceCrop, size };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
     return { ok: false, error: "The image was saved, but its preview could not be loaded." };

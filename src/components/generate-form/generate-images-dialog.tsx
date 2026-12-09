@@ -4,30 +4,30 @@
  * then approve or reject each one.
  */
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
 import { ApprovalCard, type ApprovalChange } from "@/components/approval-card";
+import {
+  DIALOG_CLASS_NAME,
+  estimateTimeLeft,
+  GenerateStatus,
+  StepList,
+  type DialogStatus,
+} from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
-import { ImageTypeOption, type SourcePreview } from "@/components/generate-form/image-type-option";
+import { ImageTypeOption } from "@/components/generate-form/image-type-option";
+import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
+import { withCropNote } from "@/lib/source-image";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPES, IMAGE_TYPE_LABELS, type ImageType } from "@/lib/image-types";
 import type { ProductImage } from "@/lib/shopify/products";
 
-type Status = "choosing" | "generating" | "approving";
 type Result = GenerateImageResult & { type: ImageType };
-
-const STEPS: { status: Status; label: string }[] = [
-  { status: "choosing", label: "Choose" },
-  { status: "generating", label: "Generate" },
-  { status: "approving", label: "Approve" },
-];
 
 export function GenerateImagesDialog({
   productUrlId,
@@ -62,9 +62,11 @@ export function GenerateImagesDialog({
     const first: PickedSource | null = sourceImages[0] ? { kind: "product-image", imageId: sourceImages[0].id } : null;
     return Object.fromEntries(IMAGE_TYPES.map((type) => [type, first])) as Record<ImageType, PickedSource | null>;
   });
-  const [status, setStatus] = useState<Status>("choosing");
-  // The type whose source is being chosen. While set, the source picker replaces the list of image types.
-  const [pickingFor, setPickingFor] = useState<ImageType | null>(null);
+  const [status, setStatus] = useState<DialogStatus>("choosing");
+  // The type whose source is being chosen, and whether its image is open in the crop view (which has its own title).
+  // While set, the source picker replaces the list of image types. One state, so leaving the picker always also
+  // leaves the crop view.
+  const [picker, setPicker] = useState<{ type: ImageType; isAdjusting: boolean } | null>(null);
   // The types being generated, fixed when Generate is clicked. Results arrive in the same order.
   const [queue, setQueue] = useState<ImageType[]>([]);
   const [results, setResults] = useState<Result[]>([]);
@@ -82,13 +84,16 @@ export function GenerateImagesDialog({
   /** What a type's source looks like in the dialog. Null if it has none, or its product image is gone. */
   function previewOf(source: PickedSource | null): SourcePreview | null {
     if (!source) return null;
-    if (source.kind === "upload") return { url: source.previewUrl, label: "From device", isLocal: true };
+    if (source.kind === "upload") {
+      return { url: source.previewUrl, label: withCropNote("From device", source.crop), isLocal: true, crop: source.crop };
+    }
     const image = sourceImages.find((i) => i.id === source.imageId);
-    return image ? { url: image.url, label: "From the product", isLocal: false } : null;
+    if (!image) return null;
+    return { url: image.url, label: withCropNote("From the product", source.crop), isLocal: false, crop: source.crop };
   }
 
   function open() {
-    setPickingFor(null);
+    setPicker(null);
     // Closing the dialog does not stop generating, so reopening it during a run shows that run's progress.
     // Otherwise start fresh. Images from earlier runs are saved and wait on /approval.
     if (!generating) {
@@ -106,7 +111,7 @@ export function GenerateImagesDialog({
 
   function openPicker(type: ImageType) {
     // flushSync renders the picker first, so focus can move to its title. Otherwise focus stays on a Change button that is gone.
-    flushSync(() => setPickingFor(type));
+    flushSync(() => setPicker({ type, isAdjusting: false }));
     titleRef.current?.focus();
   }
 
@@ -114,9 +119,18 @@ export function GenerateImagesDialog({
   function closePicker(type: ImageType, source?: PickedSource) {
     flushSync(() => {
       if (source) setSources((current) => ({ ...current, [type]: source }));
-      setPickingFor(null);
+      setPicker(null);
     });
     changeButtonRefs.current[type]?.focus();
+  }
+
+  /**
+   * Opens or leaves the crop view. flushSync renders the new view first, so focus can move: to the title when the crop
+   * view opens, and to the Adjust button (moved there by the picker) when it closes.
+   */
+  function changeAdjusting(type: ImageType, isAdjusting: boolean) {
+    flushSync(() => setPicker({ type, isAdjusting }));
+    if (isAdjusting) titleRef.current?.focus();
   }
 
   function toggle(type: ImageType, checked: boolean) {
@@ -142,7 +156,9 @@ export function GenerateImagesDialog({
           result = await generateImage(
             productUrlId,
             type,
-            source.kind === "upload" ? { kind: "upload", path: source.path } : source,
+            source.kind === "upload"
+              ? { kind: "upload", path: source.path, crop: source.crop }
+              : { kind: "product-image", imageId: source.imageId, crop: source.crop },
           );
         } catch {
           // The call itself failed (e.g. lost connection or the app was redeployed). Record it and carry on.
@@ -180,25 +196,10 @@ export function GenerateImagesDialog({
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
         // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
         onClose={() => {
-          setPickingFor(null);
+          setPicker(null);
           if (Object.values(changes).includes("uploaded")) router.refresh();
         }}
-        // Mobile: a full-screen drawer. h-dvh, not h-screen, so the footer is not hidden behind the browser's toolbar,
-        // and max-h/max-w-none because the browser's own dialog styles keep a margin to the window edge.
-        // sm and up: one fixed size for every step, so the dialog does not jump. The width keeps the approval cards side by side.
-        // open:flex, not flex: a plain display class would override the browser hiding the closed dialog.
-        // overflow-y-auto only matters on very low screens, where even the fixed parts do not fit.
-        //
-        // The drawer slides up on open and down on close, in CSS only: starting: gives the open position to slide from,
-        // and transition-discrete keeps the dialog on screen (display, overlay) until the slide down is done.
-        // Firefox does not support the overlay transition yet, so it closes without sliding. No slide with reduced motion.
-        className={[
-          "m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto bg-surface p-4 text-primary backdrop:bg-black/40 open:flex",
-          "sm:m-auto sm:h-[min(48rem,calc(100dvh-4rem))] sm:max-w-4xl sm:rounded-xl sm:p-8 sm:shadow-xl",
-          "max-sm:motion-safe:transition-[translate,display,overlay] max-sm:motion-safe:transition-discrete",
-          "max-sm:motion-safe:duration-300 max-sm:motion-safe:ease-[cubic-bezier(0.76,0,0.24,1)]",
-          "max-sm:not-open:translate-y-full max-sm:starting:open:translate-y-full",
-        ].join(" ")}
+        className={DIALOG_CLASS_NAME}
       >
         <div className="mb-3 flex shrink-0 items-start justify-between gap-4 sm:mb-4">
           {/* tabIndex -1 lets openPicker() move focus here; it is not a tab stop. */}
@@ -209,45 +210,33 @@ export function GenerateImagesDialog({
             // Smaller on mobile, so a long product name does not take three lines.
             className="typography-heading-section focus:outline-none sm:typography-heading-page"
           >
-            {pickingFor ? "Choose source image" : `Generate images for ${productTitle}`}
+            {picker
+              ? picker.isAdjusting
+                ? "Adjust reference area"
+                : "Choose source image"
+              : `Generate images for ${productTitle}`}
           </h2>
           <Button variant="tertiary" leadingIcon="close" onClick={close}>
             Close
           </Button>
         </div>
 
-        <ol aria-label="Steps" className="mb-4 flex shrink-0 flex-wrap gap-1.5 sm:mb-6 sm:gap-2">
-          {STEPS.map((step, i) => {
-            const isCurrent = step.status === status;
-            return (
-              <li
-                key={step.status}
-                aria-current={isCurrent ? "step" : undefined}
-                // Smaller on mobile, so all three steps fit on one line.
-                className={`rounded-full px-2.5 py-1 typography-label-sm sm:px-3 sm:typography-label ${
-                  isCurrent
-                    ? "bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "bg-subtle text-secondary"
-                }`}
-              >
-                {i + 1}&nbsp; {step.label}
-              </li>
-            );
-          })}
-        </ol>
+        <StepList current={status} />
 
-        {status === "choosing" && pickingFor && (
+        {status === "choosing" && picker && (
           <SourceImagePicker
             productUrlId={productUrlId}
-            typeLabel={IMAGE_TYPE_LABELS[pickingFor]}
+            typeLabel={IMAGE_TYPE_LABELS[picker.type]}
             images={sourceImages}
-            current={sources[pickingFor]}
-            onUse={(source) => closePicker(pickingFor, source)}
-            onBack={() => closePicker(pickingFor)}
+            current={sources[picker.type]}
+            isAdjusting={picker.isAdjusting}
+            onAdjustingChange={(isAdjusting) => changeAdjusting(picker.type, isAdjusting)}
+            onUse={(source) => closePicker(picker.type, source)}
+            onBack={() => closePicker(picker.type)}
           />
         )}
 
-        {status === "choosing" && !pickingFor && (
+        {status === "choosing" && !picker && (
           <DialogStep
             top={
               <>
@@ -358,19 +347,7 @@ export function GenerateImagesDialog({
                 const source = previewOf(sources[type]);
                 return (
                   <li key={type} className="flex items-center gap-4 rounded-lg border border-default p-3">
-                    {/* Empty alt: the text next to it says what the image is. */}
-                    {source ? (
-                      <Image
-                        src={source.url}
-                        alt=""
-                        width={56}
-                        height={56}
-                        unoptimized={source.isLocal}
-                        className="size-14 shrink-0 rounded-md bg-subtle object-contain"
-                      />
-                    ) : (
-                      <div aria-hidden="true" className="size-14 shrink-0 rounded-md bg-subtle" />
-                    )}
+                    <SourceThumbnail source={source} className="size-14" />
                     <div className="min-w-0 flex-1">
                       <p className="typography-label text-primary">{IMAGE_TYPE_LABELS[type]}</p>
                       <p className="typography-body-sm text-secondary">Source: {source?.label ?? "Unknown"}</p>
@@ -427,8 +404,10 @@ export function GenerateImagesDialog({
                         headingLevel="h3"
                         productTitle={productTitle}
                         originalUrl={result.sourceImageUrl}
+                        originalCrop={result.sourceCrop}
                         generatedUrl={result.imageUrl}
                         storagePath={result.storagePath}
+                        size={result.size}
                       />
                     ) : (
                       <div className="rounded-lg border border-default p-6">
@@ -447,20 +426,4 @@ export function GenerateImagesDialog({
       </dialog>
     </>
   );
-}
-
-/** The status at the end of a row in the generate step: done, failed, generating now, or waiting. */
-function GenerateStatus({ result, isCurrent }: { result: Result | undefined; isCurrent: boolean }) {
-  if (result?.ok) return <Badge variant="success">Done</Badge>;
-  if (result) return <Badge variant="error">Failed</Badge>;
-  if (isCurrent) return <Badge variant="warning">Generating …</Badge>;
-  return <span className="typography-body-sm text-secondary">In queue</span>;
-}
-
-/** Guesses the time left from the average time per image so far. Null when nothing is left. */
-function estimateTimeLeft(elapsedMs: number, done: number, total: number): string | null {
-  const left = total - done;
-  if (left === 0) return null;
-  const secondsLeft = (elapsedMs / done / 1000) * left;
-  return secondsLeft < 60 ? "less than a minute left" : `approx. ${Math.round(secondsLeft / 60)} min. left`;
 }

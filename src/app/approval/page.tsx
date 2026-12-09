@@ -1,6 +1,6 @@
 /**
- * Approval page: lists every generated image of the active organization's Instant products that is still a draft,
- * ready to approve or reject. Sending an approved image to Instant is not built yet.
+ * Approval page: lists every generated image of the active org that is still a draft, grouped by product and ready to
+ * approve or reject. Product names and source images come from Instant.
  */
 
 import Link from "next/link";
@@ -10,64 +10,99 @@ import { sql } from "@/lib/db";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
 import { getInstantMediaUrl } from "@/lib/instant/images";
 import { getInstantProductTitles } from "@/lib/instant/products";
+import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, createSignedSourceImageUrls } from "@/lib/supabase/storage";
-import { ApprovalCard } from "@/components/approval-card";
+import { ApprovalGroups, type ApprovalGroup } from "./approval-groups";
 import { PageHeader } from "@/components/page-header";
+import { awaitingApprovalCondition } from "@/lib/awaiting-approval";
 
 export const metadata = {
   title: "Approval",
 };
 
+const PAGE_TITLE = "Approve images";
+const NOTHING_SENT_TEXT = "Nothing is sent to the shop or feeds until you approve.";
+
 export default function ApprovalPage() {
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Approval" description="Approve or reject AI images before they go to your store." />
-      <Suspense fallback={<p className="text-secondary dark:text-zinc-400">Loading…</p>}>
+      {/* The header is inside Suspense because its description counts the images, which needs the database. */}
+      <Suspense
+        fallback={
+          <>
+            <ApprovalHeader />
+            <p className="text-secondary dark:text-zinc-400">Loading…</p>
+          </>
+        }
+      >
         <ApprovalContent />
       </Suspense>
     </div>
   );
 }
 
+/** The header has a count only when images were found; otherwise it just says what approving does. */
+function ApprovalHeader({ description = NOTHING_SENT_TEXT }: { description?: string }) {
+  return <PageHeader title={PAGE_TITLE} description={description} />;
+}
+
+function countLabel(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 type DraftImage = {
   id: string;
   instant_product_id: string;
   type: string;
-  /** The Instant media id of a source from the product. Its link is fetched fresh, since links expire. */
+  /** The Instant media id of a source from the product. Its link is fetched now, because Instant's links expire. */
   source_image_id: string | null;
   /** Set for a source uploaded from the device, in the "source-images" bucket. */
   source_storage_path: string | null;
+  /** The part of the source the AI got, or null for the whole image. Checked with isCropArea before it is used. */
+  source_crop: unknown;
   storage_path: string;
   /** When the file shown was generated; set again by Generate again. */
   generated_at: Date;
+  /** Null for an image generated before sizes were saved. */
+  width: number | null;
+  height: number | null;
+  file_size: number | null;
 };
 
 // auth() and the DB read are per request, so they must render inside Suspense (cacheComponents).
 async function ApprovalContent() {
   const { orgId } = await auth.protect();
   if (!orgId) {
-    return <p className="text-secondary dark:text-zinc-400">Select an organization first.</p>;
+    return (
+      <>
+        <ApprovalHeader />
+        <p className="text-secondary dark:text-zinc-400">Select an organization first.</p>
+      </>
+    );
   }
 
-  // Each Clerk organization only sees its own images. Only drafts for now: an approved image leaves the page until
-  // sending it to Instant is built, and then a failed send will come back here to be retried.
+  // Each Clerk organization only sees its own images.
   const drafts = await sql<DraftImage[]>`
-    SELECT id, instant_product_id, type, source_image_id, source_storage_path, storage_path, generated_at
-    FROM generated_image
-    WHERE auth_org_id = ${orgId}
-      AND status = 'draft'
-    ORDER BY created_at DESC
+    SELECT gi.id, gi.instant_product_id, gi.type, gi.source_image_id, gi.source_storage_path, gi.source_crop,
+           gi.storage_path, gi.generated_at, gi.width, gi.height, gi.file_size
+    FROM generated_image gi
+    WHERE gi.auth_org_id = ${orgId}
+      AND ${awaitingApprovalCondition()}
+    ORDER BY gi.created_at DESC
   `;
 
   if (drafts.length === 0) {
     return (
-      <p className="text-secondary">
-        No images are waiting for approval.{" "}
-        <Link href="/overview" className="underline">
-          Generate images from a product
-        </Link>
-        .
-      </p>
+      <>
+        <ApprovalHeader />
+        <p className="text-secondary">
+          No images are waiting for approval.{" "}
+          <Link href="/overview" className="underline">
+            Generate images from a product
+          </Link>
+          .
+        </p>
+      </>
     );
   }
 
@@ -81,28 +116,49 @@ async function ApprovalContent() {
     Promise.all(mediaIds.map(async (id) => [id, await getInstantMediaUrl(id)] as const)).then((pairs) => new Map(pairs)),
   ]);
 
+  // A Map keeps the order groups are first seen in, so the query's order (newest first) carries over to the groups,
+  // and to the images inside each group.
+  const groups = new Map<string, ApprovalGroup>();
+  for (const draft of drafts) {
+    let group = groups.get(draft.instant_product_id);
+    if (!group) {
+      const productTitle = titles.get(draft.instant_product_id) ?? null;
+      group = {
+        productId: draft.instant_product_id,
+        productTitle,
+        productHref: productTitle === null ? null : `/products/${draft.instant_product_id}`,
+        images: [],
+      };
+      groups.set(draft.instant_product_id, group);
+    }
+    group.images.push({
+      id: draft.id,
+      uploading: false,
+      uploadFailed: false,
+      // The type column is checked in the app, not the database, so an unknown value is shown as-is.
+      typeLabel: isImageType(draft.type) ? IMAGE_TYPE_LABELS[draft.type] : draft.type,
+      originalUrl:
+        (draft.source_image_id && mediaUrls.get(draft.source_image_id)) ??
+        (draft.source_storage_path && sourceUrls.get(draft.source_storage_path)) ??
+        null,
+      // The column has no constraint on its shape, so a value that is not a valid crop shows the whole image.
+      originalCrop: isCropArea(draft.source_crop) ? draft.source_crop : null,
+      generatedUrl: imageUrls.get(draft.storage_path) ?? null,
+      storagePath: draft.storage_path,
+      generatedAt: draft.generated_at,
+      // All three are set together, so one null means the size was never saved.
+      size:
+        draft.width !== null && draft.height !== null && draft.file_size !== null
+          ? { width: draft.width, height: draft.height, fileSize: draft.file_size }
+          : null,
+    });
+  }
+
   return (
-    <ul className="flex flex-col gap-4">
-      {drafts.map((draft) => (
-        <li key={draft.id}>
-          <ApprovalCard
-            imageId={draft.id}
-            uploading={false}
-            uploadFailed={false}
-            // The type column is checked in the app, not the database, so an unknown value is shown as-is.
-            typeLabel={isImageType(draft.type) ? IMAGE_TYPE_LABELS[draft.type] : draft.type}
-            productTitle={titles.get(draft.instant_product_id) ?? null}
-            originalUrl={
-              (draft.source_image_id && mediaUrls.get(draft.source_image_id)) ??
-              (draft.source_storage_path && sourceUrls.get(draft.source_storage_path)) ??
-              null
-            }
-            generatedUrl={imageUrls.get(draft.storage_path) ?? null}
-            storagePath={draft.storage_path}
-            generatedAt={draft.generated_at}
-          />
-        </li>
-      ))}
-    </ul>
+    <ApprovalGroups
+      title={PAGE_TITLE}
+      description={`${countLabel(drafts.length, "image", "images")} for ${countLabel(groups.size, "product", "products")} ${drafts.length === 1 ? "is" : "are"} waiting. ${NOTHING_SENT_TEXT}`}
+      groups={[...groups.values()]}
+    />
   );
 }

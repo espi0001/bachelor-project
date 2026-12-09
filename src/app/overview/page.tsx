@@ -1,12 +1,15 @@
 /**
  * Overview of the organization's product images: every product from Instant with the issues its last image check
- * found, search and filters, and "Sync with shop" to check new and changed products. Awaiting approval is still a sample.
+ * found, search, filters and column sorting, "Sync with shop" to check new and changed products, and how many
+ * generated images are awaiting approval.
  */
 
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { PageHeader } from "@/components/page-header";
 import { ProductCard } from "@/components/product-list/product-card";
+import { toSortableProduct } from "@/components/product-list/product-sort";
+import { countAwaitingApproval } from "@/lib/awaiting-approval";
 import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
 import { InstantApiError } from "@/lib/instant/client";
 import {
@@ -18,7 +21,6 @@ import {
 } from "@/lib/instant/image-check";
 import { listInstantProducts, type InstantProductSummary } from "@/lib/instant/products";
 import type { Product, ProductImage } from "@/lib/shopify/products";
-import { AWAITING_APPROVAL } from "./sample-figures";
 import { SearchableProductTable } from "./searchable-product-table";
 import { StatCard } from "./stat-card";
 import { SyncBar } from "./sync-bar";
@@ -52,7 +54,7 @@ export default function OverviewPage() {
 function imagesFor(product: InstantProductSummary, stored: ReturnType<typeof storedImagesForRules> | null) {
   if (stored) return { images: stored, issues: imageIssues(stored) };
   const mainImage: ProductImage[] = product.thumbnailUrl
-    ? [{ id: `${product.id}-main`, url: product.thumbnailUrl, altText: null, width: null, height: null }]
+    ? [{ id: `${product.id}-main`, url: product.thumbnailUrl, altText: null, width: null, height: null, fileSize: null }]
     : [];
   return { images: mainImage, issues: product.imageCount === 0 ? imageIssues([]) : [] };
 }
@@ -67,8 +69,9 @@ async function OverviewContent() {
   }
 
   let products: InstantProductSummary[];
+  let awaitingApproval: number;
   try {
-    products = await listInstantProducts();
+    [products, awaitingApproval] = await Promise.all([listInstantProducts(), countAwaitingApproval(orgId)]);
   } catch (e) {
     if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
@@ -124,11 +127,17 @@ async function OverviewContent() {
           detail="Fails an image requirement"
         />
         <StatCard label="Needs attention" value={String(attention)} detail="Does not disapprove the product" />
-        <StatCard label="Awaiting approval" {...AWAITING_APPROVAL} />
+        <StatCard
+          label="Awaiting approval"
+          value={String(awaitingApproval)}
+          detail="Generated images on the Approval page"
+        />
       </div>
       <SearchableProductTable
         products={reviewed.map(({ product, issues, checkNeed, imageCount }) => ({
-          title: product.title,
+          ...toSortableProduct(product, issues),
+          // An unchecked product only has its thumbnail in `images`, so the count comes from Instant's list.
+          imageCount,
           status: product.status,
           issues,
           card: (

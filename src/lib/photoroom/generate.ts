@@ -1,10 +1,11 @@
 /**
- * Generates product images with Photoroom, one function per image type.
+ * Generates product images with Photoroom, one function per image type, and upscales product images.
  */
 
 import "server-only";
 import { isApparel } from "@/lib/image-types";
 import { photoroomEdit, type PhotoroomResult } from "./client";
+import { UPSCALE_FACTOR, UPSCALE_SLOW_MAX_SIDE } from "@/lib/upscale";
 import { LIFESTYLE_STYLES, type LifestyleSettings } from "./lifestyle-styles";
 
 /**
@@ -44,6 +45,7 @@ export function generatePackshot(image: Blob): Promise<PhotoroomResult> {
   return photoroomEdit(image, {
     "ghostMannequin.mode": "ai.auto",
     "ghostMannequin.size": "PORTRAIT_HD_4_3",
+    outputSize: "1536x2048",
     "background.color": NEUTRAL_BACKGROUND_COLOR,
     padding: PACKSHOT_PADDING,
   });
@@ -67,6 +69,7 @@ const VIRTUAL_MODEL_OPTIONS = {
   "virtualModel.mode": "ai.auto",
   // Portrait 3:4, the same format as the packshot.
   "virtualModel.size": "PORTRAIT_HD_4_3",
+  outputSize: "1536x2048",
 };
 
 /**
@@ -111,6 +114,36 @@ function generateApparelLifestyleImage(image: Blob, lifestyle: LifestyleSettings
   const prompt = joinPrompt(style?.virtualModel.prompt, lifestyle.visualToneOfVoice);
   if (prompt) options["virtualModel.prompt"] = prompt;
   return photoroomEdit(image, options);
+}
+
+/**
+ * The upscale mode for an image whose longest side is `longestSide` px: "ai.slow" whenever it fits, since Photoroom
+ * says it gives better quality. upscalePlan only allows sources that fit slow, so only a second pass can be fast.
+ */
+function upscaleMode(longestSide: number): "ai.slow" | "ai.fast" {
+  return longestSide <= UPSCALE_SLOW_MAX_SIDE ? "ai.slow" : "ai.fast";
+}
+
+/**
+ * "Upscale" in our app: the source image unchanged, but 4 times larger per pass (see upscalePlan in src/lib/upscale.ts).
+ * `longestSide` is the source's longest side in px, from Shopify; it picks the mode for each pass.
+ * Photoroom removes the background by default, so it is turned off, as in Photoroom's own examples.
+ * Upscale is a preview feature: Photoroom may change it with two weeks' notice.
+ * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/preview-ai-upscale
+ */
+export async function generateUpscale(image: Blob, longestSide: number, passes: 1 | 2): Promise<PhotoroomResult> {
+  const optionsFor = (side: number) => ({
+    "upscale.mode": upscaleMode(side),
+    referenceBox: "originalImage",
+    removeBackground: "false",
+  });
+  let result = await photoroomEdit(image, optionsFor(longestSide));
+  if (passes === 2) {
+    // The second pass gets the first result, which is UPSCALE_FACTOR times larger.
+    const firstResult = new Blob([new Uint8Array(result.data)], { type: result.contentType });
+    result = await photoroomEdit(firstResult, optionsFor(longestSide * UPSCALE_FACTOR));
+  }
+  return result;
 }
 
 /**
