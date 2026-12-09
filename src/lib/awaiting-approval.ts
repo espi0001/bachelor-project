@@ -7,12 +7,11 @@ import "server-only";
 import { sql } from "@/lib/db";
 
 /**
- * SQL condition on `generated_image gi`: a draft. Sending approved images to Instant is not built yet, so an approved
- * image leaves the page; when it is, a failed send comes back here to be retried.
- * Use it inside a query that also filters on auth_org_id.
+ * SQL condition on `generated_image gi`: a draft, or approved but not yet in Instant (uploading now, or the upload
+ * failed). Use it inside a query that also filters on auth_org_id.
  */
 export function awaitingApprovalCondition() {
-  return sql`gi.status = 'draft'`;
+  return sql`(gi.status = 'draft' OR (gi.status = 'approved' AND gi.instant_media_id IS NULL))`;
 }
 
 /** How many images the approval page lists for the organization `orgId`. */

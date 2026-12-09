@@ -1,5 +1,5 @@
 /**
- * How long an upload to Shopify may run before it counts as crashed, shared by the approval actions and page.
+ * How long an upload to Instant may run before it counts as crashed, shared by the approval actions and page.
  */
 
 // A Postgres interval. Vercel stops a function after 300 seconds at most, so an upload that started

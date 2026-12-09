@@ -50,7 +50,7 @@ type ApprovalCardProps = {
   imageId: string;
   /** True while the image is being uploaded, e.g. started from another tab. Shows no buttons, since the server refuses them. */
   uploading?: boolean;
-  /** True if the image is approved but its upload to Shopify failed when the card was loaded. Shows Retry instead of Approve. */
+  /** True if the image is approved but its upload to Instant failed when the card was loaded. Shows Retry instead of Approve. */
   uploadFailed: boolean;
   /** Called after Approve, Retry, Reject, Undo or Generate again changed the image. */
   onChange?: (change: ApprovalChange) => void;
@@ -118,13 +118,12 @@ export function ApprovalCard({
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
   const generatedAlt = `Generated ${typeLabel.toLowerCase()} of ${productName}`;
-  // Shopify images go through the image optimizer. A signed Storage link expires, so it is not cached.
+  // Shopify images go through the image optimizer. Instant's and Storage's links are signed and expire, so they are not
+  // cached.
   const isOriginalUnoptimized = !originalUrl?.startsWith("https://cdn.shopify.com/");
   // The card keeps its own state, so a handled image stays visible with its result until the next page load.
   const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
   const isUploaded = state === "uploaded";
-  // False when approving only recorded the decision, because sending to the shop is not built yet.
-  const [isInShop, setIsInShop] = useState(true);
   const isRejected = state === "rejected";
   // Generate again swaps the file on the same row, so the card swaps the image instead of the parent re-rendering it.
   const [imageUrl, setImageUrl] = useState(generatedUrl);
@@ -164,10 +163,7 @@ export function ApprovalCard({
   }
 
   function handleUpload(result: ApprovalResult) {
-    if (result.ok) {
-      setIsInShop(result.sentToShop ?? true);
-      change("uploaded", "uploaded");
-    }
+    if (result.ok) change("uploaded", "uploaded");
     else if (result.uploadFailed) change("uploadFailed", "uploadFailed");
   }
 
@@ -286,11 +282,11 @@ export function ApprovalCard({
           {/* Announced when it changes, so screen reader users hear the result of the button they clicked. */}
           <div aria-live="polite">
             {bulkAction === "approve" ? (
-              <Badge variant="warning">Approving…</Badge>
+              <Badge variant="warning">Uploading…</Badge>
             ) : bulkAction === "reject" ? (
               <Badge variant="warning">Rejecting…</Badge>
             ) : isUploaded ? (
-              <Badge variant="success">{isInShop ? "Uploaded to Shopify" : "Approved"}</Badge>
+              <Badge variant="success">Uploaded</Badge>
             ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
             ) : uploading ? (

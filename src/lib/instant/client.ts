@@ -22,7 +22,8 @@ function getBaseUrl(): string {
 }
 
 /**
- * Sends a request to the Instant API and returns the JSON body.
+ * Sends a request to the Instant API and returns the JSON body (undefined for 204 No Content). A FormData body is
+ * sent as multipart, with the boundary fetch sets itself.
  * Instant reads the organization from the token, so the app never sends an organization id.
  * Throws InstantApiError if Instant answers with an error status.
  */
@@ -42,5 +43,7 @@ export async function instantFetch<T>(path: string, init?: RequestInit): Promise
   });
 
   if (!res.ok) throw new InstantApiError(res.status, await res.text());
+  // A DELETE can answer 204 without a body.
+  if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }

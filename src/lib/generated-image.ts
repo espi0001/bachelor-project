@@ -128,7 +128,7 @@ export async function generateAndUploadImage({
    * Instant product id for an Instant product. The caller works it out on the server, never from the browser.
    */
   folder: string;
-  /** The product's Shopify category, or null if it has none. */
+  /** The product's category from Shopify's taxonomy (Instant uses the same ids), or null if it has none. */
   categoryId: string | null;
   /** As saved on the store. An id the code no longer knows counts as no style. */
   lifestyleStyle: string | null;

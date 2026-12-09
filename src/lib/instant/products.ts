@@ -16,12 +16,19 @@ type LocalizedValues = Record<string, unknown> | unknown[];
 
 type InstantField = { values: LocalizedValues };
 
+/**
+ * The product's category: a reference to Shopify's Standard Product Taxonomy, per locale. Real products send the ids
+ * as plain strings, { "da": ["gid://shopify/TaxonomyCategory/ha-10-1-5-1"] }, while the API description's example has
+ * objects, [{ "id": "gid://…", "name": "…" }]. Both are read.
+ */
+type InstantCategoryField = { values: Record<string, unknown[]> | unknown[] };
+
 /** The parts of a product from GET /pim/products that the app reads. The real object has many more keys. */
 type InstantProduct = {
   id: string;
   handle: string;
   status: string;
-  fields: { name?: InstantField };
+  fields: { name?: InstantField; taxonomy_category?: InstantCategoryField };
   image_count: number;
   /** Signed link to the main image, valid for 30 minutes. Null when the product has no images. */
   thumbnail_url: string | null;
@@ -111,6 +118,21 @@ function titleOf(product: InstantProduct): string {
   return firstLocalizedText(product.fields.name) ?? product.handle;
 }
 
+/**
+ * The product's Shopify taxonomy id, the same value Shopify's own category had, so isApparel() reads it as before.
+ * Null when no category is set. A category is the same in every locale, so the first one with a value is used.
+ */
+function categoryOf(product: InstantProduct): string | null {
+  const values = product.fields.taxonomy_category?.values;
+  if (!values || Array.isArray(values)) return null;
+  for (const references of Object.values(values)) {
+    const first: unknown = Array.isArray(references) ? references[0] : undefined;
+    const id = typeof first === "object" && first !== null ? (first as { id?: unknown }).id : first;
+    if (typeof id === "string" && id !== "") return id;
+  }
+  return null;
+}
+
 function statusOf(product: InstantProduct): Product["status"] {
   // A workflow step of the catalog's own is not live in the shop, so it counts as a draft here.
   return STATUS_FROM_INSTANT[product.status] ?? "DRAFT";
@@ -122,8 +144,7 @@ function toProduct(product: InstantProduct, images: ProductImage[]): Product {
     title: titleOf(product),
     handle: product.handle,
     status: statusOf(product),
-    // The Google category is a field in Instant. Not read yet.
-    categoryId: null,
+    categoryId: categoryOf(product),
     images,
     // The media route returns every image in one response.
     mediaHasNextPage: false,
@@ -193,4 +214,37 @@ export async function getInstantProductTitles(productIds: string[]): Promise<Map
     }
   });
   return new Map(titles.filter((entry) => entry !== null));
+}
+
+/**
+ * One product's name and the locales its catalog writes text in, read from the locales of its name. Null when the
+ * product does not exist in the organization (404). Used to write alt text in the catalog's own locales.
+ */
+export async function getInstantProductNameAndLocales(
+  productId: string,
+): Promise<{ title: string; locales: string[] } | null> {
+  if (!isInstantProductId(productId)) return null;
+  try {
+    const { data } = await instantFetch<{ data: InstantProduct }>(`/pim/products/${productId}`);
+    const values = data.fields.name?.values;
+    return { title: titleOf(data), locales: values && !Array.isArray(values) ? Object.keys(values) : [] };
+  } catch (e) {
+    if (e instanceof InstantApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+/**
+ * Only a product's category, without its images: one request instead of two. Null when the product does not exist in
+ * the organization (404); `categoryId` is null when it exists but has no category.
+ */
+export async function getInstantProductCategory(productId: string): Promise<{ categoryId: string | null } | null> {
+  if (!isInstantProductId(productId)) return null;
+  try {
+    const { data } = await instantFetch<{ data: InstantProduct }>(`/pim/products/${productId}`);
+    return { categoryId: categoryOf(data) };
+  } catch (e) {
+    if (e instanceof InstantApiError && e.status === 404) return null;
+    throw e;
+  }
 }

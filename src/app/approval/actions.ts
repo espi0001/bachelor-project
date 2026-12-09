@@ -1,8 +1,8 @@
 'use server';
 /**
- * Server actions for the approval card: approve a draft image, reject it, undo a rejection, or generate it again.
- * Every query matches only images of the active Clerk organization. Sending an approved image to Instant is not built
- * yet, so approving only records the decision.
+ * Server actions for the approval card: approve a draft image and upload it to its product in Instant, retry a failed
+ * upload, reject an image, undo a rejection, or generate the image again. Every query matches only images of the
+ * active Clerk organization.
  */
 
 import { auth } from "@clerk/nextjs/server";
@@ -11,20 +11,33 @@ import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
-import { isImageType } from "@/lib/image-types";
+import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
 import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
-import { getInstantProduct } from "@/lib/instant/products";
+import {
+  attachMediaToProduct,
+  detachMediaFromProduct,
+  instantMediaProblem,
+  setMediaAltText,
+  uploadMedia,
+} from "@/lib/instant/media";
+import {
+  getInstantProduct,
+  getInstantProductCategory,
+  getInstantProductNameAndLocales,
+} from "@/lib/instant/products";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isCropArea } from "@/lib/source-image";
-import { createSignedImageUrls, deleteGeneratedImage, downloadSourceImage } from "@/lib/supabase/storage";
+import {
+  createSignedImageUrls,
+  deleteGeneratedImage,
+  downloadGeneratedImage,
+  downloadSourceImage,
+} from "@/lib/supabase/storage";
 import { UPSCALE_BLOCK_LABELS, upscalePlan } from "@/lib/upscale";
+import { UPLOAD_TIMEOUT } from "./upload-timeout";
 
 export type ApprovalResult =
-  | {
-      ok: true;
-      /** True when an approved image is in the shop. False while sending to Instant is not built. */
-      sentToShop?: boolean;
-    }
+  | { ok: true }
   | {
       ok: false;
       error: string;
@@ -61,9 +74,15 @@ function isImageId(value: string): boolean {
   return /^\d+$/.test(value);
 }
 
+/** What uploading an image needs to know about it. */
+type ImageToUpload = {
+  instant_product_id: string;
+  type: string;
+  storage_path: string;
+};
+
 /**
- * Approves a draft image. Only records the decision: sending the image to Instant comes with step 4 of the
- * migration, and needs Instant's confirmation that the app may write to the organization.
+ * Approves a draft image and uploads it to its product in Instant.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
 export async function approveImage(imageIdFromBrowser: string, shownPathFromBrowser: string): Promise<ApprovalResult> {
@@ -72,40 +91,195 @@ export async function approveImage(imageIdFromBrowser: string, shownPathFromBrow
   if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
   const shownPath = String(shownPathFromBrowser);
 
-  try {
-    // 2. Who is asking?
-    const { orgId } = await auth();
-    if (!orgId) return { ok: false, error: "Select an organization first." };
+  // 2. Who is asking?
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    // 3. One statement checks access and updates. Only a draft matches, so a double click approves once, and the
-    // path check makes sure the approved file is the one the user saw.
-    const updated = await sql<{ id: string }[]>`
+  // 3. Approve and mark the upload as started. Only one request can move an image out of 'draft', so a double
+  // click or a second tab cannot upload the same image twice. The path check makes sure the file uploaded is the one
+  // the user approved.
+  let image: ImageToUpload;
+  try {
+    const [approved] = await sql<ImageToUpload[]>`
       UPDATE generated_image
-      SET status = 'approved'
+      SET status = 'approved', upload_started_at = now()
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
         AND status = 'draft'
         AND storage_path = ${shownPath}
-      RETURNING id
+      RETURNING instant_product_id, type, storage_path
     `;
-    if (updated.length === 0) return { ok: false, error: STALE_IMAGE_ERROR };
+    if (!approved) return { ok: false, error: STALE_IMAGE_ERROR };
+    image = approved;
   } catch (e) {
     console.error(`Approving image ${imageId} failed:`, e);
     return { ok: false, error: "The image could not be approved. Try again." };
   }
 
+  // 4. Upload. From here on the image is approved, whatever happens to the upload.
   // No refresh(): the card shows the result itself and stays until the next page load.
-  return { ok: true, sentToShop: false };
+  return uploadToInstant(imageId, orgId, image);
 }
 
-/** Sends an approved image again after a failed send. Kept for the card's Retry button until sending is built. */
+/** Uploads an approved image again after a failed upload. */
 export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalResult> {
-  console.warn(`Retry was called for image ${String(imageIdFromBrowser)}, but sending to Instant is not built yet.`);
-  return { ok: false, error: "Sending approved images to Instant is not built yet." };
+  // 1. Validate input from the browser.
+  const imageId = String(imageIdFromBrowser);
+  if (!isImageId(imageId)) return { ok: false, error: "Invalid image." };
+
+  // 2. Who is asking?
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Select an organization first." };
+
+  // 3. Mark the upload as started, if the image is approved, not uploaded, and not being uploaded right now (or that
+  // upload crashed). One statement checks and claims, so two retries at once cannot both upload.
+  let image: ImageToUpload;
+  try {
+    const [failed] = await sql<ImageToUpload[]>`
+      UPDATE generated_image
+      SET upload_started_at = now()
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+        AND status = 'approved'
+        AND instant_media_id IS NULL
+        AND (upload_started_at IS NULL OR upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
+      RETURNING instant_product_id, type, storage_path
+    `;
+    if (!failed) {
+      return { ok: false, error: "The image was not found, is being uploaded, or has already been uploaded." };
+    }
+    image = failed;
+  } catch (e) {
+    console.error(`Starting the retry of image ${imageId} failed:`, e);
+    return { ok: false, error: "The upload could not be retried. Try again." };
+  }
+
+  // 4. Upload. No refresh(): the card shows the result itself and stays until the next page load.
+  return uploadToInstant(imageId, orgId, image);
+}
+
+/** Uploads a claimed image and records the result. Clears the "upload started" mark if nothing reached Instant. */
+async function uploadToInstant(imageId: string, orgId: string, image: ImageToUpload): Promise<ApprovalResult> {
+  // 1. Upload. If it fails, nothing is attached in Instant, so the image can be retried or rejected straight away.
+  const sent = await sendToInstant(imageId, image);
+  if (!sent.ok) {
+    await releaseUpload(imageId, orgId);
+    return sent;
+  }
+
+  // 2. Record the upload.
+  return recordUpload(imageId, orgId, image, sent.mediaId);
+}
+
+/** Checks the file, uploads it to the media library and attaches it to the product. */
+async function sendToInstant(
+  imageId: string,
+  image: ImageToUpload,
+): Promise<{ ok: true; mediaId: string } | Extract<ApprovalResult, { ok: false }>> {
+  try {
+    // Also checks that the product still exists: Instant answers 404 for a deleted one, or another org's.
+    const [product, file] = await Promise.all([
+      getInstantProductNameAndLocales(image.instant_product_id),
+      downloadGeneratedImage(image.storage_path),
+    ]);
+    if (!product) return { ok: false, error: "Approved, but the product no longer exists in Instant.", uploadFailed: true };
+
+    // Instant refuses some files Photoroom can make (AVIF, or an upscale over 10 MB). Said plainly, since a retry
+    // cannot fix it.
+    const problem = instantMediaProblem(file);
+    if (problem) return { ok: false, error: `Approved, but not uploaded. ${problem}`, uploadFailed: true };
+
+    const filename = image.storage_path.split("/").at(-1) ?? "generated-image";
+    const mediaId = await uploadMedia(file, filename);
+
+    try {
+      await attachMediaToProduct(image.instant_product_id, mediaId);
+    } catch (e) {
+      // The file is in the media library, but not on the product. A retry uploads a new copy; this one is unused.
+      console.error(`Media ${mediaId} for image ${imageId} was uploaded, but attaching it failed:`, e);
+      throw e;
+    }
+
+    // The alt text says the image is AI-generated, so shoppers and screen reader users can tell. Written in the
+    // locales of the product's name, since the catalog decides which locales exist. The image is already on the
+    // product, so a failure here is only logged: Retry would upload a second copy just to fix the text.
+    const typeLabel = isImageType(image.type) ? IMAGE_TYPE_ALT_TEXTS[image.type] : image.type;
+    try {
+      await setMediaAltText(mediaId, product.locales, `${typeLabel} of ${product.title}. Generated with AI.`);
+    } catch (e) {
+      console.error(`Image ${imageId} is on the product as ${mediaId}, but setting its alt text failed:`, e);
+    }
+    return { ok: true, mediaId };
+  } catch (e) {
+    console.error(`Uploading image ${imageId} to Instant failed:`, e);
+    return { ok: false, error: "Approved, but the upload to Instant failed.", uploadFailed: true };
+  }
+}
+
+/** Saves the media id. If that fails, detaches the image again, so Instant never has one the app does not know. */
+async function recordUpload(
+  imageId: string,
+  orgId: string,
+  image: ImageToUpload,
+  mediaId: string,
+): Promise<ApprovalResult> {
+  try {
+    const updated = await sql`
+      UPDATE generated_image
+      SET instant_media_id = ${mediaId}, uploaded_at = now(), upload_started_at = NULL
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+    `;
+    // Should not happen, since the caller claimed this row. Treated like a failed save rather than ignored.
+    if (updated.count === 0) throw new Error(`No row matched image ${imageId} in org ${orgId}`);
+    return { ok: true };
+  } catch (e) {
+    console.error(`Image ${imageId} is in Instant as ${mediaId}, but saving that failed:`, e);
+  }
+
+  try {
+    await detachMediaFromProduct(image.instant_product_id, mediaId);
+  } catch (e) {
+    // Now Instant has an image the database does not know about. Keep the "upload started" mark, so Retry and
+    // Reject stay blocked until UPLOAD_TIMEOUT has passed, giving someone time to remove it by hand.
+    console.error(
+      `Could not detach ${mediaId} from ${image.instant_product_id} either. Remove it in Instant before retrying image ${imageId}:`,
+      e,
+    );
+    return {
+      ok: false,
+      error: "The image is in Instant, but saving that failed. Remove it in Instant before retrying.",
+      uploadFailed: true,
+    };
+  }
+
+  // Back to "approved, not uploaded", which is now true, so it can be retried straight away.
+  await releaseUpload(imageId, orgId);
+  return {
+    ok: false,
+    error: "The upload could not be saved, so it was removed from the product again. Try again.",
+    uploadFailed: true,
+  };
+}
+
+/** Clears the "upload started" mark, so the image can be retried or rejected at once. */
+async function releaseUpload(imageId: string, orgId: string): Promise<void> {
+  try {
+    await sql`
+      UPDATE generated_image
+      SET upload_started_at = NULL
+      WHERE id = ${imageId}
+        AND auth_org_id = ${orgId}
+    `;
+  } catch (e) {
+    console.error(`Could not clear upload_started_at on image ${imageId}. It can be retried after ${UPLOAD_TIMEOUT}:`, e);
+  }
 }
 
 /**
- * Rejects a draft image. The file stays in Storage, so the decision can be looked up later.
+ * Rejects a draft image, or an approved image whose upload failed (it is not in Instant, so nothing needs undoing).
+ * An image that is being uploaded cannot be rejected: it may be in Instant a few seconds later.
+ * The file stays in Storage, so the decision can be looked up later.
  * The image ID comes from the browser, so the update only matches an image of the org.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
  */
@@ -120,14 +294,23 @@ export async function rejectImage(imageIdFromBrowser: string, shownPathFromBrows
     const { orgId } = await auth();
     if (!orgId) return { ok: false, error: "Select an organization first." };
 
-    // 3. One statement checks access and updates, so nothing can change in between.
+    // 3. One statement checks access and updates, so nothing can change in between. An image that is already in
+    // Instant, or being uploaded, cannot be rejected here. A crashed upload's mark is cleared, because only approved
+    // images may have one.
     const updated = await sql<{ id: string }[]>`
       UPDATE generated_image
-      SET status = 'rejected'
+      SET status = 'rejected', upload_started_at = NULL
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
         AND storage_path = ${shownPath}
-        AND status = 'draft'
+        AND (
+          status = 'draft'
+          OR (
+            status = 'approved'
+            AND instant_media_id IS NULL
+            AND (upload_started_at IS NULL OR upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
+          )
+        )
       RETURNING id
     `;
 
@@ -233,8 +416,9 @@ export async function regenerateImage(
   const type = image.type;
   if (!isImageType(type)) return { ok: false, error: "This image type can no longer be generated." };
 
-  // The product's category is a field in Instant that the app does not read yet, so every type is allowed.
-  const categoryId: string | null = null;
+  // Read from Instant now, since the category may have changed. Packshots and upscales fit every category, so they
+  // skip the call. A deleted product has no category, so its lifestyle image is made without a model.
+  let categoryId: string | null = null;
   let sourceSize: { width: number | null; height: number | null } | undefined;
   if (type === "upscale") {
     // The row does not store the source's size, so it is read from Instant. The image may have been deleted there.
@@ -252,6 +436,17 @@ export async function regenerateImage(
       sourceSize = productImage;
     } catch (e) {
       console.error(`Reading the source size for image ${imageId} failed:`, e);
+      return { ok: false, error: "The image could not be generated again. Try again." };
+    }
+  } else if (type !== "packshot") {
+    try {
+      const product = await getInstantProductCategory(image.instant_product_id);
+      if (product && !imageTypesForCategory(product.categoryId).includes(type)) {
+        return { ok: false, error: "This image type no longer fits the product's category." };
+      }
+      categoryId = product?.categoryId ?? null;
+    } catch (e) {
+      console.error(`Reading the category for image ${imageId} failed:`, e);
       return { ok: false, error: "The image could not be generated again. Try again." };
     }
   }

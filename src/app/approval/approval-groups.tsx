@@ -55,7 +55,7 @@ type ApprovalGroupsProps = {
 type BulkKind = "approve" | "reject";
 
 const DELETED_PRODUCT_TITLE = "Deleted product";
-/** The shop will be called once per approved image (step 4), so a few at a time keeps a long selection from hitting its rate limit. */
+/** Instant is called once per approved image, so a few at a time keeps a long selection from hitting its rate limit. */
 const BULK_CONCURRENCY = 3;
 const NOTHING_SELECTED_ID = "approval-nothing-selected";
 const NOTHING_TO_APPROVE_ID = "approval-nothing-to-approve";

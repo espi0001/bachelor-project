@@ -107,6 +107,13 @@ async function createSignedUrls(bucketName: string, paths: string[], expiresIn: 
   return urls;
 }
 
+/** Downloads a generated image, e.g. to send it to the shop when it is approved. Throws if the file is missing or Storage fails. */
+export async function downloadGeneratedImage(path: string): Promise<Blob> {
+  const { data, error } = await bucket(GENERATED_IMAGES_BUCKET).download(path);
+  if (error) throw new Error(`Downloading ${path} from Storage failed: ${error.message}`);
+  return data;
+}
+
 /** Downloads an uploaded source image. Throws if the file is missing or Storage fails. */
 export async function downloadSourceImage(path: string): Promise<Blob> {
   const { data, error } = await bucket(SOURCE_IMAGES_BUCKET).download(path);

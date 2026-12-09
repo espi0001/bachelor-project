@@ -1,6 +1,7 @@
 /**
- * Approval page: lists every generated image of the active org that is still a draft, grouped by product and ready to
- * approve or reject. Product names and source images come from Instant.
+ * Approval page: lists every generated image of the active org that is still a draft, or approved but not yet uploaded
+ * to Instant, grouped by product and ready to approve, retry or reject. Product names and source images come from
+ * Instant.
  */
 
 import Link from "next/link";
@@ -12,6 +13,7 @@ import { getInstantMediaUrl } from "@/lib/instant/images";
 import { getInstantProductTitles } from "@/lib/instant/products";
 import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, createSignedSourceImageUrls } from "@/lib/supabase/storage";
+import { UPLOAD_TIMEOUT } from "./upload-timeout";
 import { ApprovalGroups, type ApprovalGroup } from "./approval-groups";
 import { PageHeader } from "@/components/page-header";
 import { awaitingApprovalCondition } from "@/lib/awaiting-approval";
@@ -63,6 +65,10 @@ type DraftImage = {
   storage_path: string;
   /** When the file shown was generated; set again by Generate again. */
   generated_at: Date;
+  /** True for an approved image that is being uploaded to Instant right now. */
+  uploading: boolean;
+  /** True for an approved image whose upload to Instant failed (or crashed). */
+  upload_failed: boolean;
   /** Null for an image generated before sizes were saved. */
   width: number | null;
   height: number | null;
@@ -81,14 +87,20 @@ async function ApprovalContent() {
     );
   }
 
-  // Each Clerk organization only sees its own images.
+  // Each Clerk organization only sees its own images. An approved image without a media id is uploading (started less
+  // than UPLOAD_TIMEOUT ago) or failed; it stays here until it is in Instant or rejected. Failed uploads come first, so
+  // they are not missed below a long list of drafts.
   const drafts = await sql<DraftImage[]>`
     SELECT gi.id, gi.instant_product_id, gi.type, gi.source_image_id, gi.source_storage_path, gi.source_crop,
-           gi.storage_path, gi.generated_at, gi.width, gi.height, gi.file_size
+           gi.storage_path, gi.generated_at, gi.width, gi.height, gi.file_size, uploading,
+           gi.status = 'approved' AND NOT uploading AS upload_failed
     FROM generated_image gi
+    CROSS JOIN LATERAL (
+      SELECT coalesce(gi.upload_started_at > now() - ${UPLOAD_TIMEOUT}::interval, false) AS uploading
+    ) u
     WHERE gi.auth_org_id = ${orgId}
       AND ${awaitingApprovalCondition()}
-    ORDER BY gi.created_at DESC
+    ORDER BY upload_failed DESC, gi.created_at DESC
   `;
 
   if (drafts.length === 0) {
@@ -116,8 +128,8 @@ async function ApprovalContent() {
     Promise.all(mediaIds.map(async (id) => [id, await getInstantMediaUrl(id)] as const)).then((pairs) => new Map(pairs)),
   ]);
 
-  // A Map keeps the order groups are first seen in, so the query's order (newest first) carries over to the groups,
-  // and to the images inside each group.
+  // A Map keeps the order groups are first seen in, so the query's order (failed uploads first) carries over to the
+  // groups, and to the images inside each group.
   const groups = new Map<string, ApprovalGroup>();
   for (const draft of drafts) {
     let group = groups.get(draft.instant_product_id);
@@ -133,8 +145,8 @@ async function ApprovalContent() {
     }
     group.images.push({
       id: draft.id,
-      uploading: false,
-      uploadFailed: false,
+      uploading: draft.uploading,
+      uploadFailed: draft.upload_failed,
       // The type column is checked in the app, not the database, so an unknown value is shown as-is.
       typeLabel: isImageType(draft.type) ? IMAGE_TYPE_LABELS[draft.type] : draft.type,
       originalUrl:
