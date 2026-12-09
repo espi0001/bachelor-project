@@ -7,6 +7,7 @@
 import { useImperativeHandle, useState, type Ref } from "react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { generatedImageStatus } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
@@ -219,7 +220,7 @@ export function ApprovalCard({
     // in a dialog, so it lays itself out by the space it gets. A container query only applies to the
     // container's children, so the wrapper is the container and the article inside it changes layout.
     <div className="@container">
-      <article className="flex flex-col gap-4 rounded-lg border border-default bg-surface p-5 @3xl:flex-row @3xl:items-center">
+      <Card as="article" className="flex flex-col gap-4 p-5 @3xl:flex-row @3xl:items-center">
         {selection && (
           <Checkbox
             checked={selection.checked}
@@ -359,7 +360,7 @@ export function ApprovalCard({
             />
           </div>
         )}
-      </article>
+      </Card>
     </div>
   );
 }

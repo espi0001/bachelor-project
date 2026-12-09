@@ -21,6 +21,7 @@ import {
 } from "@/lib/instant/image-check";
 import { listInstantProducts, type InstantProductSummary } from "@/lib/instant/products";
 import type { Product, ProductImage } from "@/lib/shopify/products";
+import { OverviewSkeleton } from "./overview-skeleton";
 import { SearchableProductTable } from "./searchable-product-table";
 import { StatCard } from "./stat-card";
 import { SyncBar } from "./sync-bar";
@@ -40,7 +41,7 @@ export default function OverviewPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Overview" description="Each product image is checked against published requirements." />
-      <Suspense fallback={<p className="text-secondary">Loading overview…</p>}>
+      <Suspense fallback={<OverviewSkeleton />}>
         <OverviewContent />
       </Suspense>
     </div>
