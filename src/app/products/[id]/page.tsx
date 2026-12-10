@@ -1,6 +1,6 @@
 /**
  * Product page: shows one product from the active org's Instant catalog, its images with each image's issues, and
- * which image requirements the product meets. Lets the user choose the main image. Saves the images as the image check.
+ * which image requirements the product meets, with a fix for the main image. Saves the images as the image check.
  */
 
 import Image from "next/image";
@@ -24,7 +24,7 @@ import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organi
 import { productHref, productIdFromSlug } from "@/lib/product-url";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/product";
-import { ChooseMainImageButton } from "./choose-main-image-button";
+import { MainImageFixDialog } from "./main-image-fix-dialog";
 import { ProductSkeleton } from "./product-skeleton";
 import { RequirementsPanel } from "./requirements-panel";
 
@@ -182,19 +182,27 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
                     </figcaption>
                   </figure>
                   <ImageIssueStatus image={image} position={i} />
-                  {/* Only an image that shows the product alone can be the main image (Google's rule). */}
-                  {i > 0 && isProductOnlyType(image) && (
-                    <div className="mt-3 flex flex-col gap-1">
-                      <ChooseMainImageButton productId={product.id} imageId={image.id} />
-                    </div>
-                  )}
                 </li>
               ))}
             </ul>
           )}
         </section>
 
-        <RequirementsPanel issues={productIssues} images={product.images} />
+        <RequirementsPanel
+          issues={productIssues}
+          images={product.images}
+          mainImageFix={
+            <MainImageFixDialog
+              productId={product.id}
+              productTitle={product.title}
+              // Only an image that shows the product alone can be the main image (Google's rule).
+              candidates={product.images.slice(1).filter(isProductOnlyType)}
+              imageTypes={imageTypesForCategory(product.categoryId)}
+              sourceImages={product.images}
+              lifestyleHint={lifestyleHint(settings.lifestyleStyle, settings.visualToneOfVoice)}
+            />
+          }
+        />
       </div>
     </>
   );
