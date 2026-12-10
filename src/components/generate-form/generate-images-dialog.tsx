@@ -221,7 +221,7 @@ export function GenerateImagesDialog({
           </Button>
         </div>
 
-        <StepList current={status} />
+        <StepList current={status} kind="generate" />
 
         {status === "choosing" && picker && (
           <SourceImagePicker
@@ -352,7 +352,7 @@ export function GenerateImagesDialog({
                       <p className="typography-label text-primary">{IMAGE_TYPE_LABELS[type]}</p>
                       <p className="typography-body-sm text-secondary">Source: {source?.label ?? "Unknown"}</p>
                     </div>
-                    <GenerateStatus result={results[i]} isCurrent={i === results.length} />
+                    <GenerateStatus result={results[i]} isCurrent={i === results.length} kind="generate" />
                   </li>
                 );
               })}

@@ -1,17 +1,22 @@
 /**
  * Parts shared by the generate and upscale dialogs: the dialog's styling, the step list, the status of one image while
- * generating, and the time-left estimate.
+ * generating or upscaling, and the time-left estimate.
  */
 
 import { Badge } from "@/components/ui/badge";
 
 export type DialogStatus = "choosing" | "generating" | "approving";
 
-const STEPS: { status: DialogStatus; label: string }[] = [
-  { status: "choosing", label: "Choose" },
-  { status: "generating", label: "Generate" },
-  { status: "approving", label: "Approve" },
+/** Whether a dialog generates new images or upscales existing ones. Only changes the words shown while it works. */
+export type DialogKind = "generate" | "upscale";
+
+const STEPS: { status: DialogStatus; label: Record<DialogKind, string> }[] = [
+  { status: "choosing", label: { generate: "Choose", upscale: "Choose" } },
+  { status: "generating", label: { generate: "Generate", upscale: "Upscale" } },
+  { status: "approving", label: { generate: "Approve", upscale: "Approve" } },
 ];
+
+const IN_PROGRESS_LABELS: Record<DialogKind, string> = { generate: "Generating …", upscale: "Upscaling …" };
 
 // Mobile: a full-screen drawer. h-dvh, not h-screen, so the footer is not hidden behind the browser's toolbar,
 // and max-h/max-w-none because the browser's own dialog styles keep a margin to the window edge.
@@ -31,7 +36,7 @@ export const DIALOG_CLASS_NAME = [
 ].join(" ");
 
 /** The three steps at the top of the dialog, with the current one highlighted. */
-export function StepList({ current }: { current: DialogStatus }) {
+export function StepList({ current, kind }: { current: DialogStatus; kind: DialogKind }) {
   return (
     <ol aria-label="Steps" className="mb-4 flex shrink-0 flex-wrap gap-1.5 sm:mb-6 sm:gap-2">
       {STEPS.map((step, i) => {
@@ -45,7 +50,7 @@ export function StepList({ current }: { current: DialogStatus }) {
               isCurrent ? "bg-zinc-800 text-white dark:bg-zinc-100 dark:text-zinc-900" : "bg-subtle text-secondary"
             }`}
           >
-            {i + 1}&nbsp; {step.label}
+            {i + 1}&nbsp; {step.label[kind]}
           </li>
         );
       })}
@@ -53,11 +58,19 @@ export function StepList({ current }: { current: DialogStatus }) {
   );
 }
 
-/** The status at the end of a row in the generate step: done, failed, generating now, or waiting. */
-export function GenerateStatus({ result, isCurrent }: { result: { ok: boolean } | undefined; isCurrent: boolean }) {
+/** The status at the end of a row in the generate step: done, failed, generating or upscaling now, or waiting. */
+export function GenerateStatus({
+  result,
+  isCurrent,
+  kind,
+}: {
+  result: { ok: boolean } | undefined;
+  isCurrent: boolean;
+  kind: DialogKind;
+}) {
   if (result?.ok) return <Badge variant="success">Done</Badge>;
   if (result) return <Badge variant="error">Failed</Badge>;
-  if (isCurrent) return <Badge variant="warning">Generating …</Badge>;
+  if (isCurrent) return <Badge variant="warning">{IN_PROGRESS_LABELS[kind]}</Badge>;
   return <span className="typography-body-sm text-secondary">In queue</span>;
 }
 

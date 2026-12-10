@@ -168,7 +168,7 @@ export function UpscaleImagesDialog({
           </Button>
         </div>
 
-        <StepList current={status} />
+        <StepList current={status} kind="upscale" />
 
         {status === "choosing" && (
           <DialogStep
@@ -282,7 +282,7 @@ export function UpscaleImagesDialog({
                     className="size-14 shrink-0 rounded-md bg-subtle object-contain"
                   />
                   <p className="min-w-0 flex-1 typography-label text-primary">{positionLabel(images, image.id)}</p>
-                  <GenerateStatus result={results[i]} isCurrent={i === results.length} />
+                  <GenerateStatus result={results[i]} isCurrent={i === results.length} kind="upscale" />
                 </li>
               ))}
             </ul>
@@ -331,6 +331,7 @@ export function UpscaleImagesDialog({
                         uploadFailed={false}
                         onChange={(next) => setChanges((current) => ({ ...current, [result.imageId]: next }))}
                         typeLabel={typeLabel}
+                        isUpscale
                         headingLevel="h3"
                         productTitle={productTitle}
                         originalUrl={result.sourceImageUrl}

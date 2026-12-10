@@ -59,6 +59,8 @@ type ApprovalCardProps = {
   onPreviewChange?: (hasPreview: boolean) => void;
   /** Shown as the heading, e.g. "Packshot". */
   typeLabel: string;
+  /** True for an upscaled image, so Generate again says "Upscaling…" while it works. */
+  isUpscale?: boolean;
   /** h2 on the approval page (below its h1), h3 in the dialog (below its h2 title). */
   headingLevel?: "h2" | "h3";
   /** Null if the product no longer exists. */
@@ -104,6 +106,7 @@ export function ApprovalCard({
   onChange,
   onPreviewChange,
   typeLabel,
+  isUpscale = false,
   headingLevel: Heading = "h2",
   productTitle,
   showProductTitle = true,
@@ -343,7 +346,7 @@ export function ApprovalCard({
                 action={regenerateImage.bind(null, imageId, shownPath)}
                 variant="secondary"
                 label="Generate again"
-                pendingLabel="Generating…"
+                pendingLabel={isUpscale ? "Upscaling…" : "Generating…"}
                 onResult={handleRegenerate}
                 onPendingChange={setIsRegenerating}
                 disabled={isUploaded || bulkAction !== null}

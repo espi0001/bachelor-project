@@ -24,6 +24,7 @@ export type ApprovalImage = {
   uploading: boolean;
   uploadFailed: boolean;
   typeLabel: string;
+  isUpscale: boolean;
   originalUrl: string | null;
   /** The part of the original the AI got, or null for the whole image. */
   originalCrop: CropArea | null;
@@ -225,6 +226,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                   onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
                   onPreviewChange={(hasPreview) => setPreviews((current) => ({ ...current, [image.id]: hasPreview }))}
                   typeLabel={image.typeLabel}
+                  isUpscale={image.isUpscale}
                   headingLevel="h3"
                   productTitle={productTitle}
                   showProductTitle={false}
