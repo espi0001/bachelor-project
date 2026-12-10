@@ -36,21 +36,6 @@ const IMAGES_PER_PRODUCT = 250;
 // estimate multiplies products by media. Images after the first 50 are not returned.
 export const IMAGES_PER_PRODUCT_IN_LIST = 50;
 
-const PRODUCT_GID_PREFIX = "gid://shopify/Product/";
-
-/**
- * "gid://shopify/Product/8123456789" → "8123456789", the part we use in URLs.
- * An id without the prefix (an Instant UUID) is already the URL part and is returned as it is.
- */
-export function productUrlId(productId: string): string {
-  return productId.startsWith(PRODUCT_GID_PREFIX) ? productId.slice(PRODUCT_GID_PREFIX.length) : productId;
-}
-
-/** "8123456789" → "gid://shopify/Product/8123456789". Returns null if the URL value isn't a plain number. */
-export function productIdFromUrl(urlId: string): string | null {
-  return /^\d+$/.test(urlId) ? `${PRODUCT_GID_PREFIX}${urlId}` : null;
-}
-
 // The fields we read for every product, shared by the list and single-product queries
 // so both always return the same data.
 const PRODUCT_FIELDS = /* GraphQL */ `

@@ -3,13 +3,7 @@
 import "server-only";
 import type { Product, ProductImage } from "@/lib/shopify/products";
 import { InstantApiError, instantFetch } from "./client";
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** True when the value from the URL looks like an Instant product id. Checked before it goes into an API path. */
-export function isInstantProductId(value: string): boolean {
-  return UUID_PATTERN.test(value);
-}
+import { isInstantProductId } from "./product-id";
 
 /** A field's values per locale. Instant sends an empty array when the field has no value in any locale. */
 type LocalizedValues = Record<string, unknown> | unknown[];

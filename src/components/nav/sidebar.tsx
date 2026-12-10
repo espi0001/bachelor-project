@@ -16,7 +16,7 @@ export const NAV_ITEMS: { href: string; icon: IconName; label: string }[] = [
 // Pages that show the sidebar without a link of their own: a product page is opened from the overview's list.
 export const SIDEBAR_ONLY_PATHS = ["/products"];
 
-// A prefix match, so a sub-page like /products/123 keeps Products active.
+// A prefix match, so a sub-page like /products/cap-{id} keeps Products active.
 export function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
