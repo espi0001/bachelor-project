@@ -119,8 +119,9 @@ async function findFieldOption(fieldId: string, name: string): Promise<string | 
 
 /**
  * Sets the media's "Image type" in each of `locales`, either to the option named `name` or to an option id taken from
- * another media (an upscale copies its source's). Instant stores the same option id in every locale, even though the
- * field is not localized. Throws if the catalog has no image type field or no option with that name, or
+ * another media (an upscale copies its source's). The field is not localized: Instant shows the value in every locale
+ * even when it is written in only some (tested 10/12), so the product's locales are enough. Throws if the catalog has
+ * no image type field or no option with that name, or
  * InstantApiError if Instant refuses the update.
  */
 export async function setMediaImageType(
