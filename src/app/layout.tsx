@@ -58,8 +58,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 {children}
               </main>
               {/* In the layout, so the messages show on whatever page the user is on when the work finishes. Stacked in
-                  one corner, so they never cover each other. */}
-              <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
+                  one corner, so they never cover each other. Capped at the screen height and scrollable, so on a short
+                  screen (a phone held sideways) the close buttons never end up above the top edge (WCAG 1.4.10).
+                  auto-rows-max keeps each message its full height instead of squeezing it. */}
+              <div className="fixed right-4 bottom-4 z-50 grid max-h-[calc(100dvh-2rem)] auto-rows-max justify-items-end gap-2 overflow-y-auto">
                 <SyncToast />
                 <ActivityToast />
               </div>
