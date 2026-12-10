@@ -1,0 +1,30 @@
+/**
+ * The app's own shape of a product and its images, shared by the pages, the image rules and the generate form.
+ * Instant's answers are turned into it in `@/lib/instant/products`.
+ */
+
+export type ProductImage = {
+  /** Instant's media id. */
+  id: string;
+  url: string;
+  altText: string | null;
+  /** Pixels. Null when Instant does not know the size. */
+  width: number | null;
+  height: number | null;
+  /** Bytes. Null when Instant does not know the file size. */
+  fileSize: number | null;
+};
+
+export type Product = {
+  /** Instant's product id. The product page URL ends with it (see productHref in @/lib/product-url). */
+  id: string;
+  title: string;
+  handle: string;
+  /** Instant's status. A status of the catalog's own counts as DRAFT, since it is not live in the shop. */
+  status: "ACTIVE" | "ARCHIVED" | "DRAFT" | "UNLISTED";
+  /** Shopify Standard Product Taxonomy ID, e.g. "gid://shopify/TaxonomyCategory/aa-1". Null if none is set. */
+  categoryId: string | null;
+  images: ProductImage[];
+  /** True when the image list may be incomplete. Instant returns every image, so it is false there. */
+  mediaHasNextPage: boolean;
+};

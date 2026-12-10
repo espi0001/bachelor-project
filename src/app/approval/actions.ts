@@ -12,11 +12,12 @@ import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
+import { InstantApiError } from "@/lib/instant/client";
 import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
 import {
   attachMediaToProduct,
   detachMediaFromProduct,
-  instantMediaProblem,
+  nominateForReview,
   setMediaAltText,
   uploadMedia,
 } from "@/lib/instant/media";
@@ -171,7 +172,18 @@ async function uploadToInstant(imageId: string, orgId: string, image: ImageToUpl
   return recordUpload(imageId, orgId, image, sent.mediaId);
 }
 
-/** Checks the file, uploads it to the media library and attaches it to the product. */
+/** Instant's reason for refusing a file, from the `message` of its 422 body. A plain fallback if the body is not JSON. */
+function instantRefusal(body: string): string {
+  try {
+    const { message } = JSON.parse(body) as { message?: unknown };
+    if (typeof message === "string" && message !== "") return message;
+  } catch {
+    // Not JSON: fall through to the fallback.
+  }
+  return "Instant takes JPEG, PNG, GIF and WebP images up to its size limit.";
+}
+
+/** Uploads the file to the media library, attaches it to the product, sets its alt text and nominates it. */
 async function sendToInstant(
   imageId: string,
   image: ImageToUpload,
@@ -184,13 +196,21 @@ async function sendToInstant(
     ]);
     if (!product) return { ok: false, error: "Approved, but the product no longer exists in Instant.", uploadFailed: true };
 
-    // Instant refuses some files Photoroom can make (AVIF, or an upscale over 10 MB). Said plainly, since a retry
-    // cannot fix it.
-    const problem = instantMediaProblem(file);
-    if (problem) return { ok: false, error: `Approved, but not uploaded. ${problem}`, uploadFailed: true };
-
     const filename = image.storage_path.split("/").at(-1) ?? "generated-image";
-    const mediaId = await uploadMedia(file, filename);
+    let mediaId: string;
+    try {
+      mediaId = await uploadMedia(file, filename);
+    } catch (e) {
+      // Instant decides which files it takes (today up to 10 MB, JPEG, PNG, GIF or WebP), so the app does not check
+      // first. A refused file shows Instant's own reason. Size and type are logged, since Instant raises its limit
+      // when a real image needs it.
+      if (e instanceof InstantApiError && e.status === 422) {
+        console.error(`Instant refused image ${imageId} (${file.size} bytes, ${file.type || "unknown type"}):`, e.body);
+        const error = `Approved, but Instant refused the file. ${instantRefusal(e.body)}`;
+        return { ok: false, error, uploadFailed: true };
+      }
+      throw e;
+    }
 
     try {
       await attachMediaToProduct(image.instant_product_id, mediaId);
@@ -208,6 +228,16 @@ async function sendToInstant(
       await setMediaAltText(mediaId, product.locales, `${typeLabel} of ${product.title}. Generated with AI.`);
     } catch (e) {
       console.error(`Image ${imageId} is on the product as ${mediaId}, but setting its alt text failed:`, e);
+    }
+
+    // Instant does not put API changes in its Review on its own, so the merchant would never see this image there.
+    // Nominated after the alt text, so the Review shows the image with it. Only logged on failure, like the alt text:
+    // the image is on the product, and the merchant can still find it in Instant.
+    try {
+      const nominated = await nominateForReview([image.instant_product_id], [mediaId]);
+      if (nominated === 0) console.warn(`Instant nominated nothing for image ${imageId} (media ${mediaId}).`);
+    } catch (e) {
+      console.error(`Image ${imageId} is on the product as ${mediaId}, but nominating it for the Review failed:`, e);
     }
     return { ok: true, mediaId };
   } catch (e) {
@@ -458,7 +488,7 @@ export async function regenerateImage(
     if (image.source_storage_path) {
       source = await downloadSourceImage(image.source_storage_path);
     } else if (image.source_image_id) {
-      // Only the media id is saved, because Instant's links expire. Instant answers 404 for another org's image.
+      // Only the media id is saved, because some of Instant's links expire. Instant answers 404 for another org's image.
       const url = await getInstantMediaUrl(image.source_image_id);
       if (!url) throw new Error(`Instant has no media ${image.source_image_id}`);
       source = await downloadProductImage(url);

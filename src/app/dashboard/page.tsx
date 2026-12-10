@@ -1,5 +1,5 @@
 /**
- * Dashboard entry after sign-in: always sends the user to /overview, which shows the connect-store card until a store is connected.
+ * Dashboard entry after sign-in and sign-up: always sends the user to /overview.
  */
 
 import { Suspense } from "react";
@@ -27,6 +27,5 @@ async function RedirectToStart() {
     return <p className="text-zinc-500">Select or create an organization in the header to continue.</p>;
   }
 
-  // /overview, not /welcome, so a user who skipped connecting a store does not see onboarding again.
   redirect("/overview");
 }

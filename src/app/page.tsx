@@ -25,8 +25,8 @@ export default function Home() {
       </h1>
 
       <p className="mt-8 max-w-xl text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-        Connect your Shopify store and see every product image in one place, with its size and alt text, so you can
-        review them before your customers do.
+        Sign in with your Instant organization and see every product image in one place, with its size and alt text,
+        so you can review them before your customers do.
       </p>
 
       <div className="mt-10">

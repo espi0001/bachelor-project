@@ -22,7 +22,7 @@ import {
   matchesProductFilters,
   type ProductFilters,
 } from "@/lib/product-filters";
-import type { Product } from "@/lib/shopify/products";
+import type { Product } from "@/lib/product";
 
 type SearchableProductTableProps = {
   /** Each card is rendered on the server, because ProductCard imports server-only code. Needs a key. */
@@ -32,7 +32,7 @@ type SearchableProductTableProps = {
 export function SearchableProductTable({ products }: SearchableProductTableProps) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState(NO_PRODUCT_FILTERS);
-  // Starts A to Z, like Shopify's own list. Sorted here too, because Shopify's order can differ (e.g. "10" before "2").
+  // Starts A to Z. Sorted here, because Instant's order can differ (e.g. "10" before "2").
   const [sort, setSort] = useState<ColumnSort>({ column: "name", direction: "ascending" });
   const firstFilterRef = useRef<HTMLSelectElement>(null);
 

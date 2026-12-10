@@ -124,13 +124,13 @@ export async function generateAndUploadImage({
   source: Blob;
   type: ImageType;
   /**
-   * "{owner}/{product}": the store and Shopify product number for a Shopify product, or the organization and
-   * Instant product id for an Instant product. The caller works it out on the server, never from the browser.
+   * "{organization}/{product}": the organization and the Instant product id. The caller works it out on the server,
+   * never from the browser.
    */
   folder: string;
   /** The product's category from Shopify's taxonomy (Instant uses the same ids), or null if it has none. */
   categoryId: string | null;
-  /** As saved on the store. An id the code no longer knows counts as no style. */
+  /** As saved in the organization's settings. An id the code no longer knows counts as no style. */
   lifestyleStyle: string | null;
   visualToneOfVoice: string | null;
   /** The source's size in pixels, from the shop. Only used by upscale, which picks its passes from it. */

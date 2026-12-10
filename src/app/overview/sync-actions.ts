@@ -1,6 +1,6 @@
 'use server';
 /**
- * Server actions for "Sync with shop": start a sync, check one batch of products, and mark the sync as finished.
+ * Server actions for "Sync with Instant": start a sync, check one batch of products, and mark the sync as finished.
  * The browser calls checkBatch again and again, so no single request runs long enough to hit a time limit.
  */
 

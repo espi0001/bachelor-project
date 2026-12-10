@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPE_LABELS } from "@/lib/image-types";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 import { UPSCALE_BLOCK_LABELS, UPSCALE_TARGET_SIDE, upscalePlan, type UpscalePlan } from "@/lib/upscale";
 
 /** A result, with the product image it was upscaled from. */

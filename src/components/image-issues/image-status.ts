@@ -5,7 +5,7 @@
 
 import { issuesForImage, type GeneratedImageSize, type ImageIssue } from "@/lib/image-requirements";
 import { imageRule } from "@/lib/image-rules/catalog";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { IssueLine } from "./issue-summary";
 
@@ -17,14 +17,14 @@ const SIZE_UNKNOWN: IssueLine = { severity: "not_checked", text: imageRule("size
 const FILE_SIZE_UNKNOWN: IssueLine = { severity: "not_checked", text: imageRule("file-size-unknown").issueText };
 
 /**
- * True when an image has no width or height. Shopify leaves both null when it does not host the file, and the
+ * True when an image has no width or height. Instant has neither when Shopify did not host the file, and the
  * size rules skip such images, so no issues does not mean they passed.
  */
 export function hasUnknownSize(images: ProductImage[]): boolean {
   return images.some((image) => image.width === null || image.height === null);
 }
 
-/** True when Shopify gave no file size for an image, so the file-size rules skipped it. */
+/** True when Instant has no file size for an image, so the file-size rules skipped it. */
 export function hasUnknownFileSize(images: ProductImage[]): boolean {
   return images.some((image) => image.fileSize === null);
 }
@@ -60,7 +60,7 @@ export function issueLines(issues: ImageIssue[], images: ProductImage[]): IssueL
 
 /**
  * The status of a generated image, checked with the same rules as a product's own images. It is checked as an extra
- * image, because Shopify adds it after the product's existing images. A null size (an image generated before sizes
+ * image, because the upload attaches it after the product's existing images. A null size (an image generated before sizes
  * were saved) gives Not checked.
  */
 export function generatedImageStatus(size: GeneratedImageSize | null): {
@@ -70,7 +70,7 @@ export function generatedImageStatus(size: GeneratedImageSize | null): {
   const image: ProductImage = {
     id: "",
     url: "",
-    // Not checked here: the upload always writes alt text (see sendToShopify in the approval actions).
+    // Not checked here: the upload always writes alt text (see sendToInstant in the approval actions).
     altText: "Set on upload",
     width: size?.width ?? null,
     height: size?.height ?? null,

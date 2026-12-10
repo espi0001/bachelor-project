@@ -2,9 +2,9 @@
 
 import type { ImageIssue } from "@/lib/image-requirements";
 import type { ImageRuleId } from "@/lib/image-rules/catalog";
-import type { Product } from "@/lib/shopify/products";
+import type { Product } from "@/lib/product";
 
-// The product's status in Shopify
+// The product's status in Instant
 
 export const STATUS_FILTERS = ["all", "active", "draft", "archived", "unlisted"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];

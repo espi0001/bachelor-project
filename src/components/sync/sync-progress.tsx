@@ -1,5 +1,5 @@
 'use client';
-/** Tells screen reader users that "Sync with shop" started or stopped. It is not visible. SyncToast announces the finish. */
+/** Tells screen reader users that "Sync with Instant" started or stopped. It is not visible. SyncToast announces the finish. */
 
 import { useSync } from "./sync-provider";
 
@@ -10,7 +10,7 @@ export function SyncProgress() {
   // No per-product count: announcing every product would flood the screen reader.
   return (
     <p aria-live="polite" className="sr-only">
-      {state.status === "syncing" && "Syncing with shop…"}
+      {state.status === "syncing" && "Syncing with Instant…"}
       {state.status === "failed" && "Sync stopped"}
     </p>
   );

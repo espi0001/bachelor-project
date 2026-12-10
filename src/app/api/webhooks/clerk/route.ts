@@ -1,12 +1,11 @@
 /**
- * Webhook from Clerk: when an organization is deleted, deletes its settings, its store and the store's Shopify
- * credentials.
+ * Webhook from Clerk: when an organization is deleted, deletes its settings. Its products and images live in
+ * Instant, which handles the organization on its own side.
  */
 
 import type { NextRequest } from 'next/server';
 import { verifyWebhook } from '@clerk/nextjs/webhooks';
 import { sql } from '@/lib/db';
-import { forgetAccessToken } from '@/lib/shopify/client';
 
 export async function POST(request: NextRequest) {
   let event: Awaited<ReturnType<typeof verifyWebhook>>;
@@ -25,13 +24,6 @@ export async function POST(request: NextRequest) {
 
   // An org that never saved settings deletes no rows, which is fine.
   await sql`DELETE FROM organization_settings WHERE auth_org_id = ${orgId}`;
-
-  // An org without a store deletes no rows, which is fine.
-  const deleted = await sql<{ shopify_domain: string }[]>`
-    DELETE FROM store WHERE auth_org_id = ${orgId}
-    RETURNING shopify_domain
-  `;
-  for (const { shopify_domain } of deleted) forgetAccessToken(shopify_domain);
 
   return new Response('OK', { status: 200 });
 }

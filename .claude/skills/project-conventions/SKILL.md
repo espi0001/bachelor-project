@@ -7,7 +7,7 @@ description: Code conventions for this repo - language, file headers, folder lay
 
 Applies to both Claude Code and Cursor. Cursor gets a short version via `.cursor/rules/project-conventions.mdc`. If you change a rule here, change it there too.
 
-Stack: Next.js 16 (App Router, `cacheComponents`) · React 19 · TypeScript strict · Tailwind v4 · Clerk (login + organizations) · Supabase (Postgres + migrations only) via `postgres` · Shopify Admin API · Photoroom API · Vercel · GitHub.
+Stack: Next.js 16 (App Router, `cacheComponents`) · React 19 · TypeScript strict · Tailwind v4 · Clerk (login + organizations) · Supabase (Postgres + migrations only) via `postgres` · Instant API (products and images; Instant holds the Shopify connection) · Photoroom API · Vercel · GitHub.
 
 > `AGENTS.md` wins: Next.js 16 has breaking changes. Read the guide in `node_modules/next/dist/docs/` before you use an API you are unsure about.
 
@@ -35,7 +35,7 @@ Example:
 
 ```ts
 'use server';
-/** Server actions for connecting a Shopify store and saving its credentials. */
+/** Server actions for approving, rejecting and generating again the images on the approval page. */
 
 import { auth } from '@clerk/nextjs/server';
 ```
@@ -44,7 +44,7 @@ import { auth } from '@clerk/nextjs/server';
 
 Comments explain **why**, not what. The code already shows what.
 
-- Write a comment when a reader would otherwise ask "why?": a security choice, a Shopify or Clerk quirk, a requirement from the design. See e.g. `prepare: false` in `src/lib/db.ts`.
+- Write a comment when a reader would otherwise ask "why?": a security choice, an Instant or Clerk quirk, a requirement from the design. See e.g. `prepare: false` in `src/lib/db.ts`.
 - Exported functions in `src/lib/` get a `/** */` comment when the name does not say everything (e.g. what they throw).
 
 ## Folder layout
@@ -57,8 +57,7 @@ src/
 ├── components/           # components used by more than one page
 ├── lib/                  # server logic and shared types
 │   ├── db.ts             # the one Postgres connection
-│   ├── crypto.ts         # encrypts secrets before they are stored
-│   ├── shopify/          # Shopify Admin API (client, oauth, products …)
+│   ├── instant/          # Instant API (client, products, media, connections …)
 │   └── photoroom/        # Photoroom API
 └── proxy.ts              # Next 16 proxy (was middleware.ts): Clerk + public routes
 supabase/
@@ -68,7 +67,7 @@ supabase/
 - Import with `@/*` (points to `src/*`). Use `./` only for files in the same folder.
 - No barrel files (`index.ts`). Import the module directly.
 - Put a file as close to where it is used as possible. If only one page uses it, it lives in that page's folder. Move it to `components/` or `lib/` only when a second page needs it.
-- A new external service gets its own folder in `src/lib/` (like `shopify/` and `photoroom/`).
+- A new external service gets its own folder in `src/lib/` (like `instant/` and `photoroom/`).
 
 ## Spotting components
 
@@ -97,20 +96,20 @@ How to act on it:
 - Components: PascalCase and named export (`export function ProductRow`). Only files that Next requires a default export from (`page.tsx`, `layout.tsx`, `not-found.tsx`, `proxy.ts`) have a default export.
 - Module-level constants: `UPPER_SNAKE_CASE` (`SIGN_IN_URL`, `IMAGE_TYPES`).
 - Functions and variables: camelCase. Booleans read as a yes/no question (`isPublicRoute`, `hasImages`).
-- Database: tables in singular and snake_case (`store`). Columns in snake_case. Encrypted columns end in `_encrypted`.
+- Database: tables in singular and snake_case (`generated_image`). Columns in snake_case. Encrypted columns end in `_encrypted`.
 
 ## TypeScript
 
 - `strict` is on. Never use `any`. Use `unknown` and check the type (see `isImageType` in `src/lib/image-types.ts`).
 - Use `type`, not `interface`.
 - No `enum`. Use an `as const` array and derive the type from it (`IMAGE_TYPES` → `ImageType`).
-- Data from the browser, Shopify and webhooks cannot be trusted. Check it before you use it.
-- Put the type of an SQL result on the call: `sql<{ shopify_domain: string }[]>`.
+- Data from the browser, Instant and webhooks cannot be trusted. Check it before you use it.
+- Put the type of an SQL result on the call: `sql<{ instant_media_id: string }[]>`.
 
 ## Next.js 16 and React
 
 - Server Components are the default. Use `'use client'` only for hooks, event handlers and browser APIs, and as far down the tree as possible.
-- `cacheComponents` is on. Data fetched per request (Clerk, database, Shopify) and hooks like `usePathname` must render inside `<Suspense>`. Otherwise the build fails. See `src/app/products/page.tsx` and `src/app/layout.tsx`.
+- `cacheComponents` is on. Data fetched per request (Clerk, database, Instant) and hooks like `usePathname` must render inside `<Suspense>`. Otherwise the build fails. See `src/app/overview/page.tsx` and `src/app/layout.tsx`.
 - Fetch data in Server Components or server actions. Never in `useEffect`.
 - Keep `useState` and `useEffect` to a minimum. Derive values instead of storing them.
 - Never use `<img>`. Use `next/image`. Add new external image hosts to `images.remotePatterns` in `next.config.ts`. Data URLs need `unoptimized`.
@@ -132,7 +131,7 @@ Supabase is used **only** as a Postgres database and for migrations. We do not u
 
 - All SQL goes through `sql` from `@/lib/db`. Do not create a new connection.
 - Insert values with the tagged template (`${value}`), so `postgres` escapes them. Never build SQL by joining strings.
-- `@/lib/db`, `@/lib/crypto` and other files with secrets start with `import 'server-only';`.
+- `@/lib/db`, `@/lib/instant/client` and other files with secrets start with `import 'server-only';`.
 - Database changes are made only as a new file in `supabase/migrations/`, created with `npx supabase migration new <name>`. Never edit a migration that has already run. Make a new one.
 - Start a migration with a comment giving the ticket number and why (see `20261117114507_add_store_credentials.sql`). If it deletes data, say so clearly.
 - New tables get `ENABLE ROW LEVEL SECURITY` and no policies. The app connects as the `postgres` user and bypasses RLS. RLS only closes Supabase's public REST API.
@@ -147,15 +146,15 @@ Supabase is used **only** as a Postgres database and for migrations. We do not u
 
 - Secrets live in `.env.local` locally and in Vercel → Project Settings → Environment Variables. Never commit `.env*`.
 - Read them only on the server. Never give a secret the `NEXT_PUBLIC_` prefix, because then it is sent to the browser.
-- If a variable is missing, throw an error with its name and how to create it (see `getKey()` in `src/lib/crypto.ts`).
-- The customer's Shopify secrets (Client secret, access token) are encrypted with `encrypt()` from `@/lib/crypto` before they are stored.
+- If a variable is missing, throw an error with its name and how to create it (see `getBaseUrl()` in `src/lib/instant/client.ts`).
+- The app stores no customer secrets. Instant holds the shop connection, and the app calls Instant with the user's Clerk session token.
 - If you add a new variable, tell the group. It must also be created in Vercel (Production and Preview).
 
-## External APIs (Shopify, Photoroom)
+## External APIs (Instant, Photoroom)
 
-- All calls to a service go through its client in `src/lib/<service>/`. Do not call `fetch` against Shopify or Photoroom anywhere else.
-- Errors from a service that the user can fix themselves get their own error class (see `ShopifyAuthError`). The page then shows a message with a link to the fix.
-- The Shopify API version is in one place: `SHOPIFY_API_VERSION` in `src/lib/shopify/client.ts`.
+- All calls to a service go through its client in `src/lib/<service>/`. Do not call `fetch` against Instant or Photoroom anywhere else. The app does not call Shopify: Instant does.
+- Errors from a service that the user can fix themselves get their own error class. The page then shows a message with a link to the fix.
+- The Instant API address is in one place: `INSTANT_API_URL`, read by `src/lib/instant/client.ts`.
 
 ## Styling (Tailwind v4)
 
