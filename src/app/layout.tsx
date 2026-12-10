@@ -1,5 +1,6 @@
 /**
- * Root layout: wraps the app in ClerkProvider with the auth redirects, and shows the navigation for the page (sidebar or top header).
+ * Root layout: wraps the app in ClerkProvider with the auth redirects and in SyncProvider, and shows the navigation for
+ * the page (sidebar or top header) and the "Sync completed" message.
  */
 
 import type { Metadata } from "next";
@@ -9,6 +10,7 @@ import { Suspense } from "react";
 import { SIGN_IN_URL, SIGN_UP_URL } from "@/lib/auth-routes";
 import { SiteNavigation } from "@/components/nav/site-navigation";
 import { SyncProvider } from "@/components/sync/sync-provider";
+import { SyncToast } from "@/components/sync/sync-toast";
 import "./globals.css";
 
 // The style guide font. Self-hosted by next/font, so it looks the same on every OS.
@@ -51,6 +53,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <main className="mx-auto flex w-full min-w-0 flex-1 flex-col px-4 py-8 md:px-10">
               {children}
             </main>
+            {/* In the layout, so the message shows on whatever page the user is on when the sync finishes. */}
+            <SyncToast />
           </SyncProvider>
         </ClerkProvider>
       </body>
