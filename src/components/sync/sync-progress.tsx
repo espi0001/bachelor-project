@@ -1,5 +1,5 @@
 'use client';
-/** Tells screen reader users that "Sync with Instant" started, finished or stopped. It is not visible. */
+/** Tells screen reader users that "Sync with Instant" started or stopped. It is not visible. SyncToast announces the finish. */
 
 import { useSync } from "./sync-provider";
 
@@ -11,7 +11,6 @@ export function SyncProgress() {
   return (
     <p aria-live="polite" className="sr-only">
       {state.status === "syncing" && "Syncing with Instant…"}
-      {state.status === "done" && "Sync complete"}
       {state.status === "failed" && "Sync stopped"}
     </p>
   );
