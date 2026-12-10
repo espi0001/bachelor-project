@@ -29,7 +29,12 @@ export type ImageRuleId =
   | "product-framing"
   | "image-per-variant"
   | "one-variant-per-image"
-  | "upscaled-image";
+  | "upscaled-image"
+  | "main-lifestyle-image"
+  | "main-not-exact-item"
+  | "main-not-product-focused"
+  | "unrelated-products"
+  | "lifestyle-image-format";
 
 export type ImageRule = {
   id: ImageRuleId;
@@ -332,6 +337,64 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     sourceUrl: "https://support.google.com/merchants/answer/12159030",
     sourceQuote: "Avoid submitting thumbnails or scaling images.",
     lastChecked: LAST_CHECKED,
+  },
+  "main-lifestyle-image": {
+    id: "main-lifestyle-image",
+    severity: "attention",
+    issueText: "Main image doesn't clearly show the product",
+    requirementText: "Main image clearly shows the product",
+    // A stand-in for the two visual rules below: it reads the merchant's own "Image type" in Instant, not the image.
+    // A warning, not an error, because Google does not forbid a lifestyle main image by name.
+    consequence:
+      "Google disapproves a main image that is not focused on the product. Based on the image's Image type in Instant, not on what the image shows.",
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Your primary image must clearly display the exact item being sold.",
+    lastChecked: "2026-12-10",
+  },
+  "main-not-exact-item": {
+    id: "main-not-exact-item",
+    severity: "not_checked",
+    issueText: "Main image subject not checked",
+    requirementText: "Main image shows the exact item being sold",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Your primary image must clearly display the exact item being sold.",
+    lastChecked: "2026-12-10",
+  },
+  "main-not-product-focused": {
+    id: "main-not-product-focused",
+    severity: "not_checked",
+    issueText: "Main image focus not checked",
+    requirementText: "Main image is focused on the product alone",
+    // Google does not forbid a lifestyle image as the main image by name, but a busy scene risks breaking this rule.
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Keep your main image focused solely on the product itself.",
+    lastChecked: "2026-12-10",
+  },
+  "unrelated-products": {
+    id: "unrelated-products",
+    severity: "not_checked",
+    issueText: "Other products in the image not checked",
+    requirementText: "Main image shows no products that are not sold with it",
+    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    sourceUrl: GOOGLE_IMAGE_LINK_URL,
+    sourceQuote: "Don't include any product that's not sold together with the main product.",
+    lastChecked: "2026-12-10",
+  },
+  "lifestyle-image-format": {
+    id: "lifestyle-image-format",
+    severity: "not_checked",
+    issueText: "Lifestyle image format not checked",
+    requirementText: "Lifestyle images at least 600 × 600 px, aspect ratio between 2:1 and 2:3",
+    // lifestyle_image_link is optional, and the app does not know if Instant or Shopify sends it to Google at all.
+    // Until it does, flagging these would give the merchant a warning they cannot act on.
+    consequence:
+      "Optional attribute, shown only in free listings. Not checked: it is unknown whether the shop's feed sends lifestyle_image_link.",
+    sourceUrl: "https://support.google.com/merchants/answer/9103186",
+    sourceQuote:
+      "Use an image with a minimum resolution of 600 x 600 pixels and an aspect ratio between 2:1 and 2:3.",
+    lastChecked: "2026-12-10",
   },
 };
 

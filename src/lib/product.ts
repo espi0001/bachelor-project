@@ -13,6 +13,8 @@ export type ProductImage = {
   height: number | null;
   /** Bytes. Null when Instant does not know the file size. */
   fileSize: number | null;
+  /** The name of the option in Instant's "Image type" field, e.g. "Packshot". Null when the image has no type. */
+  imageType: string | null;
 };
 
 export type Product = {

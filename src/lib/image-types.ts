@@ -22,6 +22,14 @@ export const IMAGE_TYPE_ALT_TEXTS: Record<ImageType, string> = {
   upscale: "Upscaled image",
 };
 
+/** The option names of Instant's "Image type" field. Option ids differ per catalog, so the app matches on these. */
+export const INSTANT_IMAGE_TYPE_NAMES = {
+  packshot: "Packshot",
+  onModelStudio: "On model studio",
+  onModelLifestyle: "On model lifestyle",
+  lifestyle: "Lifestyle",
+} as const;
+
 /**
  * The name of the option in Instant's "Image type" field that a generated image gets. Instant matches by this name,
  * since option ids differ per catalog. Null for upscale, which takes its source image's type instead.
@@ -30,11 +38,13 @@ export const IMAGE_TYPE_ALT_TEXTS: Record<ImageType, string> = {
 export function instantImageTypeName(type: ImageType, categoryId: string | null): string | null {
   switch (type) {
     case "packshot":
-      return "Packshot";
+      return INSTANT_IMAGE_TYPE_NAMES.packshot;
     case "onModel":
-      return "On model studio";
+      return INSTANT_IMAGE_TYPE_NAMES.onModelStudio;
     case "lifestyleImage":
-      return isApparel(categoryId) ? "On model lifestyle" : "Lifestyle";
+      return isApparel(categoryId)
+        ? INSTANT_IMAGE_TYPE_NAMES.onModelLifestyle
+        : INSTANT_IMAGE_TYPE_NAMES.lifestyle;
     case "upscale":
       return null;
   }

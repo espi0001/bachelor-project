@@ -6,7 +6,7 @@
 import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
 import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
-import type { ImageIssue } from "@/lib/image-requirements";
+import { hasUncheckedImageType, type ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
 import type { ProductImage } from "@/lib/product";
 
@@ -24,6 +24,7 @@ const GROUPS: { heading: string; rules: { id: ImageRuleId; label: string }[] }[]
       { id: "main-under-minimum", label: "At least 500 × 500 px" },
       { id: "main-over-maximum", label: "At most 64 megapixels" },
       { id: "main-over-file-size", label: "File at most 16 MB" },
+      { id: "main-lifestyle-image", label: "Clearly shows the product" },
     ],
   },
   {
@@ -93,6 +94,7 @@ function rowStatus(
   const coveredImages = EXTRA_IMAGE_RULES.includes(id) ? images.slice(1) : images.slice(0, 1);
   if (DIMENSION_RULES.includes(id) && hasUnknownSize(coveredImages)) return "not-checked";
   if (FILE_SIZE_RULES.includes(id) && hasUnknownFileSize(coveredImages)) return "not-checked";
+  if (id === "main-lifestyle-image" && hasUncheckedImageType(images[0])) return "not-checked";
   return "success";
 }
 

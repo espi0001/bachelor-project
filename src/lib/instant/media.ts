@@ -5,6 +5,7 @@
 
 import "server-only";
 import { instantFetch } from "./client";
+import { getFieldOptions } from "./fields";
 
 /**
  * Uploads `file` to the organization's media library and returns Instant's id for it. The upload only takes the file;
@@ -64,12 +65,6 @@ type InstantMediaFields = {
   };
 };
 
-/** One option of a select field, from GET /pim/fields/{field}/options. The labels are per locale. */
-type InstantFieldOptionPage = {
-  data: { key: string; labels: Record<string, string> }[];
-  meta: { last_page: number };
-};
-
 /**
  * Sets the media's alt text in each of `locales`. Instant keeps text per locale, and the PATCH needs the catalog's id
  * for the alt field, which only the media itself says, so this is two requests.
@@ -104,18 +99,10 @@ export async function getMediaImageType(mediaId: string): Promise<string | null>
 /** The id of the option whose label, in any locale, is `name`. Option ids differ per catalog, so they are looked up. */
 async function findFieldOption(fieldId: string, name: string): Promise<string | null> {
   const wanted = name.trim().toLowerCase();
-  let page = 1;
-  let lastPage = 1;
-  do {
-    const result = await instantFetch<InstantFieldOptionPage>(`/pim/fields/${fieldId}/options?page=${page}`);
-    const match = result.data.find((option) =>
-      Object.values(option.labels).some((label) => label.trim().toLowerCase() === wanted),
-    );
-    if (match) return match.key;
-    lastPage = result.meta.last_page;
-    page++;
-  } while (page <= lastPage);
-  return null;
+  const match = (await getFieldOptions(fieldId)).find((option) =>
+    Object.values(option.labels).some((label) => label.trim().toLowerCase() === wanted),
+  );
+  return match?.key ?? null;
 }
 
 /**

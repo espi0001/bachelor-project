@@ -1,14 +1,19 @@
 /** Fetches the active organization's products and their images from the Instant API, in the app's Product shape. */
 
 import "server-only";
+import { INSTANT_IMAGE_TYPE_NAMES } from "@/lib/image-types";
 import type { Product, ProductImage } from "@/lib/product";
 import { InstantApiError, instantFetch } from "./client";
+import { getFieldOptions, type FieldOption } from "./fields";
 import { isInstantProductId } from "./product-id";
 
 /** A field's values per locale. Instant sends an empty array when the field has no value in any locale. */
 type LocalizedValues = Record<string, unknown> | unknown[];
 
 type InstantField = { values: LocalizedValues };
+
+/** A single select field. Every locale holds the same option key; an empty array means no option is chosen. */
+type InstantSelectField = { id: string; values: LocalizedValues };
 
 /**
  * The product's category: a reference to Shopify's Standard Product Taxonomy, per locale. Real products send the ids
@@ -53,7 +58,7 @@ type InstantProductMedia = {
     height: number | null;
     /** Bytes. */
     file_size: number | null;
-    fields: { alt?: InstantField };
+    fields: { alt?: InstantField; image_type?: InstantSelectField };
   };
 };
 
@@ -79,21 +84,72 @@ function firstLocalizedText(field: InstantField | undefined): string | null {
   return null;
 }
 
-/** All images of one product in Instant's order, main image first. One request. */
-export async function getProductImages(productId: string): Promise<ProductImage[]> {
+/** Turns an "Image type" option key into its name. Made with imageTypeNameLookup. */
+export type ImageTypeNames = (fieldId: string, optionKey: string) => Promise<string | null>;
+
+/**
+ * The option's name as the app spells it when a label matches one of the known image types (Instant compares
+ * labels without case, see findFieldOption), otherwise its first label. A catalog's own option keeps its label.
+ */
+function optionName(option: FieldOption): string | null {
+  const labels = Object.values(option.labels).map((label) => label.trim());
+  for (const name of Object.values(INSTANT_IMAGE_TYPE_NAMES)) {
+    if (labels.some((label) => label.toLowerCase() === name.toLowerCase())) return name;
+  }
+  return labels.find((label) => label !== "") ?? null;
+}
+
+/**
+ * Looks up "Image type" option names, fetching each field's options once. Make one per batch of products, so a sync
+ * asks Instant for the options once instead of once per product.
+ */
+export function imageTypeNameLookup(): ImageTypeNames {
+  const namesByField = new Map<string, Promise<Map<string, string | null>>>();
+  return async (fieldId, optionKey) => {
+    let names = namesByField.get(fieldId);
+    if (!names) {
+      names = getFieldOptions(fieldId).then((options) => new Map(options.map((o) => [o.key, optionName(o)])));
+      namesByField.set(fieldId, names);
+    }
+    return (await names).get(optionKey) ?? null;
+  };
+}
+
+/** The option key a single select field holds, or null when none is chosen. */
+function selectedOption(field: InstantSelectField | undefined): string | null {
+  if (!field || Array.isArray(field.values)) return null;
+  const key = Object.values(field.values).find((value) => typeof value === "string" && value !== "");
+  return typeof key === "string" ? key : null;
+}
+
+/**
+ * All images of one product in Instant's order, main image first. One request, plus one for the "Image type" options
+ * the first time `imageTypeNames` meets the field.
+ */
+export async function getProductImages(
+  productId: string,
+  imageTypeNames: ImageTypeNames = imageTypeNameLookup(),
+): Promise<ProductImage[]> {
   const { data } = await instantFetch<{ data: InstantProductMedia[] }>(`/pim/products/${productId}/media`);
-  return data
-    .toSorted((a, b) => a.rank.localeCompare(b.rank))
-    .map(({ media }) => ({
-      id: media.id,
-      // Shopify's CDN for an image from the shop, or a signed URL that works for 30 minutes for one uploaded to
-      // Instant. Render it, never store it.
-      url: media.url,
-      altText: firstLocalizedText(media.fields.alt),
-      width: media.width,
-      height: media.height,
-      fileSize: media.file_size,
-    }));
+  return Promise.all(
+    data
+      .toSorted((a, b) => a.rank.localeCompare(b.rank))
+      .map(async ({ media }) => {
+        const typeField = media.fields.image_type;
+        const optionKey = selectedOption(typeField);
+        return {
+          id: media.id,
+          // Shopify's CDN for an image from the shop, or a signed URL that works for 30 minutes for one uploaded to
+          // Instant. Render it, never store it.
+          url: media.url,
+          altText: firstLocalizedText(media.fields.alt),
+          width: media.width,
+          height: media.height,
+          fileSize: media.file_size,
+          imageType: typeField && optionKey ? await imageTypeNames(typeField.id, optionKey) : null,
+        };
+      }),
+  );
 }
 
 /** Runs `task` on every item with at most `limit` running at the same time, and keeps the order. */
