@@ -1,6 +1,6 @@
 /**
- * Writes images to Instant: uploads a file to the organization's media library, sets its alt text, attaches it to a
- * product, nominates it for the Review, and detaches it again. Used when a generated image is approved.
+ * Writes images to Instant: uploads a file to the organization's media library, sets its alt text and image type,
+ * attaches it to a product, nominates it for the Review, and detaches it again. Used when a generated image is approved.
  */
 
 import "server-only";
@@ -50,8 +50,25 @@ export async function nominateForReview(productIds: string[], mediaIds: string[]
   return data.nominated_count;
 }
 
-/** The part of GET /pim/media/{media} that setMediaAltText reads: the catalog's id for the alt field. */
-type InstantMediaFields = { data: { fields: { alt?: { id: string } } } };
+/**
+ * The parts of GET /pim/media/{media} that this file reads: the catalog's ids for the alt and image type fields, the
+ * image type's value, and the locale Instant wrote the filename in. `values` is an empty array when a field has no value.
+ */
+type InstantMediaFields = {
+  data: {
+    fields: {
+      alt?: { id: string };
+      image_type?: { id: string; values: Record<string, unknown> | unknown[] };
+      filename?: { values: Record<string, unknown> | unknown[] };
+    };
+  };
+};
+
+/** One option of a select field, from GET /pim/fields/{field}/options. The labels are per locale. */
+type InstantFieldOptionPage = {
+  data: { key: string; labels: Record<string, string> }[];
+  meta: { last_page: number };
+};
 
 /**
  * Sets the media's alt text in each of `locales`. Instant keeps text per locale, and the PATCH needs the catalog's id
@@ -68,6 +85,74 @@ export async function setMediaAltText(mediaId: string, locales: string[], text: 
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       fields: locales.map((locale) => ({ field_id: fieldId, field_key: "alt", locale, value: text })),
+    }),
+  });
+}
+
+/**
+ * The option id of the media's "Image type", or null when it has none or the catalog has no such field. The field is
+ * a single select: every locale holds the same option id, so the first one is used.
+ */
+export async function getMediaImageType(mediaId: string): Promise<string | null> {
+  const { data } = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
+  const values = data.fields.image_type?.values;
+  if (!values || Array.isArray(values)) return null;
+  const optionId = Object.values(values).find((value) => typeof value === "string" && value !== "");
+  return typeof optionId === "string" ? optionId : null;
+}
+
+/** The id of the option whose label, in any locale, is `name`. Option ids differ per catalog, so they are looked up. */
+async function findFieldOption(fieldId: string, name: string): Promise<string | null> {
+  const wanted = name.trim().toLowerCase();
+  let page = 1;
+  let lastPage = 1;
+  do {
+    const result = await instantFetch<InstantFieldOptionPage>(`/pim/fields/${fieldId}/options?page=${page}`);
+    const match = result.data.find((option) =>
+      Object.values(option.labels).some((label) => label.trim().toLowerCase() === wanted),
+    );
+    if (match) return match.key;
+    lastPage = result.meta.last_page;
+    page++;
+  } while (page <= lastPage);
+  return null;
+}
+
+/**
+ * Sets the media's "Image type" in each of `locales`, either to the option named `name` or to an option id taken from
+ * another media (an upscale copies its source's). The field is not localized: Instant shows the value in every locale
+ * even when it is written in only some (tested 10/12), so the product's locales are enough. A product without a name
+ * gives no locales; then the locale Instant wrote the media's filename in is used, so the type does not depend on the
+ * name. Throws if no locale is found, the catalog has no image type field or no option with that name, or
+ * InstantApiError if Instant refuses the update.
+ */
+export async function setMediaImageType(
+  mediaId: string,
+  locales: string[],
+  type: { name: string } | { optionId: string },
+): Promise<void> {
+  const { data } = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
+  const fieldId = data.fields.image_type?.id;
+  if (!fieldId) throw new Error(`Media ${mediaId} has no image_type field in its catalog`);
+
+  const filenameValues = data.fields.filename?.values;
+  const writeLocales =
+    locales.length > 0 ? locales : filenameValues && !Array.isArray(filenameValues) ? Object.keys(filenameValues) : [];
+  if (writeLocales.length === 0) throw new Error(`No locale to write the image type of media ${mediaId} in`);
+
+  let optionId: string | null;
+  if ("optionId" in type) {
+    optionId = type.optionId;
+  } else {
+    optionId = await findFieldOption(fieldId, type.name);
+    if (!optionId) throw new Error(`The image_type field has no option named "${type.name}"`);
+  }
+
+  await instantFetch(`/pim/media/${mediaId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fields: writeLocales.map((locale) => ({ field_id: fieldId, field_key: "image_type", locale, value: optionId })),
     }),
   });
 }

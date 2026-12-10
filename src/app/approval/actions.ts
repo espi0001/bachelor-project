@@ -11,20 +11,22 @@ import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
-import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, isImageType } from "@/lib/image-types";
+import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, instantImageTypeName, isImageType } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
 import {
   attachMediaToProduct,
   detachMediaFromProduct,
+  getMediaImageType,
   nominateForReview,
   setMediaAltText,
+  setMediaImageType,
   uploadMedia,
 } from "@/lib/instant/media";
 import {
   getInstantProduct,
   getInstantProductCategory,
-  getInstantProductNameAndLocales,
+  getInstantProductForUpload,
 } from "@/lib/instant/products";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isCropArea } from "@/lib/source-image";
@@ -80,6 +82,8 @@ type ImageToUpload = {
   instant_product_id: string;
   type: string;
   storage_path: string;
+  /** The Instant media the image was made from. Null when it was made from an uploaded file. */
+  source_image_id: string | null;
 };
 
 /**
@@ -108,7 +112,7 @@ export async function approveImage(imageIdFromBrowser: string, shownPathFromBrow
         AND auth_org_id = ${orgId}
         AND status = 'draft'
         AND storage_path = ${shownPath}
-      RETURNING instant_product_id, type, storage_path
+      RETURNING instant_product_id, type, storage_path, source_image_id
     `;
     if (!approved) return { ok: false, error: STALE_IMAGE_ERROR };
     image = approved;
@@ -144,7 +148,7 @@ export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalR
         AND status = 'approved'
         AND instant_media_id IS NULL
         AND (upload_started_at IS NULL OR upload_started_at < now() - ${UPLOAD_TIMEOUT}::interval)
-      RETURNING instant_product_id, type, storage_path
+      RETURNING instant_product_id, type, storage_path, source_image_id
     `;
     if (!failed) {
       return { ok: false, error: "The image was not found, is being uploaded, or has already been uploaded." };
@@ -183,7 +187,10 @@ function instantRefusal(body: string): string {
   return "Instant takes JPEG, PNG, GIF and WebP images up to its size limit.";
 }
 
-/** Uploads the file to the media library, attaches it to the product, sets its alt text and nominates it. */
+/**
+ * Uploads the file to the media library, attaches it to the product, sets its alt text and image type, and nominates
+ * it for the Review.
+ */
 async function sendToInstant(
   imageId: string,
   image: ImageToUpload,
@@ -191,7 +198,7 @@ async function sendToInstant(
   try {
     // Also checks that the product still exists: Instant answers 404 for a deleted one, or another org's.
     const [product, file] = await Promise.all([
-      getInstantProductNameAndLocales(image.instant_product_id),
+      getInstantProductForUpload(image.instant_product_id),
       downloadGeneratedImage(image.storage_path),
     ]);
     if (!product) return { ok: false, error: "Approved, but the product no longer exists in Instant.", uploadFailed: true };
@@ -229,10 +236,11 @@ async function sendToInstant(
     } catch (e) {
       console.error(`Image ${imageId} is on the product as ${mediaId}, but setting its alt text failed:`, e);
     }
+    await setImageType(imageId, mediaId, image, product);
 
     // Instant does not put API changes in its Review on its own, so the merchant would never see this image there.
-    // Nominated after the alt text, so the Review shows the image with it. Only logged on failure, like the alt text:
-    // the image is on the product, and the merchant can still find it in Instant.
+    // Nominated after the alt text and image type, so the Review shows the image with them. Only logged on failure,
+    // like the alt text: the image is on the product, and the merchant can still find it in Instant.
     try {
       const nominated = await nominateForReview([image.instant_product_id], [mediaId]);
       if (nominated === 0) console.warn(`Instant nominated nothing for image ${imageId} (media ${mediaId}).`);
@@ -243,6 +251,30 @@ async function sendToInstant(
   } catch (e) {
     console.error(`Uploading image ${imageId} to Instant failed:`, e);
     return { ok: false, error: "Approved, but the upload to Instant failed.", uploadFailed: true };
+  }
+}
+
+/**
+ * Sets the media's "Image type" in Instant, so the shop can tell packshots from lifestyle images. An upscale takes its
+ * source image's type, and gets none if the source has none or was an uploaded file. Like the alt text, a failure is
+ * only logged: the image is already on the product.
+ */
+async function setImageType(
+  imageId: string,
+  mediaId: string,
+  image: ImageToUpload,
+  product: { locales: string[]; categoryId: string | null },
+): Promise<void> {
+  try {
+    if (image.type === "upscale") {
+      const optionId = image.source_image_id ? await getMediaImageType(image.source_image_id) : null;
+      if (optionId) await setMediaImageType(mediaId, product.locales, { optionId });
+      return;
+    }
+    const name = isImageType(image.type) ? instantImageTypeName(image.type, product.categoryId) : null;
+    if (name) await setMediaImageType(mediaId, product.locales, { name });
+  } catch (e) {
+    console.error(`Image ${imageId} is on the product as ${mediaId}, but setting its image type failed:`, e);
   }
 }
 

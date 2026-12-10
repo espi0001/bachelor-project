@@ -22,6 +22,24 @@ export const IMAGE_TYPE_ALT_TEXTS: Record<ImageType, string> = {
   upscale: "Upscaled image",
 };
 
+/**
+ * The name of the option in Instant's "Image type" field that a generated image gets. Instant matches by this name,
+ * since option ids differ per catalog. Null for upscale, which takes its source image's type instead.
+ * A lifestyle image of apparel shows the product on a model (see generateLifestyleImage), so it is "On model lifestyle".
+ */
+export function instantImageTypeName(type: ImageType, categoryId: string | null): string | null {
+  switch (type) {
+    case "packshot":
+      return "Packshot";
+    case "onModel":
+      return "On model studio";
+    case "lifestyleImage":
+      return isApparel(categoryId) ? "On model lifestyle" : "Lifestyle";
+    case "upscale":
+      return null;
+  }
+}
+
 const APPAREL_IMAGE_TYPES: readonly ImageType[] = ["packshot", "onModel", "lifestyleImage"];
 const OTHER_IMAGE_TYPES: readonly ImageType[] = ["packshot", "lifestyleImage"];
 

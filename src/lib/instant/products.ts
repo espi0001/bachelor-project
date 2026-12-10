@@ -213,17 +213,22 @@ export async function getInstantProductTitles(productIds: string[]): Promise<Map
 }
 
 /**
- * One product's name and the locales its catalog writes text in, read from the locales of its name. Null when the
- * product does not exist in the organization (404). Used to write alt text in the catalog's own locales.
+ * What uploading an image to a product needs: its name, the locales its catalog writes text in (read from the locales
+ * of its name), and its category, which decides the image type. Null when the product does not exist in the
+ * organization (404).
  */
-export async function getInstantProductNameAndLocales(
+export async function getInstantProductForUpload(
   productId: string,
-): Promise<{ title: string; locales: string[] } | null> {
+): Promise<{ title: string; locales: string[]; categoryId: string | null } | null> {
   if (!isInstantProductId(productId)) return null;
   try {
     const { data } = await instantFetch<{ data: InstantProduct }>(`/pim/products/${productId}`);
     const values = data.fields.name?.values;
-    return { title: titleOf(data), locales: values && !Array.isArray(values) ? Object.keys(values) : [] };
+    return {
+      title: titleOf(data),
+      locales: values && !Array.isArray(values) ? Object.keys(values) : [],
+      categoryId: categoryOf(data),
+    };
   } catch (e) {
     if (e instanceof InstantApiError && e.status === 404) return null;
     throw e;

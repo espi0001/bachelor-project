@@ -151,6 +151,7 @@ async function ApprovalContent() {
       uploadFailed: draft.upload_failed,
       // The type column is checked in the app, not the database, so an unknown value is shown as-is.
       typeLabel: isImageType(draft.type) ? IMAGE_TYPE_LABELS[draft.type] : draft.type,
+      isUpscale: draft.type === "upscale",
       originalUrl:
         (draft.source_image_id && mediaUrls.get(draft.source_image_id)) ??
         (draft.source_storage_path && sourceUrls.get(draft.source_storage_path)) ??
