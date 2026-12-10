@@ -54,7 +54,7 @@ These are the rules that are expensive to get wrong. The full reasons are in `pr
   customer secrets: Instant holds the shop connection.
 - **The user owns git.** Do not create branches, commit, push or open PRs. Suggest a branch name
   or PR text instead.
-- **No test runner.** Do not scaffold tests unless asked.
+- **Vitest runs the unit tests** (`npm test`). Do not add tests unless asked.
 
 ## `.agent-notes/` (local, ignored)
 
