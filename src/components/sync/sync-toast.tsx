@@ -1,14 +1,14 @@
 'use client';
 /** A small message in the bottom-right corner that says "Sync with shop" has finished. */
 
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusIcon } from "@/components/ui/status-icon";
+import { useIsModalOpen } from "@/components/use-is-modal-open";
 import { useSync, type SyncState } from "./sync-provider";
 
 // Long enough to read the message, short enough that it does not cover the page for long.
 const AUTO_HIDE_MS = 6000;
-const MODAL_CHECK_MS = 250;
 
 export function SyncToast() {
   const { state } = useSync();
@@ -18,7 +18,7 @@ export function SyncToast() {
 
   // The status region is always there, so a screen reader announces the message when it appears.
   return (
-    <div role="status" className="fixed right-4 bottom-4 z-50">
+    <div role="status">
       {isOpen && <QueuedSyncToast onDismiss={() => setDismissedSyncState(state)} />}
     </div>
   );
@@ -29,18 +29,9 @@ export function SyncToast() {
  * could not be read, announced or closed there. It appears, with its full time, when the modal closes.
  */
 function QueuedSyncToast({ onDismiss }: { onDismiss: () => void }) {
-  const isModalOpen = useSyncExternalStore(subscribeToModalChecks, isModalDialogOpen, () => false);
+  // Only checks while a toast is waiting or shown, since this component is mounted only then.
+  const isModalOpen = useIsModalOpen();
   return isModalOpen ? null : <SyncToastCard onDismiss={onDismiss} />;
-}
-
-// The dialogs have no shared open or close event, so check often. Only runs while a toast is waiting or shown.
-function subscribeToModalChecks(onChange: () => void) {
-  const timer = setInterval(onChange, MODAL_CHECK_MS);
-  return () => clearInterval(timer);
-}
-
-function isModalDialogOpen() {
-  return document.querySelector("dialog:modal") !== null;
 }
 
 /**

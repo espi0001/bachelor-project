@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
+import { useActivity } from "@/components/activity/activity-provider";
 import { ApprovalCard, type ApprovalChange } from "@/components/approval-card";
 import {
   DIALOG_CLASS_NAME,
@@ -74,6 +75,7 @@ export function GenerateImagesDialog({
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
   // What happened to each generated image in the approve step, by image ID.
   const [changes, setChanges] = useState<Record<string, ApprovalChange>>({});
+  const { start } = useActivity();
 
   const generating = status === "generating";
   const total = selected.length;
@@ -145,6 +147,8 @@ export function GenerateImagesDialog({
     setChanges({});
     setTimeLeft(null);
     const startedAt = Date.now();
+    // Every type gets its row in the corner message now, so the user sees the run on any page after closing the dialog.
+    const finishers = types.map((type) => start({ kind: "generated", typeLabel: IMAGE_TYPE_LABELS[type], productTitle }));
     try {
       // One call per image type, so the progress bar can count real progress.
       for (const [i, type] of types.entries()) {
@@ -165,6 +169,7 @@ export function GenerateImagesDialog({
           result = { ok: false, error: "Could not reach the server. Try again." };
         }
         setResults((current) => [...current, { ...result, type }]);
+        finishers[i](result.ok);
         setTimeLeft(estimateTimeLeft(Date.now() - startedAt, i + 1, types.length));
       }
     } finally {

@@ -1,7 +1,7 @@
 'use client';
 /** A button on an approval card that runs a server action (Approve, Reject, Undo, Generate again) and shows an error if it fails. */
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { ButtonVariant } from "@/components/ui/button-styles";
 
@@ -32,26 +32,28 @@ export function ActionButton<Result extends ActionResult>({
   onPendingChange,
   disabled = false,
 }: ActionButtonProps<Result>) {
-  const [isPending, startTransition] = useTransition();
+  // Plain state, not useTransition: while an async transition runs, React holds back every other transition until it
+  // ends. Link navigation is a transition, so the user could not leave the page during a slow Generate again.
+  const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function run() {
+  async function run() {
     setError(null);
+    setIsPending(true);
     onPendingChange?.(true);
-    startTransition(async () => {
-      try {
-        const result = await action();
-        // Widened to the shared shape, because TypeScript does not narrow a generic type on `ok`.
-        const checked: ActionResult = result;
-        if (!checked.ok) setError(checked.error);
-        onResult?.(result);
-      } catch {
-        // The call itself failed (e.g. lost connection or the app was redeployed).
-        setError("Could not reach the server. Try again.");
-      } finally {
-        onPendingChange?.(false);
-      }
-    });
+    try {
+      const result = await action();
+      // Widened to the shared shape, because TypeScript does not narrow a generic type on `ok`.
+      const checked: ActionResult = result;
+      if (!checked.ok) setError(checked.error);
+      onResult?.(result);
+    } catch {
+      // The call itself failed (e.g. lost connection or the app was redeployed).
+      setError("Could not reach the server. Try again.");
+    } finally {
+      setIsPending(false);
+      onPendingChange?.(false);
+    }
   }
 
   return (

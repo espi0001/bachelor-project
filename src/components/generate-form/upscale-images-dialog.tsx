@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
+import { useActivity } from "@/components/activity/activity-provider";
 import { ApprovalCard, type ApprovalChange } from "@/components/approval-card";
 import {
   DIALOG_CLASS_NAME,
@@ -42,6 +43,11 @@ function positionLabel(images: ProductImage[], imageId: string): string {
   return imageRoleLabel(index, images.length);
 }
 
+/** E.g. "Upscale: Main image". */
+function upscaleLabel(images: ProductImage[], sourceId: string): string {
+  return `${IMAGE_TYPE_LABELS.upscale}: ${positionLabel(images, sourceId)}`;
+}
+
 export function UpscaleImagesDialog({
   productId,
   productTitle,
@@ -68,6 +74,7 @@ export function UpscaleImagesDialog({
   const [timeLeft, setTimeLeft] = useState<string | null>(null);
   // What happened to each upscaled image in the approve step, by image ID.
   const [changes, setChanges] = useState<Record<string, ApprovalChange>>({});
+  const { start } = useActivity();
 
   const generating = status === "generating";
   // The page's data may be refreshed while the dialog is open, so only images that are still there and allowed count.
@@ -109,6 +116,10 @@ export function UpscaleImagesDialog({
     setChanges({});
     setTimeLeft(null);
     const startedAt = Date.now();
+    // Every image gets its row in the corner message now, so the user sees the run on any page after closing the dialog.
+    const finishers = toUpscale.map((image) =>
+      start({ kind: "upscaled", typeLabel: upscaleLabel(images, image.id), productTitle }),
+    );
     try {
       // One call per image, so the progress bar can count real progress.
       for (const [i, image] of toUpscale.entries()) {
@@ -120,6 +131,7 @@ export function UpscaleImagesDialog({
           result = { ok: false, error: "Could not reach the server. Try again." };
         }
         setResults((current) => [...current, { ...result, sourceId: image.id }]);
+        finishers[i](result.ok);
         setTimeLeft(estimateTimeLeft(Date.now() - startedAt, i + 1, toUpscale.length));
       }
     } finally {
@@ -321,7 +333,7 @@ export function UpscaleImagesDialog({
           >
             <ul className="flex flex-col gap-4">
               {results.map((result) => {
-                const typeLabel = `${IMAGE_TYPE_LABELS.upscale}: ${positionLabel(images, result.sourceId)}`;
+                const typeLabel = upscaleLabel(images, result.sourceId);
                 return (
                   <li key={result.ok ? result.imageId : result.sourceId}>
                     {result.ok ? (

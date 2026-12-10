@@ -14,6 +14,7 @@ import { IssueSummary } from "@/components/image-issues/issue-summary";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import type { CropArea } from "@/lib/source-image";
 import { ActionButton } from "@/components/action-button";
+import { useActivityRow } from "@/components/activity/activity-provider";
 import { CroppedImage } from "@/components/cropped-image";
 import { ImagePreview } from "@/components/image-preview";
 import {
@@ -145,6 +146,10 @@ export function ApprovalCard({
   const [bulkError, setBulkError] = useState<string | null>(null);
   // True while the card's own Approve, Retry, Reject or Undo runs, so a bulk action skips the card meanwhile.
   const [isActing, setIsActing] = useState(false);
+  // Rows in the corner message, so the user sees the result of an upload or Generate again also after leaving the page.
+  // Reject and Undo only show on the card.
+  const uploadRow = useActivityRow();
+  const regenerateRow = useActivityRow();
 
   function change(next: CardState, reported: ApprovalChange) {
     // A later result replaces the bulk run's error. runBulk sets it again after this if the bulk run itself failed.
@@ -154,7 +159,15 @@ export function ApprovalCard({
     onChange?.(reported);
   }
 
+  function handleRegeneratePending(isPending: boolean) {
+    setIsRegenerating(isPending);
+    if (isPending) regenerateRow.begin({ kind: isUpscale ? "upscaled" : "generated", typeLabel, productTitle });
+    // Only still open if the call itself failed: handleRegenerate ends the row on every result.
+    else regenerateRow.end(false);
+  }
+
   function handleRegenerate(result: RegenerateResult) {
+    regenerateRow.end(result.ok);
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
     onPreviewChange?.(result.imageUrl !== null);
@@ -166,7 +179,15 @@ export function ApprovalCard({
     change("draft", "regenerated");
   }
 
+  function handleUploadPending(isPending: boolean) {
+    setIsActing(isPending);
+    if (isPending) uploadRow.begin({ kind: "uploaded", typeLabel, productTitle });
+    // Only still open if the call itself failed: handleUpload ends the row on every result.
+    else uploadRow.end(false);
+  }
+
   function handleUpload(result: ApprovalResult) {
+    uploadRow.end(result.ok);
     if (result.ok) change("uploaded", "uploaded");
     else if (result.uploadFailed) change("uploadFailed", "uploadFailed");
   }
@@ -185,6 +206,7 @@ export function ApprovalCard({
   ): Promise<BulkOutcome> {
     setBulkAction(kind);
     setBulkError(null);
+    if (kind === "approve") uploadRow.begin({ kind: "uploaded", typeLabel, productTitle });
     try {
       const result = await action();
       onResult(result);
@@ -195,6 +217,8 @@ export function ApprovalCard({
       setBulkError("Could not reach the server. Try again.");
       return "failed";
     } finally {
+      // Only still open if the call itself failed: handleUpload ends the row on every result.
+      if (kind === "approve") uploadRow.end(false);
       setBulkAction(null);
     }
   }
@@ -327,7 +351,7 @@ export function ApprovalCard({
               label={state === "uploadFailed" ? "Retry upload" : "Approve"}
               pendingLabel="Uploading…"
               onResult={handleUpload}
-              onPendingChange={setIsActing}
+              onPendingChange={handleUploadPending}
               key={`${isRejected}-${isUploaded}`}
               // A rejected image must be undone first; the server refuses to approve it.
               disabled={
@@ -348,7 +372,7 @@ export function ApprovalCard({
                 label="Generate again"
                 pendingLabel={isUpscale ? "Upscaling…" : "Generating…"}
                 onResult={handleRegenerate}
-                onPendingChange={setIsRegenerating}
+                onPendingChange={handleRegeneratePending}
                 disabled={isUploaded || bulkAction !== null}
               />
             )}
