@@ -48,7 +48,10 @@ export function ActivityToast() {
   const { items, clear } = useActivity();
   // Kept here, so it survives the card waiting for a modal to close.
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const isModalOpen = useIsModalOpen();
+  const hasItems = items.length > 0;
+  // Only checks while there is something to show, since this component is always mounted in the layout.
+  const isModalOpen = useIsModalOpen(hasItems);
+  const isVisible = hasItems && !isModalOpen;
 
   function close() {
     clear();
@@ -56,10 +59,14 @@ export function ActivityToast() {
     setIsCollapsed(false);
   }
 
-  // The status region is always there, so a screen reader announces the message and each new image in it.
   return (
-    <div role="status">
-      {items.length > 0 && !isModalOpen && (
+    <>
+      {/* Always there, so a screen reader announces it when it changes. Only the title: a status region reads all of
+          its content again on every change, which would repeat the whole list each time one image finishes. */}
+      <p role="status" className="sr-only">
+        {isVisible ? titleOf(items) : ""}
+      </p>
+      {isVisible && (
         <ActivityCard
           items={items}
           isCollapsed={isCollapsed}
@@ -67,7 +74,7 @@ export function ActivityToast() {
           onClose={close}
         />
       )}
-    </div>
+    </>
   );
 }
 
