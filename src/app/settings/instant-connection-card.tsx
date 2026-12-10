@@ -29,7 +29,6 @@ async function loadShop(): Promise<ShopConnection | null | "failed"> {
   try {
     return await getShopConnection();
   } catch (e) {
-    if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
     return "failed";
   }
