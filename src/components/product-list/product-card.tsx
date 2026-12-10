@@ -7,7 +7,8 @@ import { ProductThumbnail } from "@/components/product-thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { getButtonClassName } from "@/components/ui/button-styles";
 import type { CheckNeed } from "@/lib/instant/image-check";
-import { productUrlId, type Product } from "@/lib/shopify/products";
+import { productHref } from "@/lib/product-url";
+import type { Product } from "@/lib/shopify/products";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { PRODUCT_COLUMNS } from "./product-list-header";
@@ -49,7 +50,7 @@ export function ProductCard({ product, issues, checkNeed, imageCount = product.i
           {/* The focus ring is drawn on the ::after, so it goes around the whole card. Rows have no space between
               them, so there it goes inside. */}
           <Link
-            href={`/products/${productUrlId(product.id)}`}
+            href={productHref(product.id, product.title)}
             className="typography-label text-primary outline-none after:absolute after:inset-0 after:rounded-lg after:outline-instant-blue focus-visible:after:outline-2 focus-visible:after:outline-offset-2 rows:after:rounded-none rows:focus-visible:after:-outline-offset-2 dark:text-zinc-100 dark:after:outline-blue-400"
           >
             {product.title}

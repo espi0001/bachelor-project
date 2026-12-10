@@ -43,12 +43,12 @@ function positionLabel(images: ProductImage[], imageId: string): string {
 }
 
 export function UpscaleImagesDialog({
-  productUrlId,
+  productId,
   productTitle,
   images,
   disabledReason,
 }: {
-  productUrlId: string;
+  productId: string;
   productTitle: string;
   /** The product's own images. Upscale only takes these, never a file from the device. */
   images: ProductImage[];
@@ -114,7 +114,7 @@ export function UpscaleImagesDialog({
       for (const [i, image] of toUpscale.entries()) {
         let result: GenerateImageResult;
         try {
-          result = await generateImage(productUrlId, "upscale", { kind: "product-image", imageId: image.id });
+          result = await generateImage(productId, "upscale", { kind: "product-image", imageId: image.id });
         } catch {
           // The call itself failed (e.g. lost connection or the app was redeployed). Record it and carry on.
           result = { ok: false, error: "Could not reach the server. Try again." };

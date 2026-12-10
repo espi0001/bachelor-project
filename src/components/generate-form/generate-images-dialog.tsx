@@ -30,14 +30,14 @@ import type { ProductImage } from "@/lib/shopify/products";
 type Result = GenerateImageResult & { type: ImageType };
 
 export function GenerateImagesDialog({
-  productUrlId,
+  productId,
   productTitle,
   imageTypes,
   sourceImages,
   lifestyleHint,
   disabledReason,
 }: {
-  productUrlId: string;
+  productId: string;
   productTitle: string;
   /** The types that fit the product's category. The server checks the choice again. */
   imageTypes: readonly ImageType[];
@@ -154,7 +154,7 @@ export function GenerateImagesDialog({
         try {
           if (!source) throw new Error(`No source for ${type}`);
           result = await generateImage(
-            productUrlId,
+            productId,
             type,
             source.kind === "upload"
               ? { kind: "upload", path: source.path, crop: source.crop }
@@ -225,7 +225,7 @@ export function GenerateImagesDialog({
 
         {status === "choosing" && picker && (
           <SourceImagePicker
-            productUrlId={productUrlId}
+            productId={productId}
             typeLabel={IMAGE_TYPE_LABELS[picker.type]}
             images={sourceImages}
             current={sources[picker.type]}

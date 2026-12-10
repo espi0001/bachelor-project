@@ -13,7 +13,8 @@ import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
-import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
+import { getInstantProduct } from "@/lib/instant/products";
+import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import {
   isSourceImageChoice,
@@ -73,12 +74,12 @@ function productFolder(orgId: string, productId: string): string {
  * org's own folder, so a file can never land in another organization's folder.
  */
 export async function createSourceImageUpload(
-  productUrlIdFromBrowser: string,
+  productIdFromBrowser: string,
   contentTypeFromBrowser: string,
   sizeFromBrowser: number,
 ): Promise<SourceImageUploadResult> {
   // The browser checks these too, but anyone can call a server action directly. The bucket checks them again on upload.
-  const productId = String(productUrlIdFromBrowser);
+  const productId = String(productIdFromBrowser);
   if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
   if (!isSourceImageContentType(contentTypeFromBrowser)) {
     return { ok: false, error: "Choose a JPG, PNG or WebP image." };
@@ -111,13 +112,13 @@ export async function createSourceImageUpload(
  * that upscalePlan allows.
  */
 export async function generateImage(
-  productUrlIdFromBrowser: string,
+  productIdFromBrowser: string,
   type: ImageType,
   sourceFromBrowser: SourceImageChoice,
 ): Promise<GenerateImageResult> {
   // 1. Validate input from the browser.
   if (!isImageType(type)) return { ok: false, error: "Unknown image type." };
-  const productId = String(productUrlIdFromBrowser);
+  const productId = String(productIdFromBrowser);
   if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
   if (!isSourceImageChoice(sourceFromBrowser)) return { ok: false, error: "Source image not found." };
 
