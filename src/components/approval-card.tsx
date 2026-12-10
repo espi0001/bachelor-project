@@ -4,7 +4,7 @@
  * type, product, requirement check and actions. On the approval page it can also be selected for Approve selected.
  */
 
-import { useImperativeHandle, useState, type Ref } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import Image from "next/image";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import { IssueSummary } from "@/components/image-issues/issue-summary";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import type { CropArea } from "@/lib/source-image";
 import { ActionButton } from "@/components/action-button";
+import { useActivity } from "@/components/activity/activity-provider";
 import { CroppedImage } from "@/components/cropped-image";
 import { ImagePreview } from "@/components/image-preview";
 import {
@@ -145,6 +146,9 @@ export function ApprovalCard({
   const [bulkError, setBulkError] = useState<string | null>(null);
   // True while the card's own Approve, Retry, Reject or Undo runs, so a bulk action skips the card meanwhile.
   const [isActing, setIsActing] = useState(false);
+  const { start, report } = useActivity();
+  // Ends Generate again's row in the corner message. Set while Generate again runs.
+  const finishRegenerateRow = useRef<((isOk: boolean) => void) | null>(null);
 
   function change(next: CardState, reported: ApprovalChange) {
     // A later result replaces the bulk run's error. runBulk sets it again after this if the bulk run itself failed.
@@ -152,9 +156,25 @@ export function ApprovalCard({
     setState(next);
     setLastChange(reported);
     onChange?.(reported);
+    // The corner message lists uploads across the app (Generate again has its own row). Reject and Undo only show here.
+    if (reported === "uploaded") report({ kind: "uploaded", typeLabel, productTitle });
+  }
+
+  /** Shows Generate again in the corner message too, so the user sees the result after leaving the page. */
+  function handleRegeneratePending(isPending: boolean) {
+    setIsRegenerating(isPending);
+    if (isPending) {
+      finishRegenerateRow.current = start({ kind: isUpscale ? "upscaled" : "generated", typeLabel, productTitle });
+    } else {
+      // Still set only if the call itself failed, since handleRegenerate ends the row on every result.
+      finishRegenerateRow.current?.(false);
+      finishRegenerateRow.current = null;
+    }
   }
 
   function handleRegenerate(result: RegenerateResult) {
+    finishRegenerateRow.current?.(result.ok);
+    finishRegenerateRow.current = null;
     if (!result.ok) return;
     setImageUrl(result.imageUrl);
     onPreviewChange?.(result.imageUrl !== null);
@@ -348,7 +368,7 @@ export function ApprovalCard({
                 label="Generate again"
                 pendingLabel={isUpscale ? "Upscaling…" : "Generating…"}
                 onResult={handleRegenerate}
-                onPendingChange={setIsRegenerating}
+                onPendingChange={handleRegeneratePending}
                 disabled={isUploaded || bulkAction !== null}
               />
             )}

@@ -1,6 +1,6 @@
 /**
- * Root layout: wraps the app in ClerkProvider with the auth redirects and in SyncProvider, and shows the navigation for
- * the page (sidebar or top header) and the "Sync completed" message.
+ * Root layout: wraps the app in ClerkProvider with the auth redirects, SyncProvider and ActivityProvider, and shows the
+ * navigation for the page (sidebar or top header) and the messages in the corner ("Sync completed", finished images).
  */
 
 import type { Metadata } from "next";
@@ -11,6 +11,8 @@ import { SIGN_IN_URL, SIGN_UP_URL } from "@/lib/auth-routes";
 import { SiteNavigation } from "@/components/nav/site-navigation";
 import { SyncProvider } from "@/components/sync/sync-provider";
 import { SyncToast } from "@/components/sync/sync-toast";
+import { ActivityProvider } from "@/components/activity/activity-provider";
+import { ActivityToast } from "@/components/activity/activity-toast";
 import "./globals.css";
 
 // The style guide font. Self-hosted by next/font, so it looks the same on every OS.
@@ -44,17 +46,24 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           {/* Here and not on the overview, so "Sync with Instant" keeps running while the user moves between pages. */}
           <SyncProvider>
-            {/* SiteNavigation reads the URL (usePathname), so it must render inside Suspense (cacheComponents). */}
-            <Suspense>
-              <SiteNavigation />
-            </Suspense>
-            {/* flex-1 + flex-col lets pages fill the height (sign-in centers its form with flex-1).
-                min-w-0 lets main shrink next to the sidebar, so wide tables scroll inside their own wrapper. */}
-            <main className="mx-auto flex w-full min-w-0 flex-1 flex-col px-4 py-8 md:px-10">
-              {children}
-            </main>
-            {/* In the layout, so the message shows on whatever page the user is on when the sync finishes. */}
-            <SyncToast />
+            {/* Here too, so the list of finished images survives moving between pages. */}
+            <ActivityProvider>
+              {/* SiteNavigation reads the URL (usePathname), so it must render inside Suspense (cacheComponents). */}
+              <Suspense>
+                <SiteNavigation />
+              </Suspense>
+              {/* flex-1 + flex-col lets pages fill the height (sign-in centers its form with flex-1).
+                  min-w-0 lets main shrink next to the sidebar, so wide tables scroll inside their own wrapper. */}
+              <main className="mx-auto flex w-full min-w-0 flex-1 flex-col px-4 py-8 md:px-10">
+                {children}
+              </main>
+              {/* In the layout, so the messages show on whatever page the user is on when the work finishes. Stacked in
+                  one corner, so they never cover each other. */}
+              <div className="fixed right-4 bottom-4 z-50 flex flex-col items-end gap-2">
+                <SyncToast />
+                <ActivityToast />
+              </div>
+            </ActivityProvider>
           </SyncProvider>
         </ClerkProvider>
       </body>
