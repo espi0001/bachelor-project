@@ -1,15 +1,15 @@
 /**
  * The stored image check of an organization's Instant products: which image facts the last sync found, which products
- * need a new check, and saving a check. Used by "Sync with shop", the overview and the product page.
+ * need a new check, and saving a check. Used by "Sync with Instant", the overview and the product page.
  */
 
 import "server-only";
 import { sql } from "@/lib/db";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 import { instantFetch } from "./client";
 import { getProductImages, mapWithLimit, type InstantProductSummary } from "./products";
 
-/** One image as product_image_check stores it. No URL: Instant's URLs expire after 30 minutes. */
+/** One image as product_image_check stores it. No URL: an image uploaded to Instant has a URL that expires. */
 type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText">;
 
 /** What the last check found for one product. */
@@ -21,7 +21,7 @@ export type StoredImageCheck = {
 /** Why a product needs a new check. */
 export type CheckNeed = "not-checked" | "images-changed";
 
-/** One run of "Sync with shop". finishedAt is null while it runs, or when it was stopped before the end. */
+/** One run of "Sync with Instant". finishedAt is null while it runs, or when it was stopped before the end. */
 export type ProductSync = {
   id: string;
   startedAt: Date;

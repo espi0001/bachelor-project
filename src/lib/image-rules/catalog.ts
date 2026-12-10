@@ -62,7 +62,7 @@ const GOOGLE_ADDITIONAL_IMAGE_LINK_URL = "https://support.google.com/merchants/a
 const MAX_FILE_BYTES = 16_000_000;
 
 /**
- * For rules that need a person, or an AI, to look at the image. Shopify's data cannot answer them, so they stay
+ * For rules that need a person, or an AI, to look at the image. The product data cannot answer them, so they stay
  * `not_checked`: kept in the catalog with their source, but never counted or shown as passed.
  */
 const NEEDS_VISUAL_CHECK = "Needs a visual check, so the overview does not check it.";
@@ -191,7 +191,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     issueText: "Image size unknown",
     requirementText: "Every image has a known size",
     consequence:
-      "Shopify gives no width or height for images it does not host, so the size rules could not be checked for that image.",
+      "Instant has no width or height for this image (Shopify gives none for images it does not host), so the size rules could not be checked for it.",
     sourceUrl: "https://shopify.dev/docs/api/admin-graphql/latest/objects/Image",
     sourceQuote: "Returns null if the image isn't hosted by Shopify.",
     lastChecked: LAST_CHECKED,
@@ -201,7 +201,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     severity: "not_checked",
     issueText: "File size unknown",
     requirementText: "Every image has a known file size",
-    consequence: "Shopify gave no file size for this image, so the file-size rules could not be checked for it.",
+    consequence: "Instant has no file size for this image, so the file-size rules could not be checked for it.",
     sourceUrl: "https://shopify.dev/docs/api/admin-graphql/latest/objects/MediaImageOriginalSource",
     sourceQuote: "The size of the original file in bytes.",
     lastChecked: LAST_CHECKED,
@@ -214,7 +214,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     // Only images this app generates: the app writes the tag itself before saving (src/lib/generated-image.ts),
     // so there is nothing to check afterwards. The store's own images are not checked for it.
     consequence:
-      "Images this app generates get the IPTC DigitalSourceType tag when they are saved. Shopify may strip it on upload.",
+      "Images this app generates get the IPTC DigitalSourceType tag when they are saved. Shopify may strip it when the image reaches the shop.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote:
       "All images created using generative AI must contain meta data indicating that the image was AI-generated (for example, the IPTC DigitalSourceType TrainedAlgorithmicMedia metadata tag).",
@@ -306,9 +306,9 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     severity: "not_checked",
     issueText: "Variant images not checked",
     requirementText: "Each variant has its own image",
-    // Checkable from Shopify's data, but fetching every variant's image would push the product list over
-    // Shopify's query cost limit, so it is left out for now.
-    consequence: "A Google recommendation, not a requirement. Not checked: it needs each variant's image from Shopify.",
+    // Not read yet: each variant's image would need extra requests to Instant for every product, so it is left out
+    // for now.
+    consequence: "A Google recommendation, not a requirement. Not checked: it needs each variant's image.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Submit a unique image that represents the distinguishing details of each variant",
     lastChecked: LAST_CHECKED,

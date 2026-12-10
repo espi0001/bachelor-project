@@ -118,8 +118,8 @@ export function ApprovalCard({
   const productName = productTitle ?? "Deleted product";
   const originalAlt = `Original image of ${productName}`;
   const generatedAlt = `Generated ${typeLabel.toLowerCase()} of ${productName}`;
-  // Shopify images go through the image optimizer. Instant's and Storage's links are signed and expire, so they are not
-  // cached.
+  // Images Instant got from the shop are on Shopify's CDN, which does not expire, so they go through the image optimizer.
+  // Images uploaded to Instant, and Storage's links, are signed and expire, so they are not cached.
   const isOriginalUnoptimized = !originalUrl?.startsWith("https://cdn.shopify.com/");
   // The card keeps its own state, so a handled image stays visible with its result until the next page load.
   const [state, setState] = useState<CardState>(uploadFailed ? "uploadFailed" : "draft");
@@ -286,7 +286,7 @@ export function ApprovalCard({
             ) : bulkAction === "reject" ? (
               <Badge variant="warning">Rejecting…</Badge>
             ) : isUploaded ? (
-              <Badge variant="success">Uploaded</Badge>
+              <Badge variant="success">In Instant</Badge>
             ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
             ) : uploading ? (
@@ -298,6 +298,11 @@ export function ApprovalCard({
             )}
             {lastChange === "regenerated" && <span className="sr-only">New image generated.</span>}
           </div>
+          {/* The app only knows the image is in Instant. The merchant sends it to the shop with a Release in Instant's
+              Review, so the card does not say "in the shop". */}
+          {isUploaded && bulkAction === null && (
+            <p className="typography-body-sm text-secondary">Waiting for a Release in Instant.</p>
+          )}
           {state === "draft" && !uploading && bulkAction === null && requirements.lines.length > 0 && (
             <IssueSummary issues={requirements.lines} />
           )}

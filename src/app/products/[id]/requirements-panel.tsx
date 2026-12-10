@@ -7,7 +7,7 @@ import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/im
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
 import type { ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 
 const MIN_SIDE = imageRule("extra-under-minimum").thresholds!.minSide!;
 const MAX_PIXELS = imageRule("extra-over-maximum").thresholds!.maxPixels!;

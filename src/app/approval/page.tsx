@@ -56,7 +56,7 @@ type DraftImage = {
   id: string;
   instant_product_id: string;
   type: string;
-  /** The Instant media id of a source from the product. Its link is fetched now, because Instant's links expire. */
+  /** The Instant media id of a source from the product. Its link is fetched now, because some of Instant's links expire. */
   source_image_id: string | null;
   /** Set for a source uploaded from the device, in the "source-images" bucket. */
   source_storage_path: string | null;

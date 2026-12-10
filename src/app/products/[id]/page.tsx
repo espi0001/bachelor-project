@@ -22,7 +22,7 @@ import { saveImageCheck } from "@/lib/instant/image-check";
 import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
-import type { Product, ProductImage } from "@/lib/shopify/products";
+import type { Product, ProductImage } from "@/lib/product";
 import { RequirementsPanel } from "./requirements-panel";
 
 export const metadata = {

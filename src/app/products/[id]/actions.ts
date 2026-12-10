@@ -240,7 +240,8 @@ async function resolveSource(
   product: { images: { id: string; url: string }[] },
 ): Promise<ResolvedSource | null> {
   if (choice.kind === "product-image") {
-    // Only the media id comes from the browser; the URL comes from Instant and is signed, so it is never saved.
+    // Only the media id comes from the browser; the URL comes from Instant. It may be a link that expires, so it is
+    // never saved.
     const image = product.images.find((i) => i.id === choice.imageId);
     if (!image) return null;
     return {

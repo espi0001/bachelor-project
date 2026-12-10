@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     template: "%s · Instant Image",
     default: "Instant Image",
   },
-  description: "Review product images from a connected Shopify store.",
+  description: "Review the product images of your Instant catalog.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -30,17 +30,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${inter.variable} h-full antialiased`}>
       {/* On desktop the sidebar and the page sit side by side, so the page gets the space the sidebar does not use. */}
       <body className="min-h-full flex flex-col md:has-data-sidebar:flex-row">
-        {/* Sign-in goes through /dashboard, which sends the user to /overview. Sign-up goes straight to /welcome, where the user connects a store or skips it. Logout returns to the front page. */}
+        {/* Sign-in goes through /dashboard, which sends the user to /overview. Sign-up goes the same way, since the shop is connected in Instant. Logout returns to the front page. */}
         <ClerkProvider
           signInUrl={SIGN_IN_URL}
           signUpUrl={SIGN_UP_URL}
           signInFallbackRedirectUrl="/dashboard"
-          signUpFallbackRedirectUrl="/welcome"
+          signUpFallbackRedirectUrl="/dashboard"
           afterSignOutUrl="/"
           // Brand blue (--color-instant-blue) on buttons and links in Clerk's forms. Clerk needs the hex value.
           appearance={{ variables: { colorPrimary: "#0f3bfe" } }}
         >
-          {/* Here and not on the overview, so "Sync with shop" keeps running while the user moves between pages. */}
+          {/* Here and not on the overview, so "Sync with Instant" keeps running while the user moves between pages. */}
           <SyncProvider>
             {/* SiteNavigation reads the URL (usePathname), so it must render inside Suspense (cacheComponents). */}
             <Suspense>

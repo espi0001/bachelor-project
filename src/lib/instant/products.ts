@@ -1,7 +1,7 @@
 /** Fetches the active organization's products and their images from the Instant API, in the app's Product shape. */
 
 import "server-only";
-import type { Product, ProductImage } from "@/lib/shopify/products";
+import type { Product, ProductImage } from "@/lib/product";
 import { InstantApiError, instantFetch } from "./client";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -30,7 +30,8 @@ type InstantProduct = {
   status: string;
   fields: { name?: InstantField; taxonomy_category?: InstantCategoryField };
   image_count: number;
-  /** Signed link to the main image, valid for 30 minutes. Null when the product has no images. */
+  /** Link to the main image: Shopify's CDN for an image from the shop, or signed for 30 minutes if uploaded to Instant.
+   * Null when the product has no images. */
   thumbnail_url: string | null;
 };
 
@@ -91,7 +92,8 @@ export async function getProductImages(productId: string): Promise<ProductImage[
     .toSorted((a, b) => a.rank.localeCompare(b.rank))
     .map(({ media }) => ({
       id: media.id,
-      // A signed URL that works for 30 minutes. Render it, never store it.
+      // Shopify's CDN for an image from the shop, or a signed URL that works for 30 minutes for one uploaded to
+      // Instant. Render it, never store it.
       url: media.url,
       altText: firstLocalizedText(media.fields.alt),
       width: media.width,

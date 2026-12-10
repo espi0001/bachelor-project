@@ -1,7 +1,7 @@
 'use client';
 /**
  * The overview's sync bar: when the images were last checked, what changed in Instant since then, and the
- * "Sync with shop" button. The sync itself runs in SyncProvider, so it keeps going on other pages.
+ * "Sync with Instant" button. The sync itself runs in SyncProvider, so it keeps going on other pages.
  */
 
 import { useSync } from "@/components/sync/sync-provider";
@@ -32,20 +32,20 @@ export function SyncBar({ lastChecked, newCount, changedCount, isLastSyncUnfinis
   // Before the first sync every product is new, so "new since the last check" would not make sense.
   const summary = lastChecked ? changeSummary(newCount, changedCount) : null;
 
-  let label = "Sync with shop";
+  let label = "Sync with Instant";
   if (isSyncing) label = state.total === 0 ? "Syncing…" : `Syncing… ${state.checked} of ${state.total}`;
   else if (isLastSyncUnfinished && toCheck > 0) label = `Continue sync (${toCheck} left)`;
 
   return (
     <section
-      aria-label="Sync with shop"
+      aria-label="Sync with Instant"
       className="flex flex-col gap-3 rounded-lg border border-default bg-surface p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/15 dark:bg-zinc-950"
     >
       <div className="flex flex-col gap-1">
         <p className="typography-body text-primary dark:text-zinc-100">
           {lastChecked
             ? `Last checked ${lastChecked}`
-            : "Not checked yet. Sync with shop to check the images of every product."}
+            : "Not checked yet. Sync with Instant to check the images of every product."}
         </p>
         {summary && <p className="typography-body-sm text-secondary dark:text-zinc-400">{summary}</p>}
         {isLastSyncUnfinished && !isSyncing && (

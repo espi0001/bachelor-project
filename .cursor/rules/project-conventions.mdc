@@ -16,8 +16,8 @@ alwaysApply: false
 - All SQL goes through sql from @/lib/db as a tagged template. Never build SQL from strings. Server-side modules with secrets import 'server-only'.
 - Database changes only as a new file in supabase/migrations/. Never edit an applied migration. Never run supabase db push without asking.
 - Server actions re-check input and auth(), and return errors as data ({ ok: false, error }). Details go to console.error only. Webhooks verify the signature first.
-- Secrets live in .env.local and Vercel env vars. Never prefix a secret with NEXT_PUBLIC_. Encrypt stored Shopify secrets with encrypt() from @/lib/crypto.
-- Calls to Shopify and Photoroom go through their client in src/lib/<service>/.
+- Secrets live in .env.local and Vercel env vars. Never prefix a secret with NEXT_PUBLIC_. The app stores no customer secrets: Instant holds the shop connection.
+- Calls to Instant and Photoroom go through their client in src/lib/<service>/. The app does not call Shopify.
 - Tailwind utilities, mobile first, dark: variants. Use the style guide tokens from src/styles/ (text-primary, bg-surface, border-default, typography-*). A new token goes in src/styles/theme-*.css, never a hex value in a component.
 - WCAG AA: semantic HTML, visible focus-visible/hover/disabled states, alt on every image, explain disabled buttons, aria-live for changing status.
 - Run npm run lint and npm run build before saying you are done. No test runner.

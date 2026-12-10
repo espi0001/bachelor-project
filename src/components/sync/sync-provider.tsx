@@ -1,6 +1,6 @@
 'use client';
 /**
- * Runs "Sync with shop" in the browser and shares its progress with the whole app. It sits in the root layout, which
+ * Runs "Sync with Instant" in the browser and shares its progress with the whole app. It sits in the root layout, which
  * stays mounted between pages, so the sync keeps going while the user moves around. Only closing the tab stops it.
  */
 

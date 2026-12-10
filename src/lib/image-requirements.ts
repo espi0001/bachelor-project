@@ -1,7 +1,7 @@
 /** Applies the image-rules catalog to a product's images. The first image is the main image. */
 
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 
 const MAIN_MIN_SIDE = imageRule("main-under-minimum").thresholds!.minSide!;
 const EXTRA_MIN_SIDE = imageRule("extra-under-minimum").thresholds!.minSide!;
@@ -37,7 +37,7 @@ function shorterThan(width: number, height: number, side: number): boolean {
   return width < side || height < side;
 }
 
-/** False when Shopify gave no file size, so the file-size rules skip the image instead of passing it. */
+/** False when Instant has no file size, so the file-size rules skip the image instead of passing it. */
 function isOverFileSize(image: ProductImage): boolean {
   return image.fileSize !== null && image.fileSize > MAX_FILE_BYTES;
 }
@@ -56,7 +56,7 @@ function issueFrom(id: ImageRuleId): ImageIssue {
 
 /**
  * One entry per problem kind, errors first.
- * Size rules skip images with no width or height: Shopify leaves both null when it does not host the file.
+ * Size rules skip images with no width or height: Instant has neither when Shopify did not host the file.
  * Alt text is checked on every image, including those without dimensions.
  */
 export function imageIssues(images: ProductImage[], options: ImageIssueOptions = {}): ImageIssue[] {

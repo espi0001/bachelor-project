@@ -45,5 +45,5 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Billedtjek** (`imageCheck`) – de fakta om et produkts billeder (størrelse, alt-tekst, rækkefølge), som den seneste synkronisering fandt, og som billedkravene vurderes ud fra.
 *Undgå:* scanning, analyse
 
-**Synkronisering** (`sync`) – når brugeren trykker "Sync with shop", og appen tjekker billederne på de produkter, der er nye eller har ændrede billeder i Instant.
+**Synkronisering** (`sync`) – når brugeren trykker "Sync with Instant", og appen tjekker billederne på de produkter, der er nye eller har ændrede billeder i Instant.
 *Undgå:* import, opdatering

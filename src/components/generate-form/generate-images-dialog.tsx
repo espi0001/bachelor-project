@@ -25,7 +25,7 @@ import { SourceImagePicker, type PickedSource } from "@/components/generate-form
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPES, IMAGE_TYPE_LABELS, type ImageType } from "@/lib/image-types";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 
 type Result = GenerateImageResult & { type: ImageType };
 

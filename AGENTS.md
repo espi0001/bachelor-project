@@ -41,7 +41,7 @@ These are the rules that are expensive to get wrong. The full reasons are in `pr
   server actions, or from a webhook's payload after its signature is verified (webhooks have no
   session). Never from the browser, a URL or a form. Forgetting the filter lets one customer see
   another customer's data.
-- **`cacheComponents` is on.** Per-request data (Clerk, database, Shopify) and hooks like
+- **`cacheComponents` is on.** Per-request data (Clerk, database, Instant) and hooks like
   `usePathname` must render inside `<Suspense>`. `npm run dev` does not catch a missing boundary;
   `npm run build` does, so run it before saying you are done.
 - **Supabase is only Postgres and migrations.** No `supabase-js`, Supabase Auth, Storage or
@@ -50,8 +50,8 @@ These are the rules that are expensive to get wrong. The full reasons are in `pr
   `supabase db push` (it is the real database).
 - **The middleware file is `src/proxy.ts`** (Next 16 renamed `middleware.ts`). Every page is
   protected there; a new public route or webhook goes in `isPublicRoute` with a comment saying why.
-- **Secrets stay on the server.** Never prefix a secret with `NEXT_PUBLIC_`. Stored Shopify
-  secrets are encrypted with `encrypt()` from `@/lib/crypto`.
+- **Secrets stay on the server.** Never prefix a secret with `NEXT_PUBLIC_`. The app stores no
+  customer secrets: Instant holds the shop connection.
 - **The user owns git.** Do not create branches, commit, push or open PRs. Suggest a branch name
   or PR text instead.
 - **No test runner.** Do not scaffold tests unless asked.

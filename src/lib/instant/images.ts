@@ -18,8 +18,9 @@ function isAllowedImageUrl(url: URL): boolean {
 }
 
 /**
- * Downloads a product image that Instant returned into memory. The URL is signed and expires after 30 minutes,
- * so call this right after fetching the product. Throws if the host is not one Instant uses, or the download fails.
+ * Downloads a product image that Instant returned into memory. An image uploaded to Instant has a signed URL that
+ * expires after 30 minutes, so call this right after fetching the product. Throws if the host is not one Instant
+ * uses, or the download fails.
  */
 export async function downloadProductImage(url: string): Promise<Blob> {
   // The URL comes from Instant, but checking the host means this can never be used to fetch other addresses.
@@ -35,8 +36,9 @@ export async function downloadProductImage(url: string): Promise<Blob> {
 }
 
 /**
- * A fresh signed link to one image, from the media id the app saved. Null when Instant does not have it, which is
- * also its answer for another organization's image. The link expires after 30 minutes, so never save it.
+ * A fresh link to one image, from the media id the app saved. Null when Instant does not have it, which is also its
+ * answer for another organization's image. A Shopify CDN link for an image from the shop, or a signed link that
+ * expires after 30 minutes for one uploaded to Instant, so never save it.
  */
 export async function getInstantMediaUrl(mediaId: string): Promise<string | null> {
   try {

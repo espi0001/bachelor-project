@@ -1,5 +1,5 @@
 'use client';
-/** A one-line status of "Sync with shop" for the navigation, so the user sees the sync running on every page. */
+/** A one-line status of "Sync with Instant" for the navigation, so the user sees the sync running on every page. */
 
 import { useSync } from "./sync-provider";
 

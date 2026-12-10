@@ -7,7 +7,7 @@ import {
   type ImageStatusLabel,
 } from "@/components/image-issues/image-status";
 import type { ImageIssue } from "@/lib/image-requirements";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 
 export type SortDirection = "ascending" | "descending";
 

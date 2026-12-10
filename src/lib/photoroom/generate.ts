@@ -126,7 +126,7 @@ function upscaleMode(longestSide: number): "ai.slow" | "ai.fast" {
 
 /**
  * "Upscale" in our app: the source image unchanged, but 4 times larger per pass (see upscalePlan in src/lib/upscale.ts).
- * `longestSide` is the source's longest side in px, from Shopify; it picks the mode for each pass.
+ * `longestSide` is the source's longest side in px, from Instant; it picks the mode for each pass.
  * Photoroom removes the background by default, so it is turned off, as in Photoroom's own examples.
  * Upscale is a preview feature: Photoroom may change it with two weeks' notice.
  * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/preview-ai-upscale

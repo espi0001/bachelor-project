@@ -13,7 +13,7 @@ import { Icon } from "@/components/ui/icon";
 import { CroppedImage } from "@/components/cropped-image";
 import { CropEditor } from "@/components/generate-form/crop-editor";
 import { DialogStep } from "@/components/generate-form/dialog-step";
-import type { ProductImage } from "@/lib/shopify/products";
+import type { ProductImage } from "@/lib/product";
 import {
   areaStyle,
   containBox,

@@ -1,7 +1,7 @@
 /** A product's first image as a 100px square, or a grey placeholder when it has none. */
 
 import Image from "next/image";
-import type { Product } from "@/lib/shopify/products";
+import type { Product } from "@/lib/product";
 
 type ProductThumbnailProps = {
   product: Product;

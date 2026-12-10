@@ -1,7 +1,7 @@
 /**
  * Overview of the organization's product images: every product from Instant with the issues its last image check
- * found, search, filters and column sorting, "Sync with shop" to check new and changed products, and how many
- * generated images are awaiting approval.
+ * found, search, filters and column sorting, "Sync with Instant" to check new and changed products, how many
+ * generated images are awaiting approval, and a notice when Instant has no shop for the organization.
  */
 
 import { Suspense } from "react";
@@ -12,6 +12,7 @@ import { toSortableProduct } from "@/components/product-list/product-sort";
 import { countAwaitingApproval } from "@/lib/awaiting-approval";
 import { imageIssues, type ImageIssue } from "@/lib/image-requirements";
 import { InstantApiError } from "@/lib/instant/client";
+import { getShopConnection } from "@/lib/instant/connections";
 import {
   getLatestFinishedSync,
   getLatestSync,
@@ -20,7 +21,7 @@ import {
   storedImagesForRules,
 } from "@/lib/instant/image-check";
 import { listInstantProducts, type InstantProductSummary } from "@/lib/instant/products";
-import type { Product, ProductImage } from "@/lib/shopify/products";
+import type { Product, ProductImage } from "@/lib/product";
 import { SearchableProductTable } from "./searchable-product-table";
 import { StatCard } from "./stat-card";
 import { SyncBar } from "./sync-bar";
@@ -59,6 +60,19 @@ function imagesFor(product: InstantProductSummary, stored: ReturnType<typeof sto
   return { images: mainImage, issues: product.imageCount === 0 ? imageIssues([]) : [] };
 }
 
+/**
+ * Whether Instant has a shop connected to the organization. True when the request fails, so a hiccup in this one
+ * request never claims the shop is missing. Never throws: the page may return early without waiting for it.
+ */
+async function hasShopInInstant(): Promise<boolean> {
+  try {
+    return (await getShopConnection()) !== null;
+  } catch (e) {
+    console.error("Reading the shop connection from Instant failed:", e);
+    return true;
+  }
+}
+
 async function OverviewContent() {
   await auth.protect();
 
@@ -68,6 +82,8 @@ async function OverviewContent() {
     return <p className="text-secondary">Select an organization first.</p>;
   }
 
+  // Started first, so it runs at the same time as the product list and adds no wait.
+  const hasShopPromise = hasShopInInstant();
   let products: InstantProductSummary[];
   let awaitingApproval: number;
   try {
@@ -88,6 +104,7 @@ async function OverviewContent() {
     getLatestFinishedSync(orgId),
   ]);
   const needs = await productsNeedingCheck(products, stored);
+  const hasShop = await hasShopPromise;
 
   const reviewed = products.map((summary) => {
     const check = stored.get(summary.id);
@@ -113,6 +130,14 @@ async function OverviewContent() {
 
   return (
     <div className="flex flex-col gap-6">
+      {!hasShop && (
+        <p
+          role="status"
+          className="rounded-lg border border-default bg-surface p-4 typography-body text-primary dark:border-white/15 dark:bg-zinc-950 dark:text-zinc-100"
+        >
+          No shop is connected to this organization in Instant. Connect the shop in Instant to bring its products here.
+        </p>
+      )}
       <SyncBar
         lastChecked={latestFinishedSync?.finishedAt ? LAST_CHECKED_FORMAT.format(latestFinishedSync.finishedAt) : null}
         newCount={notChecked}

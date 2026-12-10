@@ -1,27 +1,15 @@
 /**
  * Writes images to Instant: uploads a file to the organization's media library, sets its alt text, attaches it to a
- * product, and detaches it again. Used when a generated image is approved.
+ * product, nominates it for the Review, and detaches it again. Used when a generated image is approved.
  */
 
 import "server-only";
 import { instantFetch } from "./client";
 
-/** The file types POST /pim/media takes, the same as Shopify takes for a product image. */
-const INSTANT_MEDIA_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
-
-/** POST /pim/media refuses larger files with 422. */
-export const INSTANT_MEDIA_MAX_BYTES = 10 * 1024 * 1024;
-
-/** Why Instant would refuse a file, or null if it takes it. Checked first, so the user gets a clear message. */
-export function instantMediaProblem(file: Blob): string | null {
-  if (!INSTANT_MEDIA_TYPES.includes(file.type)) return "Instant only takes JPEG, PNG, GIF and WebP images.";
-  if (file.size > INSTANT_MEDIA_MAX_BYTES) return "The image is larger than the 10 MB Instant takes.";
-  return null;
-}
-
 /**
  * Uploads `file` to the organization's media library and returns Instant's id for it. The upload only takes the file;
- * the alt text is set afterwards with setMediaAltText. Throws InstantApiError if Instant refuses the file.
+ * the alt text is set afterwards with setMediaAltText. Throws InstantApiError if Instant refuses the file: 422 for a
+ * type it does not take or a file over its size limit.
  */
 export async function uploadMedia(file: Blob, filename: string): Promise<string> {
   const form = new FormData();
@@ -42,6 +30,24 @@ export async function attachMediaToProduct(productId: string, mediaId: string): 
 /** Detaches a media item from a product. The file stays in the media library. */
 export async function detachMediaFromProduct(productId: string, mediaId: string): Promise<void> {
   await instantFetch(`/pim/products/${productId}/media/${mediaId}`, { method: "DELETE" });
+}
+
+/** The part of POST /pim/nominate's answer that nominateForReview reads. */
+type InstantNominateResult = { data: { nominated_count: number } };
+
+/**
+ * Puts products and media in Instant's next Review, where the merchant releases them to the shop. Instant does not
+ * notice changes made through the API on its own. Changes no values, and nominating something twice is harmless.
+ * Returns how many entities Instant nominated: 0 means nothing differs from what is live in the shop.
+ * Throws InstantApiError if Instant refuses the request.
+ */
+export async function nominateForReview(productIds: string[], mediaIds: string[]): Promise<number> {
+  const { data } = await instantFetch<InstantNominateResult>("/pim/nominate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ product_ids: productIds, media_ids: mediaIds }),
+  });
+  return data.nominated_count;
 }
 
 /** The part of GET /pim/media/{media} that setMediaAltText reads: the catalog's id for the alt field. */
