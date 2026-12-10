@@ -20,4 +20,4 @@ alwaysApply: false
 - Calls to Instant and Photoroom go through their client in src/lib/<service>/. The app does not call Shopify.
 - Tailwind utilities, mobile first, dark: variants. Use the style guide tokens from src/styles/ (text-primary, bg-surface, border-default, typography-*). A new token goes in src/styles/theme-*.css, never a hex value in a component.
 - WCAG AA: semantic HTML, visible focus-visible/hover/disabled states, alt on every image, explain disabled buttons, aria-live for changing status.
-- Run npm run lint and npm run build before saying you are done. No test runner.
+- Run npm run lint and npm run build before saying you are done. Unit tests use Vitest (`npm test`) and are added only when someone asks.

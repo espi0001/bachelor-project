@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "thresholds": { "high": 80, "low": 60, "break": null },
+  "ignoreStatic": false,
+  "reporters": ["clear-text", "progress"],
+  "mutate": [
+    "src/lib/image-requirements.ts",
+    "src/lib/image-rules/catalog.ts:62-62",
+    "src/lib/image-rules/catalog.ts:92-92",
+    "src/lib/image-rules/catalog.ts:103-103",
+    "src/lib/image-rules/catalog.ts:130-130",
+    "src/lib/image-rules/catalog.ts:141-141",
+    "src/lib/image-rules/catalog.ts:164-164",
+    "src/lib/upscale.ts:9-32",
+    "src/lib/upscale.ts:70-101",
+    "src/lib/image-types.ts:25-26",
+    "src/lib/image-types.ts:32-32",
+    "src/lib/image-types.ts:35-49",
+    "src/lib/product-filters.ts:20-29",
+    "src/lib/product-filters.ts:45-50",
+    "src/lib/product-filters.ts:67-78",
+    "src/lib/product-filters.ts:90-104",
+    "src/lib/source-image.ts:13-13",
+    "src/lib/source-image.ts:39-39",
+    "src/lib/source-image.ts:42-55"
+  ]
+}
