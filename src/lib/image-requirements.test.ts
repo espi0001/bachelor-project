@@ -3,7 +3,7 @@
 import { expect, it } from "vitest";
 
 import { imageIssues, imagesWithIssues, issuesForImage, type ImageIssueOptions } from "./image-requirements";
-import type { ProductImage } from "./shopify/products";
+import type { ProductImage } from "./product";
 
 // Google, https://support.google.com/merchants/answer/12159030 :
 // "at least 500 x 500 pixels" (enforcement 31 January 2027; the overview flags it now),
