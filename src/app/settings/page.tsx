@@ -8,6 +8,7 @@ import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import { InstantConnectionCard } from "./instant-connection-card";
 import { OrganizationCard } from "./organization-card";
 import { SettingsCard } from "./settings-card";
+import { SettingsSkeleton } from "./settings-skeleton";
 import { SettingsTabs } from "./settings-tabs";
 import { VisualToneOfVoiceForm } from "./visual-tone-of-voice-form";
 
@@ -22,7 +23,7 @@ export default function SettingsPage() {
         title="Settings"
         description="See the Instant connection, set the rules for AI images and manage who has access."
       />
-      <Suspense fallback={<p className="text-secondary dark:text-zinc-400">Loading settings…</p>}>
+      <Suspense fallback={<SettingsSkeleton />}>
         <SettingsContent />
       </Suspense>
     </div>

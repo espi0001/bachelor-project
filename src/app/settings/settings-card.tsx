@@ -4,6 +4,7 @@
  */
 
 import type { ReactNode } from "react";
+import { Card } from "@/components/ui/card";
 
 type SettingsCardProps = {
   title: string;
@@ -15,7 +16,7 @@ type SettingsCardProps = {
 
 export function SettingsCard({ title, description, status, children }: SettingsCardProps) {
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-default bg-surface p-5 shadow-sm dark:border-white/15 dark:bg-zinc-950">
+    <Card as="section" className="flex flex-col gap-3 p-5 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="typography-heading-section text-primary dark:text-zinc-100">{title}</h2>
@@ -24,6 +25,6 @@ export function SettingsCard({ title, description, status, children }: SettingsC
         {status ? <div className="shrink-0">{status}</div> : null}
       </div>
       {children}
-    </section>
+    </Card>
   );
 }

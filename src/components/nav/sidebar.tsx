@@ -21,14 +21,14 @@ export function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-// As wide as its widest item (w-max), like the hug-contents sidebar in Figma, so a longer label
-// such as "Channels and requirements" widens it. The root layout's <body> becomes a row when the
+// A fixed width (240px), not w-max: Clerk's switcher and avatar load after the page, and a sidebar as wide as its
+// content then got wider and pushed the page sideways on every reload. The root layout's <body> becomes a row when the
 // sidebar is on the page (data-sidebar), and sticky keeps it in view while the page scrolls.
 export function Sidebar({ pathname }: { pathname: string }) {
   return (
     <aside
       data-sidebar
-      className="sticky top-0 hidden h-dvh w-max shrink-0 flex-col justify-between self-start overflow-y-auto border-r border-default bg-surface px-4 py-6 md:flex dark:border-white/15 dark:bg-zinc-950"
+      className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col justify-between self-start overflow-y-auto border-r border-default bg-surface px-4 py-6 md:flex dark:border-white/15 dark:bg-zinc-950"
     >
       <div className="flex flex-col gap-1">
         <Brand variant="desktop" className="pb-6 pl-2" />
