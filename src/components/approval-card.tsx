@@ -287,7 +287,7 @@ export function ApprovalCard({
             ) : bulkAction === "reject" ? (
               <Badge variant="warning">Rejecting…</Badge>
             ) : isUploaded ? (
-              <Badge variant="success">In Instant</Badge>
+              <Badge variant="success">Uploaded</Badge>
             ) : isRejected ? (
               <Badge variant="warning">Rejected</Badge>
             ) : uploading ? (
