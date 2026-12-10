@@ -32,7 +32,7 @@ export function ApprovalSkeleton() {
               <div className="flex flex-1 flex-col gap-2">
                 <Skeleton className="h-7 w-32" />
                 <Skeleton className="h-5 w-48 max-w-full" />
-                <Skeleton className="h-6 w-20" />
+                <Skeleton className="h-8 w-20" />
               </div>
               {/* A draft has Approve, Generate again and Reject. */}
               <div className="flex flex-col gap-2 @3xl:w-40">
