@@ -33,6 +33,9 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Packshot** (`packshot`) – et billede af produktet alene på en neutral baggrund.
 *Undgå:* produktbillede (dækker alle billedtyper), studiebillede
 
+**Billedtype i Instant** (`image_type`, i Instant: "Image type") – feltet på et billede i Instant, der siger hvilken slags billede det er: "Packshot", "On model studio" (modelbillede), "On model lifestyle" (livsstilsbillede af tøj og accessories) eller "Lifestyle" (livsstilsbillede af andet). Et opskaleret billede får kildebilledets billedtype.
+*Undgå:* billedtag, kategori
+
 **Referencebillede** (`referenceImage`) – ét billede fra butikken, som billedmodellen bruger som inspiration til baggrunden.
 *Undgå:* inspirationsbillede, guidance image, eksempelbillede
 
