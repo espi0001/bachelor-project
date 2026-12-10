@@ -51,14 +51,15 @@ export async function nominateForReview(productIds: string[], mediaIds: string[]
 }
 
 /**
- * The parts of GET /pim/media/{media} that this file reads: the catalog's ids for the alt and image type fields, and
- * the image type's value. `values` is an empty array when the field has no value.
+ * The parts of GET /pim/media/{media} that this file reads: the catalog's ids for the alt and image type fields, the
+ * image type's value, and the locale Instant wrote the filename in. `values` is an empty array when a field has no value.
  */
 type InstantMediaFields = {
   data: {
     fields: {
       alt?: { id: string };
       image_type?: { id: string; values: Record<string, unknown> | unknown[] };
+      filename?: { values: Record<string, unknown> | unknown[] };
     };
   };
 };
@@ -120,8 +121,9 @@ async function findFieldOption(fieldId: string, name: string): Promise<string | 
 /**
  * Sets the media's "Image type" in each of `locales`, either to the option named `name` or to an option id taken from
  * another media (an upscale copies its source's). The field is not localized: Instant shows the value in every locale
- * even when it is written in only some (tested 10/12), so the product's locales are enough. Throws if the catalog has
- * no image type field or no option with that name, or
+ * even when it is written in only some (tested 10/12), so the product's locales are enough. A product without a name
+ * gives no locales; then the locale Instant wrote the media's filename in is used, so the type does not depend on the
+ * name. Throws if no locale is found, the catalog has no image type field or no option with that name, or
  * InstantApiError if Instant refuses the update.
  */
 export async function setMediaImageType(
@@ -129,10 +131,14 @@ export async function setMediaImageType(
   locales: string[],
   type: { name: string } | { optionId: string },
 ): Promise<void> {
-  if (locales.length === 0) throw new Error(`No locale to write the image type of media ${mediaId} in`);
   const { data } = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
   const fieldId = data.fields.image_type?.id;
   if (!fieldId) throw new Error(`Media ${mediaId} has no image_type field in its catalog`);
+
+  const filenameValues = data.fields.filename?.values;
+  const writeLocales =
+    locales.length > 0 ? locales : filenameValues && !Array.isArray(filenameValues) ? Object.keys(filenameValues) : [];
+  if (writeLocales.length === 0) throw new Error(`No locale to write the image type of media ${mediaId} in`);
 
   let optionId: string | null;
   if ("optionId" in type) {
@@ -146,7 +152,7 @@ export async function setMediaImageType(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      fields: locales.map((locale) => ({ field_id: fieldId, field_key: "image_type", locale, value: optionId })),
+      fields: writeLocales.map((locale) => ({ field_id: fieldId, field_key: "image_type", locale, value: optionId })),
     }),
   });
 }
