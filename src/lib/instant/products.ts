@@ -83,7 +83,9 @@ function firstLocalizedText(field: InstantField | undefined): string | null {
 export async function getProductImages(productId: string): Promise<ProductImage[]> {
   const { data } = await instantFetch<{ data: InstantProductMedia[] }>(`/pim/products/${productId}/media`);
   return data
-    .toSorted((a, b) => a.rank.localeCompare(b.rank))
+    // Ranks are fractional-index keys ("a0", "a1"; a media moved before "a0" gets "Zz"), so they compare by character
+    // code, as Instant does. localeCompare ignores case and would put "Zz" last.
+    .toSorted((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
     .map(({ media }) => ({
       id: media.id,
       // Shopify's CDN for an image from the shop, or a signed URL that works for 30 minutes for one uploaded to

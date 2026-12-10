@@ -198,7 +198,7 @@ export function UpscaleImagesDialog({
             bottom={
               <p className="flex items-start gap-3 rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
                 <Icon name="info" size="sm" className="mt-0.5" />
-                Upscaled images are added next to the original and must be approved before they are used.
+                Each upscaled image must be approved first. Then it replaces the original on the product.
               </p>
             }
             footer={
