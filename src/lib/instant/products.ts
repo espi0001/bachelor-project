@@ -133,7 +133,9 @@ export async function getProductImages(
   const { data } = await instantFetch<{ data: InstantProductMedia[] }>(`/pim/products/${productId}/media`);
   return Promise.all(
     data
-      .toSorted((a, b) => a.rank.localeCompare(b.rank))
+      // Ranks are fractional-index keys, ordered by character code: a media moved first gets a rank like "Zz", which
+      // sorts before "a0". localeCompare ignores case and would put it last.
+      .toSorted((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
       .map(async ({ media }) => {
         const typeField = media.fields.image_type;
         const optionKey = selectedOption(typeField);

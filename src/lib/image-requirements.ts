@@ -54,6 +54,11 @@ const LIFESTYLE_IMAGE_TYPES: readonly string[] = [
   INSTANT_IMAGE_TYPE_NAMES.onModelLifestyle,
 ];
 
+/** True when the image's Image type says it shows only the product, so it can be the main image. */
+export function isProductOnlyType(image: ProductImage): boolean {
+  return image.imageType !== null && PRODUCT_IMAGE_TYPES.includes(image.imageType);
+}
+
 /** True when the image's Image type says it shows the product in a scene. */
 function isLifestyleType(image: ProductImage): boolean {
   return image.imageType !== null && LIFESTYLE_IMAGE_TYPES.includes(image.imageType);
@@ -64,8 +69,7 @@ function isLifestyleType(image: ProductImage): boolean {
  * app does not know. The rule then skips it instead of passing it.
  */
 export function hasUncheckedImageType(image: ProductImage): boolean {
-  const type = image.imageType;
-  return type === null || (!PRODUCT_IMAGE_TYPES.includes(type) && !LIFESTYLE_IMAGE_TYPES.includes(type));
+  return !isProductOnlyType(image) && !isLifestyleType(image);
 }
 
 function lacksAlt(image: ProductImage): boolean {

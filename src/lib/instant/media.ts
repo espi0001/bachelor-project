@@ -1,6 +1,6 @@
 /**
  * Writes images to Instant: uploads a file to the organization's media library, sets its alt text and image type,
- * attaches it to a product, nominates it for the Review, and detaches it again. Used when a generated image is approved.
+ * attaches it to a product, moves it in the product's gallery, nominates it for the Review, and detaches it again.
  */
 
 import "server-only";
@@ -25,6 +25,18 @@ export async function attachMediaToProduct(productId: string, mediaId: string): 
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ media_id: mediaId }),
+  });
+}
+
+/**
+ * Moves a product's media so it comes right before `beforeMediaId` in the product's gallery. Instant works out the new
+ * rank itself. Throws InstantApiError, e.g. 422 when either media is not attached to the product.
+ */
+export async function moveProductMedia(productId: string, mediaId: string, beforeMediaId: string): Promise<void> {
+  await instantFetch(`/pim/products/${productId}/media/${mediaId}/move`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ before_media_id: beforeMediaId }),
   });
 }
 

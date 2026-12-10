@@ -1,7 +1,7 @@
 'use server';
 /**
- * Server actions for the generate and upscale dialogs: create an upload link for a source image from the user's device,
- * and generate or upscale one image of an Instant product and save it in Supabase Storage with a row in generated_image.
+ * Server actions for the product page: create an upload link for a source image, generate or upscale one image of an
+ * Instant product and save it in Supabase Storage, and choose which image is the product's main image in Instant.
  */
 
 import { randomUUID } from "node:crypto";
@@ -9,11 +9,12 @@ import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
-import type { GeneratedImageSize } from "@/lib/image-requirements";
+import { isProductOnlyType, type GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
 import { getInstantProduct } from "@/lib/instant/products";
+import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import {
@@ -268,4 +269,51 @@ async function resolveSource(
     mediaId: null,
     storagePath: path,
   };
+}
+
+export type ChooseMainImageResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * Makes one of the product's images its main image in Instant by moving it before the current main image, then puts
+ * the product in Instant's next Review, so the merchant can release the new order to the shop. Only an image whose
+ * Image type says it shows the product alone can be chosen, checked against Instant rather than the browser.
+ */
+export async function chooseMainImage(
+  productIdFromBrowser: string,
+  imageIdFromBrowser: string,
+): Promise<ChooseMainImageResult> {
+  const productId = String(productIdFromBrowser);
+  const imageId = String(imageIdFromBrowser);
+  if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
+
+  try {
+    // Instant reads the same organization from the session token, so it only finds this org's product.
+    const { orgId } = await auth();
+    if (!orgId) return { ok: false, error: "Select an organization first." };
+
+    const product = await getInstantProduct(productId);
+    if (!product) return { ok: false, error: "The product was not found in Instant." };
+    const image = product.images.find((candidate) => candidate.id === imageId);
+    if (!image) return { ok: false, error: "The image is no longer on the product." };
+    if (!isProductOnlyType(image)) {
+      return { ok: false, error: "Only a packshot or studio on-model image can be the main image." };
+    }
+    const currentMain = product.images[0];
+    // Already first, e.g. chosen in another tab: nothing to move.
+    if (currentMain.id === image.id) return { ok: true };
+
+    await moveProductMedia(productId, image.id, currentMain.id);
+  } catch (e) {
+    console.error(`Making image ${imageId} the main image of ${productId} failed:`, e);
+    return { ok: false, error: "Could not change the main image in Instant. Try again." };
+  }
+
+  // Instant does not put API changes in its Review on its own. The order is already changed in Instant, so a failure
+  // here is only logged: the merchant can still nominate the product in Instant.
+  try {
+    await nominateForReview([productId], [imageId]);
+  } catch (e) {
+    console.error(`Product ${productId} has a new main image, but nominating it for the Review failed:`, e);
+  }
+  return { ok: true };
 }
