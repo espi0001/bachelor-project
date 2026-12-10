@@ -43,9 +43,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
         </nav>
       </div>
       <div className="flex flex-col gap-3">
-        <div className="pl-2">
-          <SyncProgress />
-        </div>
+        <SyncProgress />
         <SidebarFooter />
       </div>
     </aside>
