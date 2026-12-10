@@ -14,7 +14,10 @@ export function SyncToast() {
   // Each sync gives a new state object, so a dismissed toast opens again for the next finished sync.
   const [dismissedSyncState, setDismissedSyncState] = useState<SyncState | null>(null);
   // Hover or keyboard focus pauses the auto-hide (WCAG 2.2.1), and the close button never vanishes while focused.
-  const [isPaused, setIsPaused] = useState(false);
+  // Two flags, so leaving with the mouse does not restart the timer while the close button still has focus.
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const isPaused = isHovered || isFocused;
   const isOpen = state.status === "done" && dismissedSyncState !== state;
 
   useEffect(() => {
@@ -28,10 +31,10 @@ export function SyncToast() {
     <div role="status" className="fixed right-4 bottom-4 z-50">
       {isOpen && (
         <div
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
-          onFocus={() => setIsPaused(true)}
-          onBlur={() => setIsPaused(false)}
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           className="flex items-center gap-3 rounded-lg border border-default bg-surface py-2.5 pr-2.5 pl-4 shadow-modal dark:border-white/15 dark:bg-zinc-900"
         >
           <StatusIcon variant="success" />
@@ -42,7 +45,9 @@ export function SyncToast() {
             aria-label="Close message"
             onClick={() => {
               setDismissedSyncState(state);
-              setIsPaused(false);
+              // The toast unmounts without mouseleave or blur, so reset both for the next toast.
+              setIsHovered(false);
+              setIsFocused(false);
             }}
             className="p-1"
           />
