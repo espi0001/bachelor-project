@@ -27,8 +27,6 @@ type ActivityContextValue = {
   items: ActivityItem[];
   /** Adds a row that is still working. Call the returned function with the result when it is done. */
   start: (subject: ActivitySubject) => (isOk: boolean) => void;
-  /** Adds a row for work that is already done, e.g. an Approve that has finished. */
-  report: (subject: ActivitySubject) => void;
   /** Removes every row. Work still running adds its row again when it ends, so its result is not lost. */
   clear: () => void;
 };
@@ -59,11 +57,28 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     },
     [add],
   );
-  const report = useCallback((subject: ActivitySubject) => void add(subject, "done"), [add]);
   const clear = useCallback(() => setItems([]), []);
-  const value = useMemo(() => ({ items, start, report, clear }), [items, start, report, clear]);
+  const value = useMemo(() => ({ items, start, clear }), [items, start, clear]);
 
   return <ActivityContext value={value}>{children}</ActivityContext>;
+}
+
+/**
+ * One row at a time for a button that runs work, e.g. Approve on a card. `end` may be called more than once: only the
+ * first call after `begin` counts, so a caller can end the row on its result and again in `finally` for a thrown error.
+ */
+export function useActivityRow() {
+  const { start } = useActivity();
+  const finish = useRef<((isOk: boolean) => void) | null>(null);
+  return {
+    begin: (subject: ActivitySubject) => {
+      finish.current = start(subject);
+    },
+    end: (isOk: boolean) => {
+      finish.current?.(isOk);
+      finish.current = null;
+    },
+  };
 }
 
 /** The tracked images and how to add one. Must be used inside ActivityProvider. */
