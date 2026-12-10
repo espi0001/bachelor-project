@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 
 const CARD_COUNT = 2;
+const ACTION_COUNT = 3;
 
 export function ApprovalSkeleton() {
   return (
@@ -19,6 +20,8 @@ export function ApprovalSkeleton() {
         {Array.from({ length: CARD_COUNT }, (_, i) => (
           <div key={i} className="@container">
             <Card as="div" className="flex flex-col gap-4 p-5 @3xl:flex-row @3xl:items-center">
+              {/* ApprovalGroups always gives each card a selection checkbox. */}
+              <Skeleton className="size-5 shrink-0" />
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 @3xl:flex">
                 <Skeleton className="aspect-square w-full @3xl:w-37.5" />
                 <span aria-hidden="true" className="typography-heading-page text-muted">
@@ -31,9 +34,11 @@ export function ApprovalSkeleton() {
                 <Skeleton className="h-5 w-48 max-w-full" />
                 <Skeleton className="h-6 w-20" />
               </div>
+              {/* A draft has Approve, Generate again and Reject. */}
               <div className="flex flex-col gap-2 @3xl:w-40">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
+                {Array.from({ length: ACTION_COUNT }, (_, j) => (
+                  <Skeleton key={j} className="h-11 w-full" />
+                ))}
               </div>
             </Card>
           </div>

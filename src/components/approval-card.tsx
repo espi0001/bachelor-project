@@ -247,7 +247,7 @@ export function ApprovalCard({
             <PreviewUnavailable />
           )}
           {/* Decorative: the alt texts already say which image is the original and which is generated. */}
-          <span aria-hidden="true" className="typography-heading-page text-secondary">
+          <span aria-hidden="true" className="typography-heading-page text-secondary dark:text-zinc-400">
             →
           </span>
           {imageUrl ? (
@@ -268,14 +268,14 @@ export function ApprovalCard({
         </div>
 
         <div className="flex flex-1 flex-col items-start gap-2">
-          <Heading className="typography-heading-section text-primary">{typeLabel}</Heading>
+          <Heading className="typography-heading-section text-primary dark:text-zinc-100">{typeLabel}</Heading>
           {showProductTitle && (
-            <p className="typography-body-sm text-secondary">
+            <p className="typography-body-sm text-secondary dark:text-zinc-400">
               {productTitle ?? "This product no longer exists."}
             </p>
           )}
           {shownGeneratedAt && (
-            <p className="typography-caption-sm text-secondary">
+            <p className="typography-caption-sm text-secondary dark:text-zinc-400">
               Generated{" "}
               <time dateTime={shownGeneratedAt.toISOString()}>{GENERATED_AT_FORMAT.format(shownGeneratedAt)}</time>
             </p>
@@ -303,7 +303,7 @@ export function ApprovalCard({
             <IssueSummary issues={requirements.lines} />
           )}
           {bulkError && (
-            <p role="alert" className="typography-caption text-error">
+            <p role="alert" className="typography-caption text-error dark:text-red-400">
               {bulkError}
             </p>
           )}
@@ -327,7 +327,7 @@ export function ApprovalCard({
               }
             />
             {state === "draft" && !imageUrl && !isRegenerating && (
-              <p className="typography-body-sm text-secondary">
+              <p className="typography-body-sm text-secondary dark:text-zinc-400">
                 Preview unavailable. Use Generate again to get a preview before approving.
               </p>
             )}
@@ -365,7 +365,7 @@ export function ApprovalCard({
 function PreviewUnavailable() {
   return (
     <div
-      className={`${IMAGE_SIZE_CLASSES} ${IMAGE_CLASSES} flex items-center justify-center p-2 text-center typography-caption text-secondary`}
+      className={`${IMAGE_SIZE_CLASSES} ${IMAGE_CLASSES} flex items-center justify-center p-2 text-center typography-caption text-secondary dark:text-zinc-400`}
     >
       Preview unavailable
     </div>

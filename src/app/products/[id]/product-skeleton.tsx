@@ -4,7 +4,8 @@ import { Card } from "@/components/ui/card";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 
 const IMAGE_COUNT = 6;
-const REQUIREMENT_ROW_COUNT = 5;
+// The rows per group for a product with one image: Main image, Product, Accessibility.
+const REQUIREMENT_GROUP_ROWS = [3, 1, 1];
 
 export function ProductSkeleton() {
   return (
@@ -17,8 +18,8 @@ export function ProductSkeleton() {
           <Skeleton className="h-5 w-40" />
         </div>
         <div className="flex flex-wrap gap-3">
-          <Skeleton className="h-10 w-36" />
-          <Skeleton className="h-10 w-40" />
+          <Skeleton className="h-11 w-36" />
+          <Skeleton className="h-11 w-40" />
         </div>
       </div>
 
@@ -38,10 +39,20 @@ export function ProductSkeleton() {
         </div>
 
         <Card className="flex flex-col gap-4 p-5">
-          <Skeleton className="h-6 w-40" />
-          <Skeleton className="h-4 w-28" />
-          {Array.from({ length: REQUIREMENT_ROW_COUNT }, (_, i) => (
-            <Skeleton key={i} className="h-5 w-full" />
+          <div className="flex items-baseline justify-between gap-4">
+            <div className="flex flex-col gap-0.5">
+              <Skeleton className="h-7 w-36" />
+              <Skeleton className="h-5 w-28" />
+            </div>
+            <Skeleton className="h-6 w-16" />
+          </div>
+          {REQUIREMENT_GROUP_ROWS.map((rowCount, i) => (
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="h-6 w-24" />
+              {Array.from({ length: rowCount }, (_, j) => (
+                <Skeleton key={j} className="h-5 w-full" />
+              ))}
+            </div>
           ))}
         </Card>
       </div>
