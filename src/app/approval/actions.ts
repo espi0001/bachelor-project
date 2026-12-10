@@ -1,8 +1,8 @@
 'use server';
 /**
- * Server actions for the approval card: approve a draft image and upload it to its product in Instant, retry a failed
- * upload, reject an image, undo a rejection, or generate the image again. Every query matches only images of the
- * active Clerk organization.
+ * Server actions for the approval card: approve a draft image and upload it to its product in Instant (an upscale
+ * replaces its source image), retry a failed upload, reject an image, undo a rejection, or generate the image again.
+ * Every query matches only images of the active Clerk organization.
  */
 
 import { auth } from "@clerk/nextjs/server";
@@ -18,6 +18,7 @@ import {
   attachMediaToProduct,
   detachMediaFromProduct,
   getMediaImageType,
+  moveProductMedia,
   nominateForReview,
   setMediaAltText,
   setMediaImageType,
@@ -27,6 +28,7 @@ import {
   getInstantProduct,
   getInstantProductCategory,
   getInstantProductForUpload,
+  getProductImages,
 } from "@/lib/instant/products";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isCropArea } from "@/lib/source-image";
@@ -163,7 +165,10 @@ export async function retryUpload(imageIdFromBrowser: string): Promise<ApprovalR
   return uploadToInstant(imageId, orgId, image);
 }
 
-/** Uploads a claimed image and records the result. Clears the "upload started" mark if nothing reached Instant. */
+/**
+ * Uploads a claimed image, records the result, puts an upscale in its source's place, and nominates the change for
+ * the Review. Clears the "upload started" mark if nothing reached Instant.
+ */
 async function uploadToInstant(imageId: string, orgId: string, image: ImageToUpload): Promise<ApprovalResult> {
   // 1. Upload. If it fails, nothing is attached in Instant, so the image can be retried or rejected straight away.
   const sent = await sendToInstant(imageId, image);
@@ -172,8 +177,52 @@ async function uploadToInstant(imageId: string, orgId: string, image: ImageToUpl
     return sent;
   }
 
-  // 2. Record the upload.
-  return recordUpload(imageId, orgId, image, sent.mediaId);
+  // 2. Record the upload. If that fails, the new image is detached again.
+  const recorded = await recordUpload(imageId, orgId, image, sent.mediaId);
+  if (!recorded.ok) return recorded;
+
+  // 3. Only after the upload is recorded: had the source been detached before, a failed save would take both images
+  // off the product.
+  if (image.type === "upscale" && image.source_image_id) {
+    await replaceSourceImage(imageId, image.instant_product_id, sent.mediaId, image.source_image_id);
+  }
+
+  // 4. Instant does not put API changes in its Review on its own, so the merchant would never see this image there.
+  // Nominated last, so the Review shows the image with its alt text, image type and place in the gallery. Only logged
+  // on failure: the image is on the product, and the merchant can still find it in Instant.
+  try {
+    const nominated = await nominateForReview([image.instant_product_id], [sent.mediaId]);
+    if (nominated === 0) console.warn(`Instant nominated nothing for image ${imageId} (media ${sent.mediaId}).`);
+  } catch (e) {
+    console.error(`Image ${imageId} is on the product as ${sent.mediaId}, but nominating it for the Review failed:`, e);
+  }
+  return { ok: true };
+}
+
+/**
+ * Puts an approved upscale where its source image was in the product's gallery and detaches the source, so the
+ * product has the larger image instead of both. The source stays in Instant's media library. If the source is no longer
+ * on the product (removed in Instant, or already replaced by another upscale), the upscale stays last. Failures are
+ * only logged, like the alt text: the upscale is on the product either way, and Retry would upload a second copy.
+ */
+async function replaceSourceImage(
+  imageId: string,
+  productId: string,
+  mediaId: string,
+  sourceMediaId: string,
+): Promise<void> {
+  try {
+    // Checked first, because the move answers 422 both for a missing source and for a bad request.
+    const images = await getProductImages(productId);
+    if (!images.some((productImage) => productImage.id === sourceMediaId)) {
+      console.warn(`The source ${sourceMediaId} of image ${imageId} is no longer on the product, so nothing was replaced.`);
+      return;
+    }
+    await moveProductMedia(productId, mediaId, sourceMediaId);
+    await detachMediaFromProduct(productId, sourceMediaId);
+  } catch (e) {
+    console.error(`Image ${imageId} is on the product as ${mediaId}, but replacing its source ${sourceMediaId} failed:`, e);
+  }
 }
 
 /** Instant's reason for refusing a file, from the `message` of its 422 body. A plain fallback if the body is not JSON. */
@@ -187,10 +236,7 @@ function instantRefusal(body: string): string {
   return "Instant takes JPEG, PNG, GIF and WebP images up to its size limit.";
 }
 
-/**
- * Uploads the file to the media library, attaches it to the product, sets its alt text and image type, and nominates
- * it for the Review.
- */
+/** Uploads the file to the media library, attaches it to the product, and sets its alt text and image type. */
 async function sendToInstant(
   imageId: string,
   image: ImageToUpload,
@@ -237,16 +283,6 @@ async function sendToInstant(
       console.error(`Image ${imageId} is on the product as ${mediaId}, but setting its alt text failed:`, e);
     }
     await setImageType(imageId, mediaId, image, product);
-
-    // Instant does not put API changes in its Review on its own, so the merchant would never see this image there.
-    // Nominated after the alt text and image type, so the Review shows the image with them. Only logged on failure,
-    // like the alt text: the image is on the product, and the merchant can still find it in Instant.
-    try {
-      const nominated = await nominateForReview([image.instant_product_id], [mediaId]);
-      if (nominated === 0) console.warn(`Instant nominated nothing for image ${imageId} (media ${mediaId}).`);
-    } catch (e) {
-      console.error(`Image ${imageId} is on the product as ${mediaId}, but nominating it for the Review failed:`, e);
-    }
     return { ok: true, mediaId };
   } catch (e) {
     console.error(`Uploading image ${imageId} to Instant failed:`, e);

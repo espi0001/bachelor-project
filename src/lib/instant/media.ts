@@ -29,8 +29,8 @@ export async function attachMediaToProduct(productId: string, mediaId: string): 
 }
 
 /**
- * Moves a product's media so it comes right before `beforeMediaId` in the product's gallery. Instant works out the new
- * rank itself. Throws InstantApiError, e.g. 422 when either media is not attached to the product.
+ * Moves a media item in the product's gallery to just before `beforeMediaId`. Instant computes the new rank itself.
+ * Throws InstantApiError: 422 if either media is not attached to the product, 404 for a deleted product.
  */
 export async function moveProductMedia(productId: string, mediaId: string, beforeMediaId: string): Promise<void> {
   await instantFetch(`/pim/products/${productId}/media/${mediaId}/move`, {
