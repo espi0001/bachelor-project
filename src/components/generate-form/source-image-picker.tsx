@@ -65,7 +65,7 @@ type Tab = (typeof TABS)[number]["id"];
 const ACCEPT = Object.keys(SOURCE_IMAGE_EXTENSIONS).join(",");
 
 export function SourceImagePicker({
-  productUrlId,
+  productId,
   typeLabel,
   images,
   current,
@@ -74,7 +74,7 @@ export function SourceImagePicker({
   onUse,
   onBack,
 }: {
-  productUrlId: string;
+  productId: string;
   /** The image type the source is for, e.g. "Packshot". */
   typeLabel: string;
   images: ProductImage[];
@@ -184,7 +184,7 @@ export function SourceImagePicker({
     const failed = (message: string) =>
       setUpload({ status: "error", file: doneInfo, reason: "Upload failed", message });
     try {
-      const result = await createSourceImageUpload(productUrlId, file.type, file.size);
+      const result = await createSourceImageUpload(productId, file.type, file.size);
       if (!isCurrent()) return;
       if (!result.ok) {
         failed(result.error);

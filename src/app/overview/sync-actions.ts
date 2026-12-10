@@ -14,7 +14,8 @@ import {
   productsNeedingCheck,
   startSync,
 } from "@/lib/instant/image-check";
-import { isInstantProductId, listInstantProducts } from "@/lib/instant/products";
+import { listInstantProducts } from "@/lib/instant/products";
+import { isInstantProductId } from "@/lib/instant/product-id";
 import { SYNC_BATCH_SIZE } from "@/lib/instant/sync";
 
 export type BeginSyncResult =

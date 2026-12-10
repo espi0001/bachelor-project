@@ -16,7 +16,7 @@ export type ProductImage = {
 };
 
 export type Product = {
-  /** Instant's product id, also the product's part of the URL (/products/{id}). */
+  /** Instant's product id. The product page URL ends with it (see productHref in @/lib/product-url). */
   id: string;
   title: string;
   handle: string;

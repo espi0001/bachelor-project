@@ -6,6 +6,7 @@
 
 import { useSync } from "@/components/sync/sync-provider";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
 type SyncBarProps = {
   /** Already formatted on the server, in the shop's time zone. Null if the organization never finished a sync. */
@@ -37,9 +38,10 @@ export function SyncBar({ lastChecked, newCount, changedCount, isLastSyncUnfinis
   else if (isLastSyncUnfinished && toCheck > 0) label = `Continue sync (${toCheck} left)`;
 
   return (
-    <section
+    <Card
+      as="section"
       aria-label="Sync with Instant"
-      className="flex flex-col gap-3 rounded-lg border border-default bg-surface p-4 sm:flex-row sm:items-center sm:justify-between dark:border-white/15 dark:bg-zinc-950"
+      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex flex-col gap-1">
         <p className="typography-body text-primary dark:text-zinc-100">
@@ -72,6 +74,6 @@ export function SyncBar({ lastChecked, newCount, changedCount, isLastSyncUnfinis
           {label}
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }

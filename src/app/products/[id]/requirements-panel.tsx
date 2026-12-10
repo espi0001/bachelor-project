@@ -4,6 +4,7 @@
  */
 
 import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
+import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
 import type { ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
@@ -171,10 +172,7 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
   const metCount = rows.filter((row) => row.status === "success").length;
 
   return (
-    <section
-      aria-labelledby="requirements-heading"
-      className="flex flex-col gap-4 rounded-lg border border-default bg-surface p-5 dark:border-white/15 dark:bg-zinc-900"
-    >
+    <Card as="section" aria-labelledby="requirements-heading" className="flex flex-col gap-4 p-5">
       <div className="flex items-baseline justify-between gap-4">
         <div className="flex flex-col gap-0.5">
           <h2 id="requirements-heading" className="text-xl font-semibold text-primary dark:text-zinc-100">
@@ -206,6 +204,6 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
           </ul>
         </div>
       ))}
-    </section>
+    </Card>
   );
 }

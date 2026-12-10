@@ -11,10 +11,12 @@ import { sql } from "@/lib/db";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
 import { getInstantMediaUrl } from "@/lib/instant/images";
 import { getInstantProductTitles } from "@/lib/instant/products";
+import { productHref } from "@/lib/product-url";
 import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, createSignedSourceImageUrls } from "@/lib/supabase/storage";
 import { UPLOAD_TIMEOUT } from "./upload-timeout";
 import { ApprovalGroups, type ApprovalGroup } from "./approval-groups";
+import { ApprovalSkeleton } from "./approval-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { awaitingApprovalCondition } from "@/lib/awaiting-approval";
 
@@ -33,7 +35,7 @@ export default function ApprovalPage() {
         fallback={
           <>
             <ApprovalHeader />
-            <p className="text-secondary dark:text-zinc-400">Loading…</p>
+            <ApprovalSkeleton />
           </>
         }
       >
@@ -138,7 +140,7 @@ async function ApprovalContent() {
       group = {
         productId: draft.instant_product_id,
         productTitle,
-        productHref: productTitle === null ? null : `/products/${draft.instant_product_id}`,
+        productHref: productTitle === null ? null : productHref(draft.instant_product_id, productTitle),
         images: [],
       };
       groups.set(draft.instant_product_id, group);

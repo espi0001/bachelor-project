@@ -5,7 +5,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
@@ -19,10 +19,12 @@ import { imageIssues, issuesForImage } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { saveImageCheck } from "@/lib/instant/image-check";
-import { getInstantProduct, isInstantProductId } from "@/lib/instant/products";
+import { getInstantProduct } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
+import { productHref, productIdFromSlug } from "@/lib/product-url";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/product";
+import { ProductSkeleton } from "./product-skeleton";
 import { RequirementsPanel } from "./requirements-panel";
 
 export const metadata = {
@@ -33,9 +35,9 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
   return (
     <div className="">
       {/* With cacheComponents, params are request data and must be read inside Suspense. */}
-      <Suspense fallback={<p className="text-zinc-500">Loading product…</p>}>
+      <Suspense fallback={<ProductSkeleton />}>
         {params.then(({ id }) => (
-          <ProductDetail urlId={id} />
+          <ProductDetail urlSlug={id} />
         ))}
       </Suspense>
     </div>
@@ -51,7 +53,7 @@ function lifestyleHint(savedStyle: string | null, ownDetails: string | null): st
   return "No visual tone of voice is set. You can add one in Settings.";
 }
 
-async function ProductDetail({ urlId }: { urlId: string }) {
+async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   // Only signed-in users may see product data.
   await auth.protect();
 
@@ -61,14 +63,15 @@ async function ProductDetail({ urlId }: { urlId: string }) {
     return <p className="text-zinc-500">Select an organization first.</p>;
   }
 
-  // The ID comes from the URL, so anyone can change it. Only UUIDs are valid, and Instant only
-  // returns products of the organization in the token.
-  if (!isInstantProductId(urlId)) notFound();
+  // The URL is "{product name}-{id}". Only the id finds the product: names are not unique. It comes from the URL, so
+  // anyone can change it. Only UUIDs are valid, and Instant only returns products of the organization in the token.
+  const productId = productIdFromSlug(urlSlug);
+  if (!productId) notFound();
 
   let product: Product | null;
   let settings: OrganizationSettings;
   try {
-    [product, settings] = await Promise.all([getInstantProduct(urlId), getOrganizationSettings(orgId)]);
+    [product, settings] = await Promise.all([getInstantProduct(productId), getOrganizationSettings(orgId)]);
   } catch (e) {
     if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
@@ -79,6 +82,11 @@ async function ProductDetail({ urlId }: { urlId: string }) {
     );
   }
   if (!product) notFound();
+
+  // An old link (only the id, or a name the product no longer has) goes to the URL with the current name. Not a
+  // permanent redirect, because the name can change again. Inside Suspense, so Next redirects in the browser.
+  const href = productHref(product.id, product.title);
+  if (href !== `/products/${urlSlug}`) redirect(href);
 
   // The page has every image of the product anyway, so it saves them as the product's image check. Then the overview
   // is up to date for this product without a sync. After the response, so the page is not slower for it.
@@ -125,10 +133,10 @@ async function ProductDetail({ urlId }: { urlId: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {/* Only the product's own images can be upscaled, so it is disabled when there are none. */}
-          <UpscaleImagesDialog productUrlId={urlId} productTitle={product.title} images={product.images} />
+          <UpscaleImagesDialog productId={product.id} productTitle={product.title} images={product.images} />
           {/* Works without product images too: the source can be uploaded from the device (BA-150). */}
           <GenerateImagesDialog
-            productUrlId={urlId}
+            productId={product.id}
             productTitle={product.title}
             imageTypes={imageTypesForCategory(product.categoryId)}
             sourceImages={product.images}
