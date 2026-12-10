@@ -248,15 +248,16 @@ export function GenerateImagesDialog({
                 <h3 id="image-types-heading" className="typography-label">
                   Image types
                 </h3>
-                <p className="typography-body-sm text-secondary">
-                  Choose the source image for each type from the product or your device.
+                <p className="mt-2 flex items-start gap-2 typography-body-sm text-secondary">
+                  <Icon name="info" size="sm" className="mt-0.5" />
+                  For the best result, use a source image that shows only the product.
                 </p>
               </>
             }
             bottom={
               <p className="flex items-start gap-3 rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
                 <Icon name="info" size="sm" className="mt-0.5" />
-                Generated images must be approved before they are used.
+                AI can make mistakes. Check each image before you approve it.
               </p>
             }
             footer={
