@@ -12,10 +12,11 @@ const ROW_COUNT = 3;
 export function SettingsSkeleton() {
   return (
     <SkeletonGroup label="Loading settings…" className="flex flex-col gap-6">
-      {/* Same padding and line as the tabs in SettingsTabs. */}
-      <div className="flex gap-5 border-b border-default md:gap-6 dark:border-white/15">
+      {/* Same padding and line as the tabs in SettingsTabs. On phones the tabs are wider than the screen: the real bar
+          scrolls, and here the overflow is cut off, so the page does not scroll sideways while it loads. */}
+      <div className="flex gap-5 overflow-hidden border-b border-default md:gap-6 dark:border-white/15">
         {TAB_WIDTHS.map((width) => (
-          <div key={width} className="border-b-2 border-transparent px-0.5 pb-3 pt-1">
+          <div key={width} className="shrink-0 border-b-2 border-transparent px-0.5 pb-3 pt-1">
             <Skeleton className={`h-6 ${width}`} />
           </div>
         ))}
