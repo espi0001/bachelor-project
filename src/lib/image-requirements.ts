@@ -9,6 +9,9 @@ const EXTRA_MIN_SIDE = imageRule("extra-under-minimum").thresholds!.minSide!;
 const MAX_PIXELS = imageRule("main-over-maximum").thresholds!.maxPixels!;
 const MAX_FILE_BYTES = imageRule("main-over-file-size").thresholds!.maxBytes!;
 const MAX_EXTRA_IMAGES = imageRule("too-many-extra-images").thresholds!.maxCount!;
+const MAX_COLOR_SPREAD = imageRule("single-color-image").thresholds!.maxColorSpread!;
+const MIN_PRODUCT_SHARE = imageRule("product-framing").thresholds!.minShare!;
+const MAX_PRODUCT_SHARE = imageRule("product-framing").thresholds!.maxShare!;
 
 export type ImageIssue = {
   /** The catalog rule behind the issue. Match on this, not on `text`, which may be reworded. */
@@ -80,6 +83,27 @@ export function hasUncheckedImageType(image: ProductImage): boolean {
   return !isProductOnlyType(image) && !isLifestyleType(image);
 }
 
+// The pixel rules skip an image without pixel facts (not checked yet, or the check failed) instead of passing it.
+
+/** True when one of the images has no pixel facts, so the pixel rules skipped it. */
+export function hasUncheckedPixels(images: ProductImage[]): boolean {
+  return images.some((image) => image.pixels === null);
+}
+
+export function isSingleColor(image: ProductImage): boolean {
+  return image.pixels !== null && image.pixels.colorSpread <= MAX_COLOR_SPREAD;
+}
+
+export function hasBorder(image: ProductImage): boolean {
+  return image.pixels?.hasBorder === true;
+}
+
+/** A single-colour image has no product to measure, so only the single-colour rule applies to it. */
+function isBadlyFramed(image: ProductImage): boolean {
+  const share = image.pixels?.productShare ?? null;
+  return share !== null && !isSingleColor(image) && (share < MIN_PRODUCT_SHARE || share > MAX_PRODUCT_SHARE);
+}
+
 function lacksAlt(image: ProductImage): boolean {
   return image.altText === null || image.altText.trim() === "";
 }
@@ -112,6 +136,10 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
   }
   if (main && isOverFileSize(main)) attention.push(issueFrom("main-over-file-size"));
   if (main && isLifestyleType(main)) attention.push(issueFrom("main-lifestyle-image"));
+  // Framing is only checked on the main image: extra images are often lifestyle images, where the product is meant to
+  // fill less of the image.
+  if (main && isBadlyFramed(main)) attention.push(issueFrom("product-framing"));
+  if (images.some(isSingleColor)) errors.push(issueFrom("single-color-image"));
 
   let extraBelowMinimum = false;
   let extraAboveMaximum = false;
@@ -129,6 +157,7 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
   if (extraAboveMaximum) attention.push(issueFrom("extra-over-maximum"));
   if (extras.some(isOverFileSize)) attention.push(issueFrom("extra-over-file-size"));
   if (extras.length > MAX_EXTRA_IMAGES) attention.push(issueFrom("too-many-extra-images"));
+  if (images.some(hasBorder)) attention.push(issueFrom("no-border"));
   if (images.some(lacksAlt)) attention.push(issueFrom("no-alt-text"));
   if (options.mediaHasNextPage) attention.push(issueFrom("scan-incomplete"));
 
@@ -142,6 +171,8 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
 export function issuesForImage(image: ProductImage, position: number): ImageIssue[] {
   const issues: ImageIssue[] = [];
   const isMain = position === 0;
+
+  if (isSingleColor(image)) issues.push(issueFrom("single-color-image"));
 
   if (hasDimensions(image)) {
     const isOverMaximum = image.width * image.height > MAX_PIXELS;
@@ -157,12 +188,17 @@ export function issuesForImage(image: ProductImage, position: number): ImageIssu
   }
   if (isOverFileSize(image)) issues.push(issueFrom(isMain ? "main-over-file-size" : "extra-over-file-size"));
   if (isMain && isLifestyleType(image)) issues.push(issueFrom("main-lifestyle-image"));
+  if (isMain && isBadlyFramed(image)) issues.push(issueFrom("product-framing"));
+  if (hasBorder(image)) issues.push(issueFrom("no-border"));
   if (lacksAlt(image)) issues.push(issueFrom("no-alt-text"));
 
   return issues;
 }
 
-/** How many of the product's images break a rule on their own: size, pixel count, file size, image type or alt text. */
+/**
+ * How many of the product's images break a rule on their own: size, pixel count, file size, image type, alt text or a
+ * pixel rule.
+ */
 export function imagesWithIssues(images: ProductImage[]): number {
   return images.filter((image, index) => issuesForImage(image, index).length > 0).length;
 }

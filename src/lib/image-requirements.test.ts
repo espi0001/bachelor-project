@@ -20,7 +20,7 @@ function picture(
   fileSize: number | null = null,
   altText: string | null = "Red shoe",
 ): ProductImage {
-  return { id, url: `https://cdn.example/${id}.jpg`, altText, width, height, fileSize, imageType: null };
+  return { id, url: `https://cdn.example/${id}.jpg`, altText, width, height, fileSize, imageType: null, pixels: null };
 }
 
 function ruleIds(images: ProductImage[], options?: ImageIssueOptions) {

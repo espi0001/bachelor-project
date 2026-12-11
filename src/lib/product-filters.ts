@@ -58,6 +58,9 @@ export const ISSUE_TYPE_FILTERS = [
   "tooLarge",
   "fileTooLarge",
   "mainImageUnclear",
+  "framing",
+  "singleColor",
+  "border",
   "noAltText",
 ] as const;
 export type IssueTypeFilter = (typeof ISSUE_TYPE_FILTERS)[number];
@@ -69,6 +72,9 @@ export const ISSUE_TYPE_FILTER_LABEL: Record<IssueTypeFilter, string> = {
   tooLarge: "Image too large",
   fileTooLarge: "File too large",
   mainImageUnclear: "Main image unclear",
+  framing: "Main image framing",
+  singleColor: "Single colour",
+  border: "Border",
   noAltText: "No alt text",
 };
 
@@ -80,6 +86,9 @@ const ISSUE_TYPE_RULES: Record<Exclude<IssueTypeFilter, "all">, readonly ImageRu
   tooLarge: ["main-over-maximum", "extra-over-maximum"],
   fileTooLarge: ["main-over-file-size", "extra-over-file-size"],
   mainImageUnclear: ["main-lifestyle-image"],
+  framing: ["product-framing"],
+  singleColor: ["single-color-image"],
+  border: ["no-border"],
   noAltText: ["no-alt-text"],
 };
 

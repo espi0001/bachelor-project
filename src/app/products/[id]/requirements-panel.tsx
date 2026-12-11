@@ -7,7 +7,13 @@ import type { ReactNode } from "react";
 import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
 import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
-import { hasUncheckedImageType, type ImageIssue } from "@/lib/image-requirements";
+import {
+  hasBorder,
+  hasUncheckedImageType,
+  hasUncheckedPixels,
+  isSingleColor,
+  type ImageIssue,
+} from "@/lib/image-requirements";
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
 import type { ProductImage } from "@/lib/product";
 
@@ -26,6 +32,7 @@ const GROUPS: { heading: string; rules: { id: ImageRuleId; label: string }[] }[]
       { id: "main-over-maximum", label: "At most 64 megapixels" },
       { id: "main-over-file-size", label: "File at most 16 MB" },
       { id: "main-lifestyle-image", label: "Clearly shows the product" },
+      { id: "product-framing", label: "Product fills 75–90%" },
     ],
   },
   {
@@ -35,6 +42,13 @@ const GROUPS: { heading: string; rules: { id: ImageRuleId; label: string }[] }[]
       { id: "extra-over-maximum", label: "At most 64 megapixels" },
       { id: "extra-over-file-size", label: "Files at most 16 MB" },
       { id: "too-many-extra-images", label: `At most ${MAX_EXTRA_IMAGES} images` },
+    ],
+  },
+  {
+    heading: "All images",
+    rules: [
+      { id: "single-color-image", label: "Not a single colour" },
+      { id: "no-border", label: "No border" },
     ],
   },
   { heading: "Product", rules: [{ id: "no-image", label: imageRule("no-image").requirementText }] },
@@ -66,6 +80,8 @@ const DIMENSION_RULES: ImageRuleId[] = [
   "extra-over-maximum",
 ];
 const FILE_SIZE_RULES: ImageRuleId[] = ["main-over-file-size", "extra-over-file-size"];
+// Rules that need the pixel check. Framing covers the main image only; the other two cover every image.
+const PIXEL_RULES_OVER_ALL_IMAGES: ImageRuleId[] = ["single-color-image", "no-border"];
 
 // The detail's colour follows the status, like the icon. A passed rule's detail is only a fact, so it uses the
 // quieter secondary colour. The status tokens are for light badges, so dark mode needs a lighter shade.
@@ -79,7 +95,8 @@ const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
 /**
  * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
  * when the scan stopped before the last images, or (for size and file-size rules) when an image it covers had no
- * size or file size, or (for the image type rule) when the main image has no known Image type. Main-image rules cover
+ * size or file size, or (for the image type rule) when the main image has no known Image type, or (for the pixel
+ * rules) when an image it covers has no pixel facts. Main-image rules cover
  * only the first image; extra-image rules cover the rest. Same reasoning as `imageStatus`, so the checklist never shows
  * OK for something that was not checked. Only the checklist marks a missing Image type: most shop images have none, so
  * the product's badge would otherwise say Not checked for almost every product.
@@ -98,7 +115,26 @@ function rowStatus(
   if (DIMENSION_RULES.includes(id) && hasUnknownSize(coveredImages)) return "not-checked";
   if (FILE_SIZE_RULES.includes(id) && hasUnknownFileSize(coveredImages)) return "not-checked";
   if (id === "main-lifestyle-image" && hasUncheckedImageType(images[0])) return "not-checked";
+  if (id === "product-framing" && (hasUncheckedPixels(images.slice(0, 1)) || hasNoFraming(images[0]))) {
+    return "not-checked";
+  }
+  if (PIXEL_RULES_OVER_ALL_IMAGES.includes(id) && hasUncheckedPixels(images)) return "not-checked";
   return "success";
+}
+
+/** True when the main image was pixel checked but is a scene, so there was no background to measure framing against. */
+function hasNoPlainBackground(main: ProductImage | undefined): boolean {
+  return main?.pixels?.hasPlainBackground === false;
+}
+
+/** True when the main image was pixel checked but framing has no value: a scene, or nothing to measure. */
+function hasNoFraming(main: ProductImage | undefined): boolean {
+  return main?.pixels?.productShare === null;
+}
+
+/** "2 images" for the images that break a rule, or null when none does. */
+function imageCount(breaking: ProductImage[]): string | null {
+  return breaking.length > 0 ? countText(breaking.length, "image", "images") : null;
 }
 
 function countText(count: number, singular: string, plural: string): string {
@@ -113,6 +149,9 @@ function formatMegabytes(bytes: number): string {
 
 /** The short text at the end of a row, e.g. the main image's size when it is too small. Null when there is none. */
 function rowDetail(id: ImageRuleId, status: StatusIconVariant, images: ProductImage[]): string | null {
+  if (id === "product-framing" && status === "not-checked" && hasNoPlainBackground(images[0])) {
+    return "No plain background";
+  }
   if (status === "not-checked") return "Not checked";
   const [main, ...extras] = images;
   const sized = extras.filter((image) => image.width !== null && image.height !== null);
@@ -142,6 +181,14 @@ function rowDetail(id: ImageRuleId, status: StatusIconVariant, images: ProductIm
     }
     case "too-many-extra-images":
       return `${extras.length} of ${MAX_EXTRA_IMAGES}`;
+    case "product-framing": {
+      const share = main?.pixels?.productShare;
+      return status !== "success" && typeof share === "number" ? `Fills ${Math.round(share * 100)}%` : null;
+    }
+    case "single-color-image":
+      return imageCount(images.filter(isSingleColor));
+    case "no-border":
+      return imageCount(images.filter(hasBorder));
     case "no-alt-text": {
       const count = images.filter((image) => !image.altText?.trim()).length;
       return count > 0 ? `${count} missing` : null;
