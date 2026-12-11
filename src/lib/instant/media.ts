@@ -5,7 +5,7 @@
 
 import "server-only";
 import { instantFetch } from "./client";
-import { getFieldOptions } from "./fields";
+import { getFieldOptions, optionHasLabel } from "./fields";
 
 /**
  * Uploads `file` to the organization's media library and returns Instant's id for it. The upload only takes the file;
@@ -110,10 +110,7 @@ export async function getMediaImageType(mediaId: string): Promise<string | null>
 
 /** The id of the option whose label, in any locale, is `name`. Option ids differ per catalog, so they are looked up. */
 async function findFieldOption(fieldId: string, name: string): Promise<string | null> {
-  const wanted = name.trim().toLowerCase();
-  const match = (await getFieldOptions(fieldId)).find((option) =>
-    Object.values(option.labels).some((label) => label.trim().toLowerCase() === wanted),
-  );
+  const match = (await getFieldOptions(fieldId)).find((option) => optionHasLabel(option, name));
   return match?.key ?? null;
 }
 

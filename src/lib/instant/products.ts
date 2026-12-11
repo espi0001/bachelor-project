@@ -4,7 +4,7 @@ import "server-only";
 import { INSTANT_IMAGE_TYPE_NAMES } from "@/lib/image-types";
 import type { Product, ProductImage } from "@/lib/product";
 import { InstantApiError, instantFetch } from "./client";
-import { getFieldOptions, type FieldOption } from "./fields";
+import { getFieldOptions, optionHasLabel, type FieldOption } from "./fields";
 import { isInstantProductId } from "./product-id";
 
 /** A field's values per locale. Instant sends an empty array when the field has no value in any locale. */
@@ -88,15 +88,13 @@ function firstLocalizedText(field: InstantField | undefined): string | null {
 export type ImageTypeNames = (fieldId: string, optionKey: string) => Promise<string | null>;
 
 /**
- * The option's name as the app spells it when a label matches one of the known image types (Instant compares
- * labels without case, see findFieldOption), otherwise its first label. A catalog's own option keeps its label.
+ * The option's name as the app spells it when a label matches one of the known image types, otherwise its first
+ * label. A catalog's own option keeps its label.
  */
 function optionName(option: FieldOption): string | null {
-  const labels = Object.values(option.labels).map((label) => label.trim());
-  for (const name of Object.values(INSTANT_IMAGE_TYPE_NAMES)) {
-    if (labels.some((label) => label.toLowerCase() === name.toLowerCase())) return name;
-  }
-  return labels.find((label) => label !== "") ?? null;
+  const known = Object.values(INSTANT_IMAGE_TYPE_NAMES).find((name) => optionHasLabel(option, name));
+  if (known) return known;
+  return Object.values(option.labels).map((label) => label.trim()).find((label) => label !== "") ?? null;
 }
 
 /**

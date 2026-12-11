@@ -6,32 +6,21 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { Button } from "@/components/ui/button";
-import type { ImageType } from "@/lib/image-types";
 import type { ProductImage } from "@/lib/product";
 import { chooseMainImage } from "./actions";
 
 type MainImageFixDialogProps = {
-  productId: string;
-  productTitle: string;
-  /** Images that can be the main image: not the main image now, and marked Packshot or On model studio. */
+  /** Images that can be the main image, from mainImageCandidates. */
   candidates: ProductImage[];
-  /** For the Generate dialog shown when there are no candidates. */
-  imageTypes: readonly ImageType[];
-  sourceImages: ProductImage[];
-  lifestyleHint: string;
+  /** The product's Generate dialog, shown when there are no candidates. Also gives the product id and title. */
+  generateProps: ComponentProps<typeof GenerateImagesDialog>;
 };
 
-export function MainImageFixDialog({
-  productId,
-  productTitle,
-  candidates,
-  imageTypes,
-  sourceImages,
-  lifestyleHint,
-}: MainImageFixDialogProps) {
+export function MainImageFixDialog({ candidates, generateProps }: MainImageFixDialogProps) {
+  const { productId, productTitle, imageTypes } = generateProps;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -77,7 +66,7 @@ export function MainImageFixDialog({
         ref={dialogRef}
         aria-labelledby="main-image-fix-title"
         aria-describedby="main-image-fix-description"
-        className="m-auto w-[min(40rem,calc(100%-2rem))] flex-col gap-5 rounded-xl bg-surface p-6 text-primary shadow-xl backdrop:bg-black/40 open:flex"
+        className="m-auto w-[min(40rem,calc(100%-2rem))] flex-col gap-5 rounded-xl bg-surface p-6 text-primary shadow-xl backdrop:bg-overlay open:flex"
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id="main-image-fix-title" className="typography-heading-section">
@@ -121,7 +110,7 @@ export function MainImageFixDialog({
                           alt={image.altText ?? productTitle}
                           width={200}
                           height={200}
-                          className="aspect-square w-full rounded-md bg-zinc-100 object-contain dark:bg-zinc-900"
+                          className="aspect-square w-full rounded-md bg-subtle object-contain"
                         />
                         <span className="mt-1 block typography-caption-sm text-secondary">
                           {image.width && image.height ? `${image.width} × ${image.height} px` : "Size unknown"}
@@ -154,13 +143,7 @@ export function MainImageFixDialog({
             </p>
             <div className="flex justify-end">
               {/* Opens on top of this dialog. A generated image is added to the product when it is approved. */}
-              <GenerateImagesDialog
-                productId={productId}
-                productTitle={productTitle}
-                imageTypes={imageTypes}
-                sourceImages={sourceImages}
-                lifestyleHint={lifestyleHint}
-              />
+              <GenerateImagesDialog {...generateProps} />
             </div>
           </>
         )}

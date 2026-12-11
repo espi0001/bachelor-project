@@ -11,6 +11,12 @@ type InstantFieldOptionPage = {
   meta: { last_page: number };
 };
 
+/** True when one of the option's labels, in any locale, is `name`. Instant compares labels without case. */
+export function optionHasLabel(option: FieldOption, name: string): boolean {
+  const wanted = name.trim().toLowerCase();
+  return Object.values(option.labels).some((label) => label.trim().toLowerCase() === wanted);
+}
+
 /**
  * Every option of the field, from every page of GET /pim/fields/{field}/options. Option keys differ per catalog, so
  * code matches on the labels. Throws InstantApiError if Instant refuses the request.

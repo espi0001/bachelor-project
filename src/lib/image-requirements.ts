@@ -55,8 +55,16 @@ const LIFESTYLE_IMAGE_TYPES: readonly string[] = [
 ];
 
 /** True when the image's Image type says it shows only the product, so it can be the main image. */
-export function isProductOnlyType(image: ProductImage): boolean {
+function isProductOnlyType(image: ProductImage): boolean {
   return image.imageType !== null && PRODUCT_IMAGE_TYPES.includes(image.imageType);
+}
+
+/**
+ * The images that can become the main image: every image after the current main image whose Image type says it
+ * shows the product alone. Used by the product page's Fix dialog and checked again by the server action.
+ */
+export function mainImageCandidates(images: ProductImage[]): ProductImage[] {
+  return images.slice(1).filter(isProductOnlyType);
 }
 
 /** True when the image's Image type says it shows the product in a scene. */

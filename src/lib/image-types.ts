@@ -1,5 +1,6 @@
 /**
- * The image types a user can generate, with their names and which products they fit. Shared by the generate dialog and the server.
+ * The image types a user can generate, with their names and which products they fit, and the names of Instant's
+ * "Image type" options. Shared by the generate dialog, the image rules and the server.
  */
 
 // The ids are saved in generated_image.type, so do not rename one that has been used.

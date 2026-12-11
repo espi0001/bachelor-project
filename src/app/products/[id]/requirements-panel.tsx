@@ -79,8 +79,10 @@ const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
 /**
  * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
  * when the scan stopped before the last images, or (for size and file-size rules) when an image it covers had no
- * size or file size. Main-image rules cover only the first image; extra-image rules cover the rest.
- * Same reasoning as `imageStatus`, so the checklist never shows OK for something that was not checked.
+ * size or file size, or (for the image type rule) when the main image has no known Image type. Main-image rules cover
+ * only the first image; extra-image rules cover the rest. Same reasoning as `imageStatus`, so the checklist never shows
+ * OK for something that was not checked. Only the checklist marks a missing Image type: most shop images have none, so
+ * the product's badge would otherwise say Not checked for almost every product.
  */
 function rowStatus(
   id: ImageRuleId,

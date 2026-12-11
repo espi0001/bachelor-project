@@ -24,6 +24,8 @@
     --background-color-brand: var(--color-instant-blue);
     /* Hover on brand buttons — Figma Button Primary/Hover (225:1904) uses color/blue-800 */
     --background-color-brand-hover: var(--color-blue-800);
+    /* Dims the page behind a modal dialog (`backdrop:bg-overlay`) */
+    --background-color-overlay: color-mix(in oklab, var(--color-black) 40%, transparent);
 
     /* Borders */
     --border-color-default: color-mix(in oklab, var(--color-zinc-950) 10%, transparent);

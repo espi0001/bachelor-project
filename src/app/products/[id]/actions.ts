@@ -9,7 +9,7 @@ import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
-import { isProductOnlyType, type GeneratedImageSize } from "@/lib/image-requirements";
+import { mainImageCandidates, type GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
@@ -293,16 +293,17 @@ export async function chooseMainImage(
 
     const product = await getInstantProduct(productId);
     if (!product) return { ok: false, error: "The product was not found in Instant." };
-    const image = product.images.find((candidate) => candidate.id === imageId);
-    if (!image) return { ok: false, error: "The image is no longer on the product." };
-    if (!isProductOnlyType(image)) {
-      return { ok: false, error: "Only a packshot or studio on-model image can be the main image." };
+    if (!product.images.some((image) => image.id === imageId)) {
+      return { ok: false, error: "The image is no longer on the product." };
     }
     const currentMain = product.images[0];
     // Already first, e.g. chosen in another tab: nothing to move.
-    if (currentMain.id === image.id) return { ok: true };
+    if (currentMain.id === imageId) return { ok: true };
+    if (!mainImageCandidates(product.images).some((image) => image.id === imageId)) {
+      return { ok: false, error: "Only a packshot or studio on-model image can be the main image." };
+    }
 
-    await moveProductMedia(productId, image.id, currentMain.id);
+    await moveProductMedia(productId, imageId, currentMain.id);
   } catch (e) {
     console.error(`Making image ${imageId} the main image of ${productId} failed:`, e);
     return { ok: false, error: "Could not change the main image in Instant. Try again." };

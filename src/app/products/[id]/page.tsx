@@ -15,7 +15,7 @@ import { imageRoleLabel } from "@/components/image-role-label";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
-import { imageIssues, isProductOnlyType, issuesForImage } from "@/lib/image-requirements";
+import { imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { saveImageCheck } from "@/lib/instant/image-check";
@@ -106,6 +106,14 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
     mediaHasNextPage: product.mediaHasNextPage,
   });
   const productStatus = imageStatus(productIssues, product.images);
+  // The Generate button in the header and the one in the main image's Fix dialog open the same dialog.
+  const generateProps = {
+    productId: product.id,
+    productTitle: product.title,
+    imageTypes: imageTypesForCategory(product.categoryId),
+    sourceImages: product.images,
+    lifestyleHint: lifestyleHint(settings.lifestyleStyle, settings.visualToneOfVoice),
+  };
 
   return (
     <>
@@ -136,13 +144,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
           {/* Only the product's own images can be upscaled, so it is disabled when there are none. */}
           <UpscaleImagesDialog productId={product.id} productTitle={product.title} images={product.images} />
           {/* Works without product images too: the source can be uploaded from the device (BA-150). */}
-          <GenerateImagesDialog
-            productId={product.id}
-            productTitle={product.title}
-            imageTypes={imageTypesForCategory(product.categoryId)}
-            sourceImages={product.images}
-            lifestyleHint={lifestyleHint(settings.lifestyleStyle, settings.visualToneOfVoice)}
-          />
+          <GenerateImagesDialog {...generateProps} />
         </div>
       </div>
 
@@ -192,15 +194,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
           issues={productIssues}
           images={product.images}
           mainImageFix={
-            <MainImageFixDialog
-              productId={product.id}
-              productTitle={product.title}
-              // Only an image that shows the product alone can be the main image (Google's rule).
-              candidates={product.images.slice(1).filter(isProductOnlyType)}
-              imageTypes={imageTypesForCategory(product.categoryId)}
-              sourceImages={product.images}
-              lifestyleHint={lifestyleHint(settings.lifestyleStyle, settings.visualToneOfVoice)}
-            />
+            <MainImageFixDialog candidates={mainImageCandidates(product.images)} generateProps={generateProps} />
           }
         />
       </div>
