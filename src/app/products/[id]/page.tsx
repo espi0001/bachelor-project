@@ -15,7 +15,7 @@ import { imageRoleLabel } from "@/components/image-role-label";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
-import { imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
+import { hasUncheckedImageType, imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { saveImageCheck } from "@/lib/instant/image-check";
@@ -194,7 +194,11 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
           issues={productIssues}
           images={product.images}
           mainImageFix={
-            <MainImageFixDialog candidates={mainImageCandidates(product.images)} generateProps={generateProps} />
+            <MainImageFixDialog
+              candidates={mainImageCandidates(product.images)}
+              untypedCount={product.images.slice(1).filter(hasUncheckedImageType).length}
+              generateProps={generateProps}
+            />
           }
         />
       </div>

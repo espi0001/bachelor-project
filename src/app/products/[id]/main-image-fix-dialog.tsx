@@ -15,11 +15,13 @@ import { chooseMainImage } from "./actions";
 type MainImageFixDialogProps = {
   /** Images that can be the main image, from mainImageCandidates. */
   candidates: ProductImage[];
+  /** How many extra images have no Image type the rules know. One of them may still show the product on its own. */
+  untypedCount: number;
   /** The product's Generate dialog, shown when there are no candidates. Also gives the product id and title. */
   generateProps: ComponentProps<typeof GenerateImagesDialog>;
 };
 
-export function MainImageFixDialog({ candidates, generateProps }: MainImageFixDialogProps) {
+export function MainImageFixDialog({ candidates, untypedCount, generateProps }: MainImageFixDialogProps) {
   const { productId, productTitle, imageTypes } = generateProps;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -138,8 +140,20 @@ export function MainImageFixDialog({ candidates, generateProps }: MainImageFixDi
         ) : (
           <>
             <p id="main-image-fix-description" className="typography-body-sm text-secondary">
-              None of this product&apos;s images clearly shows the product on its own, which Google requires for the
-              main image. Generate a packshot{canGenerateOnModel ? " or an on-model image" : ""} to fix it.
+              {untypedCount > 0 ? (
+                <>
+                  None of this product&apos;s images is marked in Instant as clearly showing the product on its own,
+                  which Google requires for the main image. {untypedCount}{" "}
+                  {untypedCount === 1 ? "image has" : "images have"} no Image type. If one of them shows the product
+                  alone, set its Image type to Packshot or On model studio in Instant and reload this page. Or generate
+                  a packshot{canGenerateOnModel ? " or an on-model image" : ""}.
+                </>
+              ) : (
+                <>
+                  None of this product&apos;s images clearly shows the product on its own, which Google requires for
+                  the main image. Generate a packshot{canGenerateOnModel ? " or an on-model image" : ""} to fix it.
+                </>
+              )}
             </p>
             <div className="flex justify-end">
               {/* Opens on top of this dialog. A generated image is added to the product when it is approved. */}
