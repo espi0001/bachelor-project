@@ -1,5 +1,5 @@
 'use client';
-/** A button on an approval card that runs a server action (Approve, Reject, Undo, Generate again) and shows an error if it fails. */
+/** A button that runs a server action (e.g. Approve, Reject, Undo) and shows an error if it fails. */
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";

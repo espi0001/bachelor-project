@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
 import { useActivity } from "@/components/activity/activity-provider";
@@ -50,6 +50,15 @@ export function GenerateImagesDialog({
   disabledReason?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // The product page shows this dialog twice (header and the main image Fix dialog), so fixed ids would clash and
+  // aria-describedby could read the other instance's text.
+  const idPrefix = useId();
+  const ids = {
+    disabledReason: `${idPrefix}-disabled-reason`,
+    title: `${idPrefix}-title`,
+    imageTypesHeading: `${idPrefix}-image-types-heading`,
+    noneSelected: `${idPrefix}-none-selected`,
+  };
   const router = useRouter();
   const titleRef = useRef<HTMLHeadingElement>(null);
   // Each type's Change button, so focus can go back to it when the user leaves the source picker.
@@ -182,14 +191,14 @@ export function GenerateImagesDialog({
     <>
       <div className="flex items-center gap-3">
         {disabledReason && (
-          <p id="generate-disabled-reason" className="typography-body-sm text-secondary">
+          <p id={ids.disabledReason} className="typography-body-sm text-secondary">
             {disabledReason}
           </p>
         )}
         <Button
           onClick={open}
           disabled={Boolean(disabledReason)}
-          aria-describedby={disabledReason ? "generate-disabled-reason" : undefined}
+          aria-describedby={disabledReason ? ids.disabledReason : undefined}
         >
           Generate
         </Button>
@@ -197,7 +206,7 @@ export function GenerateImagesDialog({
 
       <dialog
         ref={dialogRef}
-        aria-labelledby="generate-dialog-title"
+        aria-labelledby={ids.title}
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
         // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
         onClose={() => {
@@ -210,7 +219,7 @@ export function GenerateImagesDialog({
           {/* tabIndex -1 lets openPicker() move focus here; it is not a tab stop. */}
           <h2
             ref={titleRef}
-            id="generate-dialog-title"
+            id={ids.title}
             tabIndex={-1}
             // Smaller on mobile, so a long product name does not take three lines.
             className="typography-heading-section focus:outline-none sm:typography-heading-page"
@@ -245,7 +254,7 @@ export function GenerateImagesDialog({
           <DialogStep
             top={
               <>
-                <h3 id="image-types-heading" className="typography-label">
+                <h3 id={ids.imageTypesHeading} className="typography-label">
                   Image types
                 </h3>
                 <p className="mt-2 flex items-start gap-2 typography-body-sm text-secondary">
@@ -265,7 +274,7 @@ export function GenerateImagesDialog({
                 {/* The count, or why Generate is disabled. The button points to this text when it is disabled.
                     The count is hidden on mobile, because the Generate button already says it. */}
                 <p
-                  id="generate-none-selected"
+                  id={ids.noneSelected}
                   className={`mr-auto typography-body-sm text-secondary ${
                     total === 0 || isMissingSource ? "" : "max-sm:hidden"
                   }`}
@@ -284,7 +293,7 @@ export function GenerateImagesDialog({
                   className="max-sm:w-full"
                   onClick={generate}
                   disabled={total === 0 || isMissingSource}
-                  aria-describedby={total === 0 || isMissingSource ? "generate-none-selected" : undefined}
+                  aria-describedby={total === 0 || isMissingSource ? ids.noneSelected : undefined}
                 >
                   Generate {imagesLabel}
                 </Button>
@@ -292,7 +301,7 @@ export function GenerateImagesDialog({
             }
           >
             {/* A group instead of a fieldset, because its heading sits in the fixed part above the scroll area. */}
-            <div role="group" aria-labelledby="image-types-heading" className="flex flex-col gap-3">
+            <div role="group" aria-labelledby={ids.imageTypesHeading} className="flex flex-col gap-3">
               {imageTypes.map((type) => (
                 <ImageTypeOption
                   key={type}

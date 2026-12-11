@@ -1,6 +1,7 @@
 /** Applies the image-rules catalog to a product's images. The first image is the main image. */
 
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
+import { INSTANT_IMAGE_TYPE_NAMES } from "@/lib/image-types";
 import type { ProductImage } from "@/lib/product";
 
 const MAIN_MIN_SIDE = imageRule("main-under-minimum").thresholds!.minSide!;
@@ -42,6 +43,43 @@ function isOverFileSize(image: ProductImage): boolean {
   return image.fileSize !== null && image.fileSize > MAX_FILE_BYTES;
 }
 
+// Instant's image types for a product shown on its own, and for a product in a scene. A type the catalog added itself
+// is in neither, so the rule leaves it unchecked.
+const PRODUCT_IMAGE_TYPES: readonly string[] = [
+  INSTANT_IMAGE_TYPE_NAMES.packshot,
+  INSTANT_IMAGE_TYPE_NAMES.onModelStudio,
+];
+const LIFESTYLE_IMAGE_TYPES: readonly string[] = [
+  INSTANT_IMAGE_TYPE_NAMES.lifestyle,
+  INSTANT_IMAGE_TYPE_NAMES.onModelLifestyle,
+];
+
+/** True when the image's Image type says it shows only the product, so it can be the main image. */
+function isProductOnlyType(image: ProductImage): boolean {
+  return image.imageType !== null && PRODUCT_IMAGE_TYPES.includes(image.imageType);
+}
+
+/**
+ * The images that can become the main image: every image after the current main image whose Image type says it
+ * shows the product alone. Used by the product page's Fix dialog and checked again by the server action.
+ */
+export function mainImageCandidates(images: ProductImage[]): ProductImage[] {
+  return images.slice(1).filter(isProductOnlyType);
+}
+
+/** True when the image's Image type says it shows the product in a scene. */
+function isLifestyleType(image: ProductImage): boolean {
+  return image.imageType !== null && LIFESTYLE_IMAGE_TYPES.includes(image.imageType);
+}
+
+/**
+ * True when the main image's Image type cannot tell whether it shows only the product: it has no type, or one the
+ * app does not know. The rule then skips it instead of passing it.
+ */
+export function hasUncheckedImageType(image: ProductImage): boolean {
+  return !isProductOnlyType(image) && !isLifestyleType(image);
+}
+
 function lacksAlt(image: ProductImage): boolean {
   return image.altText === null || image.altText.trim() === "";
 }
@@ -73,6 +111,7 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
     if (main.width * main.height > MAX_PIXELS) errors.push(issueFrom("main-over-maximum"));
   }
   if (main && isOverFileSize(main)) attention.push(issueFrom("main-over-file-size"));
+  if (main && isLifestyleType(main)) attention.push(issueFrom("main-lifestyle-image"));
 
   let extraBelowMinimum = false;
   let extraAboveMaximum = false;
@@ -117,12 +156,13 @@ export function issuesForImage(image: ProductImage, position: number): ImageIssu
     }
   }
   if (isOverFileSize(image)) issues.push(issueFrom(isMain ? "main-over-file-size" : "extra-over-file-size"));
+  if (isMain && isLifestyleType(image)) issues.push(issueFrom("main-lifestyle-image"));
   if (lacksAlt(image)) issues.push(issueFrom("no-alt-text"));
 
   return issues;
 }
 
-/** How many of the product's images break a rule on their own: size, pixel count, file size or alt text. */
+/** How many of the product's images break a rule on their own: size, pixel count, file size, image type or alt text. */
 export function imagesWithIssues(images: ProductImage[]): number {
   return images.filter((image, index) => issuesForImage(image, index).length > 0).length;
 }

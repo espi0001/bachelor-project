@@ -7,10 +7,10 @@ import "server-only";
 import { sql } from "@/lib/db";
 import type { ProductImage } from "@/lib/product";
 import { instantFetch } from "./client";
-import { getProductImages, mapWithLimit, type InstantProductSummary } from "./products";
+import { getProductImages, imageTypeNameLookup, knownFileSize, mapWithLimit, type InstantProductSummary } from "./products";
 
 /** One image as product_image_check stores it. No URL: an image uploaded to Instant has a URL that expires. */
-type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText">;
+type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText" | "imageType">;
 
 /** What the last check found for one product. */
 export type StoredImageCheck = {
@@ -55,12 +55,13 @@ export async function getStoredImageChecks(orgId: string): Promise<Map<string, S
 
 /** Saves what a check found for one product, replacing the previous check. */
 export async function saveImageCheck(orgId: string, productId: string, images: ProductImage[]): Promise<void> {
-  const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText }) => ({
+  const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }) => ({
     id,
     width,
     height,
     fileSize,
     altText,
+    imageType,
   }));
   await sql`
     INSERT INTO product_image_check (auth_org_id, instant_product_id, images, checked_at)
@@ -75,8 +76,9 @@ export async function saveImageCheck(orgId: string, productId: string, images: P
  * of 20 takes about as long as 3 requests. Throws InstantApiError if a request fails; the products before it stay saved.
  */
 export async function checkProducts(orgId: string, productIds: string[]): Promise<void> {
+  const imageTypeNames = imageTypeNameLookup();
   await mapWithLimit(productIds, MEDIA_REQUESTS_AT_ONCE, async (productId) => {
-    await saveImageCheck(orgId, productId, await getProductImages(productId));
+    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames));
   });
 }
 
@@ -110,9 +112,9 @@ async function imageChangesSince(since: Date): Promise<Map<string, Date>> {
 }
 
 /**
- * Which products need a new check, and why: no stored check yet (or one saved before file sizes were stored), an
- * image changed in Instant after the product was checked, or Instant has a different number of images than the check
- * found (an image was added or removed).
+ * Which products need a new check, and why: no stored check yet (or one saved before file sizes or image types were
+ * stored), an image changed in Instant after the product was checked, or Instant has a different number of images
+ * than the check found (an image was added or removed).
  */
 export async function productsNeedingCheck(
   products: InstantProductSummary[],
@@ -128,9 +130,9 @@ export async function productsNeedingCheck(
 
   for (const product of products) {
     const check = stored.get(product.id);
-    // A check saved before file sizes were stored has no fileSize key at all. A null value is a real "Instant has no
-    // file size", which a new check would not change.
-    if (!check || check.images.some((image) => !("fileSize" in image))) {
+    // A check saved before file sizes or image types were stored has no such key at all. A null value is a real
+    // "Instant has none", which a new check would not change.
+    if (!check || check.images.some((image) => !("fileSize" in image) || !("imageType" in image))) {
       needs.set(product.id, "not-checked");
       continue;
     }
@@ -144,11 +146,13 @@ export async function productsNeedingCheck(
 
 /** The images of a stored check in the shape the image rules read. The URL is only set for the main image, from the list. */
 export function storedImagesForRules(check: StoredImageCheck, thumbnailUrl: string | null): ProductImage[] {
-  // fileSize is missing on a check saved before file sizes were stored, so it counts as unknown until the next sync.
+  // fileSize and imageType are missing on a check saved before they were stored, so they count as unknown until the
+  // next sync. A check saved before knownFileSize existed can hold Instant's -1, which is unknown too.
   return check.images.map((image, i) => ({
     ...image,
     url: i === 0 ? (thumbnailUrl ?? "") : "",
-    fileSize: image.fileSize ?? null,
+    fileSize: knownFileSize(image.fileSize),
+    imageType: image.imageType ?? null,
   }));
 }
 

@@ -56,7 +56,7 @@ export default function OverviewPage() {
 function imagesFor(product: InstantProductSummary, stored: ReturnType<typeof storedImagesForRules> | null) {
   if (stored) return { images: stored, issues: imageIssues(stored) };
   const mainImage: ProductImage[] = product.thumbnailUrl
-    ? [{ id: `${product.id}-main`, url: product.thumbnailUrl, altText: null, width: null, height: null, fileSize: null }]
+    ? [{ id: `${product.id}-main`, url: product.thumbnailUrl, altText: null, width: null, height: null, fileSize: null, imageType: null }]
     : [];
   return { images: mainImage, issues: product.imageCount === 0 ? imageIssues([]) : [] };
 }

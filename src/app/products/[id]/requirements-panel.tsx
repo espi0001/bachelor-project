@@ -3,10 +3,11 @@
  * status icon, a short detail and a count of how many are met.
  */
 
+import type { ReactNode } from "react";
 import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
 import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
-import type { ImageIssue } from "@/lib/image-requirements";
+import { hasUncheckedImageType, type ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
 import type { ProductImage } from "@/lib/product";
 
@@ -24,6 +25,7 @@ const GROUPS: { heading: string; rules: { id: ImageRuleId; label: string }[] }[]
       { id: "main-under-minimum", label: "At least 500 × 500 px" },
       { id: "main-over-maximum", label: "At most 64 megapixels" },
       { id: "main-over-file-size", label: "File at most 16 MB" },
+      { id: "main-lifestyle-image", label: "Clearly shows the product" },
     ],
   },
   {
@@ -77,8 +79,10 @@ const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
 /**
  * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
  * when the scan stopped before the last images, or (for size and file-size rules) when an image it covers had no
- * size or file size. Main-image rules cover only the first image; extra-image rules cover the rest.
- * Same reasoning as `imageStatus`, so the checklist never shows OK for something that was not checked.
+ * size or file size, or (for the image type rule) when the main image has no known Image type. Main-image rules cover
+ * only the first image; extra-image rules cover the rest. Same reasoning as `imageStatus`, so the checklist never shows
+ * OK for something that was not checked. Only the checklist marks a missing Image type: most shop images have none, so
+ * the product's badge would otherwise say Not checked for almost every product.
  */
 function rowStatus(
   id: ImageRuleId,
@@ -93,6 +97,7 @@ function rowStatus(
   const coveredImages = EXTRA_IMAGE_RULES.includes(id) ? images.slice(1) : images.slice(0, 1);
   if (DIMENSION_RULES.includes(id) && hasUnknownSize(coveredImages)) return "not-checked";
   if (FILE_SIZE_RULES.includes(id) && hasUnknownFileSize(coveredImages)) return "not-checked";
+  if (id === "main-lifestyle-image" && hasUncheckedImageType(images[0])) return "not-checked";
   return "success";
 }
 
@@ -150,9 +155,11 @@ type RequirementsPanelProps = {
   /** The product's issues from `imageIssues`, including `scan-incomplete` when it applies. */
   issues: ImageIssue[];
   images: ProductImage[];
+  /** The "Fix" control shown on "Clearly shows the product" when the main image breaks it. */
+  mainImageFix?: ReactNode;
 };
 
-export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
+export function RequirementsPanel({ issues, images, mainImageFix }: RequirementsPanelProps) {
   const isScanIncomplete = issues.some((issue) => issue.ruleId === "scan-incomplete");
   const withCoverage = isScanIncomplete ? [...GROUPS, COVERAGE_GROUP] : GROUPS;
   // With no extra images there is nothing for the extra-image rules to check, and an OK there would read as a pass.
@@ -199,6 +206,7 @@ export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
                     {row.detail}
                   </span>
                 )}
+                {row.id === "main-lifestyle-image" && row.status === "warning" && mainImageFix}
               </li>
             ))}
           </ul>
