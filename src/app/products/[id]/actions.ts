@@ -13,7 +13,7 @@ import { mainImageCandidates, type GeneratedImageSize } from "@/lib/image-requir
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
-import { getInstantProduct } from "@/lib/instant/products";
+import { getInstantProduct, getProductImages } from "@/lib/instant/products";
 import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
@@ -303,7 +303,19 @@ export async function chooseMainImage(
       return { ok: false, error: "Only a packshot or studio on-model image can be the main image." };
     }
 
-    await moveProductMedia(productId, imageId, currentMain.id);
+    // Instant has no lock on the order. Another tab may have moved an image first, so the main image read above can be
+    // stale and the move can land behind the new first image. Check the result and move once more against the fresh
+    // first image, so the last choice wins instead of reporting a success that did not happen.
+    let firstId = currentMain.id;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await moveProductMedia(productId, imageId, firstId);
+      const [first] = await getProductImages(productId);
+      if (!first || first.id === imageId) break;
+      if (attempt === 1) {
+        return { ok: false, error: "The main image was changed somewhere else at the same time. Reload and try again." };
+      }
+      firstId = first.id;
+    }
   } catch (e) {
     console.error(`Making image ${imageId} the main image of ${productId} failed:`, e);
     return { ok: false, error: "Could not change the main image in Instant. Try again." };
