@@ -7,7 +7,7 @@ import "server-only";
 import { sql } from "@/lib/db";
 import type { ProductImage } from "@/lib/product";
 import { instantFetch } from "./client";
-import { getProductImages, imageTypeNameLookup, mapWithLimit, type InstantProductSummary } from "./products";
+import { getProductImages, imageTypeNameLookup, knownFileSize, mapWithLimit, type InstantProductSummary } from "./products";
 
 /** One image as product_image_check stores it. No URL: an image uploaded to Instant has a URL that expires. */
 type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText" | "imageType">;
@@ -147,11 +147,11 @@ export async function productsNeedingCheck(
 /** The images of a stored check in the shape the image rules read. The URL is only set for the main image, from the list. */
 export function storedImagesForRules(check: StoredImageCheck, thumbnailUrl: string | null): ProductImage[] {
   // fileSize and imageType are missing on a check saved before they were stored, so they count as unknown until the
-  // next sync.
+  // next sync. A check saved before knownFileSize existed can hold Instant's -1, which is unknown too.
   return check.images.map((image, i) => ({
     ...image,
     url: i === 0 ? (thumbnailUrl ?? "") : "",
-    fileSize: image.fileSize ?? null,
+    fileSize: knownFileSize(image.fileSize),
     imageType: image.imageType ?? null,
   }));
 }

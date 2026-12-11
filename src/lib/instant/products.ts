@@ -56,7 +56,7 @@ type InstantProductMedia = {
     url: string;
     width: number | null;
     height: number | null;
-    /** Bytes. */
+    /** Bytes. -1 for an image hosted by Shopify, where Instant does not know the size. */
     file_size: number | null;
     fields: { alt?: InstantField; image_type?: InstantSelectField };
   };
@@ -121,6 +121,14 @@ function selectedOption(field: InstantSelectField | undefined): string | null {
 }
 
 /**
+ * A file size in bytes, or null when it is unknown. Instant sends -1 for an image hosted by Shopify; reading that as a
+ * size would make the file-size rules pass without checking anything.
+ */
+export function knownFileSize(bytes: number | null | undefined): number | null {
+  return typeof bytes === "number" && bytes >= 0 ? bytes : null;
+}
+
+/**
  * All images of one product in Instant's order, main image first. One request, plus one for the "Image type" options
  * the first time `imageTypeNames` meets the field.
  */
@@ -145,7 +153,7 @@ export async function getProductImages(
           altText: firstLocalizedText(media.fields.alt),
           width: media.width,
           height: media.height,
-          fileSize: media.file_size,
+          fileSize: knownFileSize(media.file_size),
           imageType: typeField && optionKey ? await imageTypeNames(typeField.id, optionKey) : null,
         };
       }),
