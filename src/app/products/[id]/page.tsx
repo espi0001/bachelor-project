@@ -1,6 +1,7 @@
 /**
  * Product page: shows one product from the active org's Instant catalog, its images with each image's issues, and
- * which image requirements the product meets, with a fix for the main image. Saves the images as the image check.
+ * which image requirements the product meets, with a fix for the main image. Saves the images, pixel checked, as the
+ * image check.
  */
 
 import Image from "next/image";
@@ -18,12 +19,13 @@ import { Badge } from "@/components/ui/badge";
 import { hasUncheckedImageType, imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
-import { saveImageCheck } from "@/lib/instant/image-check";
+import { getStoredPixels, saveImageCheck } from "@/lib/instant/image-check";
 import { getInstantProduct } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
+import { withPixelChecks } from "@/lib/pixel-check";
 import { productHref, productIdFromSlug } from "@/lib/product-url";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
-import type { Product, ProductImage } from "@/lib/product";
+import type { PixelFacts, Product, ProductImage } from "@/lib/product";
 import { MainImageFixDialog } from "./main-image-fix-dialog";
 import { ProductSkeleton } from "./product-skeleton";
 import { RequirementsPanel } from "./requirements-panel";
@@ -71,8 +73,13 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
 
   let product: Product | null;
   let settings: OrganizationSettings;
+  let storedPixels: Map<string, PixelFacts>;
   try {
-    [product, settings] = await Promise.all([getInstantProduct(productId), getOrganizationSettings(orgId)]);
+    [product, settings, storedPixels] = await Promise.all([
+      getInstantProduct(productId),
+      getOrganizationSettings(orgId),
+      getStoredPixels(orgId, productId),
+    ]);
   } catch (e) {
     if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
@@ -89,12 +96,22 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   const href = productHref(product.id, product.title);
   if (href !== `/products/${urlSlug}`) redirect(href);
 
+  // Instant has no pixel facts, so the page shows those of the last check. Downloading every image here would make
+  // the page wait; an image added since the last check shows the pixel rules as not checked until the next visit.
+  // A const copy, because TypeScript does not narrow the `let` inside the callback below.
+  const pixelsOf = storedPixels;
+  product = {
+    ...product,
+    images: product.images.map((image) => ({ ...image, pixels: pixelsOf.get(image.id) ?? null })),
+  };
+
   // The page has every image of the product anyway, so it saves them as the product's image check. Then the overview
-  // is up to date for this product without a sync. After the response, so the page is not slower for it.
+  // is up to date for this product without a sync. Images without pixel facts are pixel checked first. After the
+  // response, so the page is not slower for it.
   const checkedProduct = product;
   after(async () => {
     try {
-      await saveImageCheck(orgId, checkedProduct.id, checkedProduct.images);
+      await saveImageCheck(orgId, checkedProduct.id, await withPixelChecks(checkedProduct.images));
     } catch (e) {
       console.error(`Saving the image check of ${checkedProduct.id} failed:`, e);
     }

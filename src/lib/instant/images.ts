@@ -1,4 +1,7 @@
-/** Server-only access to Instant images: a fresh link from a saved media id, and downloading one (e.g. for Photoroom). */
+/**
+ * Server-only access to Instant images: a fresh link from a saved media id, and downloading one (e.g. for Photoroom
+ * and the pixel check).
+ */
 
 import "server-only";
 import { InstantApiError, instantFetch } from "./client";
@@ -19,14 +22,19 @@ function isAllowedImageUrl(url: URL): boolean {
 
 /**
  * Downloads a product image that Instant returned into memory. An image uploaded to Instant has a signed URL that
- * expires after 30 minutes, so call this right after fetching the product. Throws if the host is not one Instant
- * uses, or the download fails.
+ * expires after 30 minutes, so call this right after fetching the product. With `maxWidth`, Shopify's CDN sends a copy
+ * scaled down to that width; an image in Instant's own storage always comes in full, since its signed URL must not
+ * change. Throws if the host is not one Instant uses, or the download fails.
  */
-export async function downloadProductImage(url: string): Promise<Blob> {
+export async function downloadProductImage(url: string, options: { maxWidth?: number } = {}): Promise<Blob> {
+  const target = new URL(url);
   // The URL comes from Instant, but checking the host means this can never be used to fetch other addresses.
-  if (!isAllowedImageUrl(new URL(url))) throw new Error(`Not an Instant image host: ${new URL(url).hostname}`);
+  if (!isAllowedImageUrl(target)) throw new Error(`Not an Instant image host: ${target.hostname}`);
+  if (options.maxWidth && target.hostname === "cdn.shopify.com") {
+    target.searchParams.set("width", String(options.maxWidth));
+  }
 
-  const res = await fetch(url, {
+  const res = await fetch(target, {
     headers: { accept: ACCEPT },
     cache: "no-store",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

@@ -77,6 +77,8 @@ export function generatedImageStatus(size: GeneratedImageSize | null): {
     fileSize: size?.fileSize ?? null,
     // Checked as an extra image, and the image type rule only looks at the main image.
     imageType: null,
+    // Generated images are not pixel checked: the user has just looked at the image and approved it.
+    pixels: null,
   };
   const issues = issuesForImage(image, 1);
   return { status: imageStatus(issues, [image]), lines: issueLines(issues, [image]) };

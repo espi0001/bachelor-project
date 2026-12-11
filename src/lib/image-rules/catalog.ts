@@ -52,6 +52,11 @@ export type ImageRule = {
     /** File size of the uploaded file, in bytes. */
     maxBytes?: number;
     maxCount?: number;
+    /** Largest standard deviation of R, G or B an image may have and still count as one flat colour. */
+    maxColorSpread?: number;
+    /** The product's longest side as a share of the image's side. */
+    minShare?: number;
+    maxShare?: number;
   };
 };
 
@@ -227,13 +232,16 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   },
   "no-border": {
     id: "no-border",
-    severity: "not_checked",
-    issueText: "Border not checked",
+    // A warning, not an error: the pixel check finds a border by a rule of thumb, and it cannot tell a white border on a
+    // white packshot from empty space around the product.
+    severity: "attention",
+    issueText: "Image has a border",
     requirementText: "No border around the image",
-    consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
+    consequence:
+      "Google disapproves the product. Found by the pixel check, which looks for a band of one colour along all four edges, so a white border on a white background is not found.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Don't use an image with a border.",
-    lastChecked: LAST_CHECKED,
+    lastChecked: "2026-12-11",
   },
   "promotional-overlay": {
     id: "promotional-overlay",
@@ -287,24 +295,31 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   },
   "single-color-image": {
     id: "single-color-image",
-    severity: "not_checked",
-    issueText: "Single-colour image not checked",
+    severity: "error",
+    issueText: "Image is a single colour",
     requirementText: "The image is not a single square of colour",
-    consequence: `Google disapproves the product, except in some paint categories. ${NEEDS_VISUAL_CHECK}`,
+    consequence:
+      "Google disapproves the product, except in some paint categories. Found by the pixel check: the image has almost no variation in colour.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Don't use a single-color image that is only a square of color.",
-    lastChecked: LAST_CHECKED,
+    lastChecked: "2026-12-11",
+    // In the test 11/12 single-colour images measured 0–3.5 (3.5 with added noise) and real product images 41 or more.
+    thresholds: { maxColorSpread: 8 },
   },
   "product-framing": {
     id: "product-framing",
-    severity: "not_checked",
-    issueText: "Product framing not checked",
-    requirementText: "The product fills 75–90% of the image",
-    consequence: `A Google recommendation, not a requirement. ${NEEDS_VISUAL_CHECK}`,
+    severity: "attention",
+    issueText: "Product doesn't fill 75–90% of the main image",
+    requirementText: "The product fills 75–90% of the main image",
+    // Google does not say how "75%" is measured. Read as the product's longest side, like the packshots the app
+    // generates (BA-203): measured as area, every real image in the test 11/12 was below 75%.
+    consequence:
+      "A Google recommendation, not a requirement. Measured by the pixel check as the product's width or height against the image's, whichever is larger, and only on a plain background: in a scene the product cannot be told from the background.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote:
       "Frame your product in the image space so that it takes up no less than 75%, but not more than 90%, of the full image.",
-    lastChecked: LAST_CHECKED,
+    lastChecked: "2026-12-11",
+    thresholds: { minShare: 0.75, maxShare: 0.9 },
   },
   "image-per-variant": {
     id: "image-per-variant",

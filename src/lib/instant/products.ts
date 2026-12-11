@@ -155,6 +155,8 @@ export async function getProductImages(
           height: media.height,
           fileSize: knownFileSize(media.file_size),
           imageType: typeField && optionKey ? await imageTypeNames(typeField.id, optionKey) : null,
+          // Instant knows nothing about the pixels. The sync and the product page add them (see @/lib/pixel-check).
+          pixels: null,
         };
       }),
   );
