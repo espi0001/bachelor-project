@@ -53,7 +53,12 @@ export type GenerateImageResult =
       /** The visual tone of voice it was made with, e.g. "Urban". Null for types that use none. */
       toneOfVoice: string | null;
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /** True when the draft was saved and only its preview link failed: it still waits on the approval page. */
+      saved?: boolean;
+    };
 
 export type SourceImageUploadResult =
   | {
@@ -241,7 +246,7 @@ export async function generateImage(
     return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, sourceCrop, size, toneOfVoice };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
-    return { ok: false, error: "The image was saved, but its preview could not be loaded." };
+    return { ok: false, error: "The image was saved, but its preview could not be loaded.", saved: true };
   }
 }
 
