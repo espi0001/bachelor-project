@@ -169,6 +169,20 @@ export async function getProductMediaIds(productId: string): Promise<string[]> {
   return data.map(({ media }) => media.id);
 }
 
+/**
+ * True when the image is on the product in this organization's Instant catalog. Instant reads the organization from
+ * the session token, so another organization's product is not found. False for a deleted product.
+ */
+export async function isMediaOnProduct(productId: string, mediaId: string): Promise<boolean> {
+  try {
+    // Only the ids: callers check one image at a time, so the full gallery with its image types would be read N times.
+    return (await getProductMediaIds(productId)).includes(mediaId);
+  } catch (e) {
+    if (e instanceof InstantApiError && e.status === 404) return false;
+    throw e;
+  }
+}
+
 /** Runs `task` on every item with at most `limit` running at the same time, and keeps the order. */
 export async function mapWithLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);

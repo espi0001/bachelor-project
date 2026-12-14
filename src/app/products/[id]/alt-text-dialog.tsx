@@ -1,32 +1,28 @@
 'use client';
 /**
- * Dialog, opened from the "Improve images" menu, with an AI suggestion from Instant for each image missing alt text.
- * The user edits and approves each one, which saves it in Instant and puts it in Instant's Review.
+ * Dialog, opened from the "Improve images" menu, that gets an AI alt text from Instant for each image missing one. Each
+ * is saved as a draft and shown as an approval card; drafts not handled here wait on the approval page.
  */
 
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { approveAltText, suggestAltText } from "@/app/products/[id]/actions";
+import { suggestAltText } from "@/app/products/[id]/actions";
+import { AltTextApprovalCard } from "@/components/alt-text-approval-card";
+import type { ApprovalChange } from "@/components/approval-card";
 import { DIALOG_CLASS_NAME, type DialogHandle } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { imageRoleLabel } from "@/components/image-role-label";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
 import { Icon } from "@/components/ui/icon";
+import { approvalHref } from "@/lib/approval-url";
 import type { ProductImage } from "@/lib/product";
 
-/** Instant's hard limit on the alt field. approveAltText checks it again on the server. */
-const ALT_TEXT_MAX_LENGTH = 512;
-
-/** Where one image's suggestion is. `locale` is the one the shown text is in; Approve saves in that locale only. */
+/** Where one image's suggestion is. Once it is a draft, its card keeps its own state. */
 type RowState =
   | { status: "loading" }
   | { status: "error"; error: string }
-  | { status: "ready"; text: string; locale: string; error?: string }
-  | { status: "saving"; text: string; locale: string }
-  | { status: "saved"; text: string }
-  | { status: "skipped" };
+  | { status: "ready"; draftId: string; text: string };
 
 /** An image missing alt text, with its place among all the product's images, which names it in the dialog. */
 type MissingImage = { image: ProductImage; label: string };
@@ -47,245 +43,157 @@ export function AltTextDialog({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const baseId = useId();
-  // The images missing alt text when the dialog was opened. Fixed, so a refresh behind the dialog does not move rows.
+  // The images shown. Only grows while the page is open, so a refresh behind the dialog does not move or drop cards.
   const [queue, setQueue] = useState<MissingImage[]>([]);
   const [rows, setRows] = useState<Record<string, RowState>>({});
-  // Bumped on every open, so a suggestion that arrives after the dialog was reopened is dropped.
-  const runRef = useRef(0);
+  // What each card did, by media id, for the footer's count.
+  const [changes, setChanges] = useState<Record<string, ApprovalChange>>({});
 
   const missing = images.flatMap((image, i) =>
     image.altText?.trim() ? [] : [{ image, label: imageRoleLabel(i, images.length) }],
   );
-  const savedCount = Object.values(rows).filter((row) => row.status === "saved").length;
+  const approvedCount = Object.values(changes).filter((change) => change === "uploaded").length;
+  const rowList = Object.values(rows);
 
   function setRow(mediaId: string, row: RowState) {
     setRows((current) => ({ ...current, [mediaId]: row }));
   }
 
-  async function suggest(mediaId: string, run: number) {
+  async function suggest(mediaId: string) {
     setRow(mediaId, { status: "loading" });
-    let next: RowState;
     try {
       const result = await suggestAltText(productId, mediaId);
-      // Instant suggests per locale. Only the first is shown, and Approve saves it in its own locale only, so a text the
-      // user never saw is not written into another language. The catalogs we know write one language.
-      next = result.ok
-        ? { status: "ready", text: result.suggestions[0].text, locale: result.suggestions[0].locale }
-        : { status: "error", error: result.error };
+      setRow(
+        mediaId,
+        result.ok
+          ? { status: "ready", draftId: result.draft.id, text: result.draft.text }
+          : { status: "error", error: result.error },
+      );
     } catch {
-      next = { status: "error", error: "Could not reach the server. Try again." };
+      setRow(mediaId, { status: "error", error: "Could not reach the server. Try again." });
     }
-    if (runRef.current === run) setRow(mediaId, next);
   }
 
   function open() {
-    // Closing does not stop the requests. While one is still running, reopening shows that run as it is: starting a new
-    // run would ask Instant again for suggestions already on their way, and a pending approval would land on a row the
-    // new run reset (marking it saved, then the new suggestion turning it back to unsaved).
-    if (Object.values(rows).some((row) => row.status === "loading" || row.status === "saving")) {
-      dialogRef.current?.showModal();
-      return;
-    }
-    const run = ++runRef.current;
-    setQueue(missing);
-    setRows(Object.fromEntries(missing.map(({ image }) => [image.id, { status: "loading" } as const])));
+    // Cards already in the dialog stay as they are, also while their action runs. Only images that are new, or whose
+    // suggestion failed, are asked for. An image with a draft gets it back without asking Instant again.
+    const shown = new Set(queue.map(({ image }) => image.id));
+    const next = [...queue, ...missing.filter(({ image }) => !shown.has(image.id))];
+    const toAsk = next.filter(({ image }) => {
+      const row = rows[image.id];
+      return !row || row.status === "error";
+    });
+    setQueue(next);
     dialogRef.current?.showModal();
     // All at once: the user opened the dialog to fix every image, and each suggestion takes a few seconds.
-    for (const { image } of missing) void suggest(image.id, run);
+    for (const { image } of toAsk) void suggest(image.id);
   }
 
   useImperativeHandle(ref, () => ({ open }));
 
-  async function approve(mediaId: string) {
-    const row = rows[mediaId];
-    if (row?.status !== "ready") return;
-    setRow(mediaId, { status: "saving", text: row.text, locale: row.locale });
-    try {
-      const result = await approveAltText(productId, mediaId, row.text, row.locale);
-      setRow(mediaId, result.ok ? { status: "saved", text: row.text } : { ...row, error: result.error });
-      // Approved after the dialog was closed: onClose refreshed too early for it.
-      if (result.ok && !dialogRef.current?.open) router.refresh();
-    } catch {
-      setRow(mediaId, { ...row, error: "Could not reach the server. Try again." });
-    }
-  }
-
   return (
-    <>
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={`${baseId}-title`}
-        // The requirements panel behind the dialog counts the missing alt texts again.
-        onClose={() => {
-          if (savedCount > 0) router.refresh();
-        }}
-        className={DIALOG_CLASS_NAME}
-      >
-        <div className="mb-3 flex shrink-0 items-start justify-between gap-4 sm:mb-4">
-          <h2 id={`${baseId}-title`} className="typography-heading-section sm:typography-heading-page">
-            Alt text for {productTitle}
-          </h2>
-          <Button variant="tertiary" leadingIcon="close" onClick={() => dialogRef.current?.close()}>
-            Close
-          </Button>
-        </div>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={`${baseId}-title`}
+      // Each suggestion is a draft, so the approval banner and the requirements panel behind the dialog count again.
+      onClose={() => {
+        if (rowList.some((row) => row.status === "ready")) router.refresh();
+      }}
+      className={DIALOG_CLASS_NAME}
+    >
+      <div className="mb-3 flex shrink-0 items-start justify-between gap-4 sm:mb-4">
+        <h2 id={`${baseId}-title`} className="typography-heading-section sm:typography-heading-page">
+          Alt text for {productTitle}
+        </h2>
+        <Button variant="tertiary" leadingIcon="close" onClick={() => dialogRef.current?.close()}>
+          Close
+        </Button>
+      </div>
 
-        <DialogStep
-          top={
-            <p className="typography-body-sm text-secondary">
-              Instant&apos;s AI suggests an alt text for each image that has none. Edit it if needed, then approve it.
+      <DialogStep
+        top={
+          <p className="typography-body-sm text-secondary dark:text-zinc-400">
+            Instant&apos;s AI suggests an alt text for each image that has none. Edit it if needed, then approve it.
+          </p>
+        }
+        bottom={
+          <p className="flex items-start gap-3 rounded-lg bg-subtle p-4 typography-body-sm text-secondary dark:bg-white/5 dark:text-zinc-400">
+            <Icon name="info" size="sm" className="mt-0.5" />
+            Approved alt texts are saved in Instant. Review them in Instant to publish them to your shop. Suggestions you
+            don&apos;t handle here wait on the approval page.
+          </p>
+        }
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-4">
+            <p aria-live="polite" className="mr-auto typography-body-sm text-secondary dark:text-zinc-400">
+              {approvedCount} of {queue.length} approved
             </p>
-          }
-          bottom={
-            <p className="flex items-start gap-3 rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
-              <Icon name="info" size="sm" className="mt-0.5" />
-              Approved alt texts are saved in Instant. Review them in Instant to publish them to your shop.
-            </p>
-          }
-          footer={
-            <div className="flex flex-wrap items-center justify-end gap-4">
-              <p aria-live="polite" className="mr-auto typography-body-sm text-secondary">
-                {savedCount} of {queue.length} saved
-              </p>
-              <Button onClick={() => dialogRef.current?.close()}>Done</Button>
-            </div>
-          }
-          // Rows that are loading, saved or skipped have nothing to focus, so a list of only those needs its own tab stop.
-          scrollLabel={
-            Object.values(rows).every(
-              (row) => row.status === "loading" || row.status === "saved" || row.status === "skipped",
-            )
-              ? "Images"
-              : undefined
-          }
-        >
-          <ul className="flex flex-col gap-3">
-            {queue.map(({ image, label }) => (
-              <AltTextRow
-                key={image.id}
-                image={image}
-                label={label}
-                row={rows[image.id] ?? { status: "loading" }}
-                onTextChange={(text) => {
-                  const row = rows[image.id];
-                  if (row?.status === "ready") setRow(image.id, { ...row, text, error: undefined });
-                }}
-                onApprove={() => approve(image.id)}
-                onSkip={() => setRow(image.id, { status: "skipped" })}
-                onRetry={() => suggest(image.id, runRef.current)}
-              />
-            ))}
-          </ul>
-        </DialogStep>
-      </dialog>
-    </>
+            <ButtonLink href={approvalHref(productId)} variant="secondary">
+              Open approval page
+            </ButtonLink>
+            <Button onClick={() => dialogRef.current?.close()}>Done</Button>
+          </div>
+        }
+        // Loading rows have nothing to focus, so a list of only those needs its own tab stop.
+        scrollLabel={rowList.every((row) => row.status === "loading") ? "Images" : undefined}
+      >
+        <ul className="flex flex-col gap-3">
+          {queue.map(({ image, label }) => {
+            const row = rows[image.id] ?? { status: "loading" };
+            return (
+              <li key={image.id}>
+                {row.status === "ready" ? (
+                  <AltTextApprovalCard
+                    // A new draft (e.g. after an error) is a new card, so it does not keep the old card's state.
+                    key={row.draftId}
+                    suggestionId={row.draftId}
+                    text={row.text}
+                    imageUrl={image.url}
+                    imageLabel={label}
+                    productTitle={productTitle}
+                    showProductTitle={false}
+                    headingLevel="h3"
+                    onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
+                  />
+                ) : (
+                  <PendingRow label={label} row={row} onRetry={() => suggest(image.id)} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </DialogStep>
+    </dialog>
   );
 }
 
-/** One image in the dialog: its thumbnail and name, and its suggestion to edit and approve, or where it is. */
-function AltTextRow({
-  image,
+/** An image whose suggestion is on its way, or failed. */
+function PendingRow({
   label,
   row,
-  onTextChange,
-  onApprove,
-  onSkip,
   onRetry,
 }: {
-  image: ProductImage;
   label: string;
-  row: RowState;
-  onTextChange: (text: string) => void;
-  onApprove: () => void;
-  onSkip: () => void;
+  row: Exclude<RowState, { status: "ready" }>;
   onRetry: () => void;
 }) {
-  const fieldId = useId();
-  const errorId = useId();
-  const isEditable = row.status === "ready" || row.status === "saving";
-  const text = isEditable ? row.text : "";
-  const rowError = row.status === "ready" ? row.error : undefined;
-
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-default p-3 sm:flex-row sm:gap-4">
-      {/* Empty alt: the label next to it names the image, and the image has no alt text to show yet. */}
-      <Image
-        src={image.url}
-        alt=""
-        width={96}
-        height={96}
-        className="size-24 shrink-0 rounded-md bg-subtle object-contain"
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        {/* A label only while there is a field to name; otherwise a plain name. */}
-        {isEditable ? (
-          <label htmlFor={fieldId} className="typography-label text-primary">
-            {label}
-          </label>
-        ) : (
-          <p className="typography-label text-primary">{label}</p>
-        )}
-
-        {row.status === "loading" && (
-          <p role="status" className="typography-body-sm text-secondary">
-            Getting a suggestion from Instant …
+    <div className="flex flex-col gap-2 rounded-lg border border-default p-4 dark:border-white/15">
+      <h3 className="typography-label text-primary dark:text-zinc-100">Alt text · {label}</h3>
+      {row.status === "loading" ? (
+        <p role="status" className="typography-body-sm text-secondary dark:text-zinc-400">
+          Getting a suggestion from Instant …
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="typography-body-sm text-error dark:text-red-400">
+            {row.error}
           </p>
-        )}
-
-        {row.status === "error" && (
-          <div className="flex flex-wrap items-center gap-3">
-            <p role="alert" className="typography-body-sm text-error dark:text-red-400">
-              {row.error}
-            </p>
-            <Button variant="secondary" onClick={onRetry}>
-              Try again
-            </Button>
-          </div>
-        )}
-
-        {isEditable && (
-          <>
-            <textarea
-              id={fieldId}
-              value={text}
-              onChange={(event) => onTextChange(event.target.value)}
-              readOnly={row.status === "saving"}
-              maxLength={ALT_TEXT_MAX_LENGTH}
-              rows={2}
-              aria-describedby={rowError ? errorId : undefined}
-              className="w-full resize-y rounded-lg border border-default bg-surface px-3 py-2 typography-body-sm text-primary focus-ring"
-            />
-            {rowError && (
-              <p id={errorId} role="alert" className="typography-body-sm text-error dark:text-red-400">
-                {rowError}
-              </p>
-            )}
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <span className="mr-auto typography-body-sm text-secondary dark:text-zinc-400">
-                {text.length} / {ALT_TEXT_MAX_LENGTH}
-              </span>
-              <Button variant="secondary" onClick={onSkip} disabled={row.status === "saving"}>
-                Skip
-              </Button>
-              <Button onClick={onApprove} disabled={row.status === "saving"}>
-                {row.status === "saving" ? "Saving …" : "Approve"}
-              </Button>
-            </div>
-          </>
-        )}
-
-        {/* The same badge and words as an approved image on the approval card. The app only knows the text is in
-            Instant; the merchant sends it to the shop with a Release in Instant's Review. */}
-        {row.status === "saved" && (
-          <div role="status" className="flex flex-col items-start gap-2">
-            <p className="typography-body-sm text-primary">{row.text}</p>
-            <Badge variant="success">Uploaded</Badge>
-            <p className="typography-body-sm text-secondary dark:text-zinc-400">Waiting for a Release in Instant.</p>
-          </div>
-        )}
-
-        {row.status === "skipped" && <p className="typography-body-sm text-secondary">Skipped</p>}
-      </div>
-    </li>
+          <Button variant="secondary" onClick={onRetry}>
+            Try again
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

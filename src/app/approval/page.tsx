@@ -1,7 +1,7 @@
 /**
  * Approval page: lists every generated image of the active org that is still a draft, or approved but not yet uploaded
- * to Instant, grouped by product and ready to approve, retry or reject. Product names and source images come from
- * Instant.
+ * to Instant, and every AI alt text draft, grouped by product and ready to approve, retry or reject. Product names,
+ * source images and the images the alt texts are for come from Instant.
  */
 
 import Link from "next/link";
@@ -11,7 +11,10 @@ import { sql } from "@/lib/db";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
 import { toneOfVoiceLabel } from "@/lib/photoroom/lifestyle-styles";
 import { getInstantMediaUrl } from "@/lib/instant/images";
-import { getInstantProductTitles } from "@/lib/instant/products";
+import { InstantApiError } from "@/lib/instant/client";
+import { getInstantProductTitles, getProductImages } from "@/lib/instant/products";
+import { imageRoleLabel } from "@/components/image-role-label";
+import type { ProductImage } from "@/lib/product";
 import { productHref } from "@/lib/product-url";
 import { isCropArea } from "@/lib/source-image";
 import { createSignedImageUrls, createSignedSourceImageUrls } from "@/lib/supabase/storage";
@@ -81,6 +84,24 @@ type DraftImage = {
   file_size: number | null;
 };
 
+/** An AI alt text that waits for approval. */
+type AltTextDraftRow = {
+  id: string;
+  instant_product_id: string;
+  instant_media_id: string;
+  text: string;
+};
+
+/** The product's images in Instant's order, or null if the product no longer exists. */
+async function productImagesOrNull(productId: string): Promise<ProductImage[] | null> {
+  try {
+    return await getProductImages(productId);
+  } catch (e) {
+    if (e instanceof InstantApiError && e.status === 404) return null;
+    throw e;
+  }
+}
+
 // auth() and the DB read are per request, so they must render inside Suspense (cacheComponents).
 async function ApprovalContent() {
   const { orgId } = await auth.protect();
@@ -96,7 +117,7 @@ async function ApprovalContent() {
   // Each Clerk organization only sees its own images. An approved image without a media id is uploading (started less
   // than UPLOAD_TIMEOUT ago) or failed; it stays here until it is in Instant or rejected. Failed uploads come first, so
   // they are not missed below a long list of drafts.
-  const drafts = await sql<DraftImage[]>`
+  const draftsQuery = sql<DraftImage[]>`
     SELECT gi.id, gi.instant_product_id, gi.type, gi.source_image_id, gi.source_storage_path, gi.source_crop,
            gi.storage_path, gi.generated_at, gi.width, gi.height, gi.file_size, gi.lifestyle_style, gi.used_own_details,
            uploading,
@@ -109,13 +130,21 @@ async function ApprovalContent() {
       AND ${awaitingApprovalCondition()}
     ORDER BY upload_failed DESC, gi.created_at DESC
   `;
+  const altTextsQuery = sql<AltTextDraftRow[]>`
+    SELECT id, instant_product_id, instant_media_id, text
+    FROM alt_text_suggestion
+    WHERE auth_org_id = ${orgId}
+      AND status = 'draft'
+    ORDER BY created_at DESC
+  `;
+  const [drafts, altTextDrafts] = await Promise.all([draftsQuery, altTextsQuery]);
 
-  if (drafts.length === 0) {
+  if (drafts.length === 0 && altTextDrafts.length === 0) {
     return (
       <>
         <ApprovalHeader />
         <p className="text-secondary">
-          No images are waiting for approval.{" "}
+          Nothing is waiting for approval.{" "}
           <Link href="/overview" className="underline">
             Generate images from a product
           </Link>
@@ -127,30 +156,39 @@ async function ApprovalContent() {
 
   const sourcePaths = drafts.flatMap((d) => (d.source_storage_path ? [d.source_storage_path] : []));
   const mediaIds = [...new Set(drafts.flatMap((d) => (d.source_image_id ? [d.source_image_id] : [])))];
-  const [titles, imageUrls, sourceUrls, mediaUrls] = await Promise.all([
-    getInstantProductTitles(drafts.map((d) => d.instant_product_id)),
+  // The alt texts' images, with their place in the gallery, which names them on the card. One request per product.
+  const altTextProductIds = [...new Set(altTextDrafts.map((a) => a.instant_product_id))];
+  const [titles, imageUrls, sourceUrls, mediaUrls, galleries] = await Promise.all([
+    getInstantProductTitles([...drafts, ...altTextDrafts].map((d) => d.instant_product_id)),
     createSignedImageUrls(drafts.map((d) => d.storage_path)),
     createSignedSourceImageUrls(sourcePaths),
     // One request per source image. Fine for a list of drafts; a long list would need a bulk route from Instant.
     Promise.all(mediaIds.map(async (id) => [id, await getInstantMediaUrl(id)] as const)).then((pairs) => new Map(pairs)),
+    Promise.all(altTextProductIds.map(async (id) => [id, await productImagesOrNull(id)] as const)).then(
+      (pairs) => new Map(pairs),
+    ),
   ]);
 
   // A Map keeps the order groups are first seen in, so the query's order (failed uploads first) carries over to the
   // groups, and to the images inside each group.
   const groups = new Map<string, ApprovalGroup>();
-  for (const draft of drafts) {
-    let group = groups.get(draft.instant_product_id);
+  function groupOf(productId: string): ApprovalGroup {
+    let group = groups.get(productId);
     if (!group) {
-      const productTitle = titles.get(draft.instant_product_id) ?? null;
+      const productTitle = titles.get(productId) ?? null;
       group = {
-        productId: draft.instant_product_id,
+        productId,
         productTitle,
-        productHref: productTitle === null ? null : productHref(draft.instant_product_id, productTitle),
+        productHref: productTitle === null ? null : productHref(productId, productTitle),
         images: [],
+        altTexts: [],
       };
-      groups.set(draft.instant_product_id, group);
+      groups.set(productId, group);
     }
-    group.images.push({
+    return group;
+  }
+  for (const draft of drafts) {
+    groupOf(draft.instant_product_id).images.push({
       id: draft.id,
       uploading: draft.uploading,
       uploadFailed: draft.upload_failed,
@@ -175,11 +213,29 @@ async function ApprovalContent() {
           : null,
     });
   }
+  // After the images, so a product's generated images come first in its group.
+  for (const altText of altTextDrafts) {
+    const gallery = galleries.get(altText.instant_product_id) ?? null;
+    const index = gallery?.findIndex((image) => image.id === altText.instant_media_id) ?? -1;
+    groupOf(altText.instant_product_id).altTexts.push({
+      id: altText.id,
+      text: altText.text,
+      // An image no longer on the product shows "Preview unavailable", so the user can still reject its alt text.
+      imageUrl: gallery && index >= 0 ? gallery[index].url : null,
+      imageLabel: gallery && index >= 0 ? imageRoleLabel(index, gallery.length) : "Removed image",
+    });
+  }
+
+  const waiting = [
+    ...(drafts.length > 0 ? [countLabel(drafts.length, "image", "images")] : []),
+    ...(altTextDrafts.length > 0 ? [countLabel(altTextDrafts.length, "alt text", "alt texts")] : []),
+  ].join(" and ");
+  const total = drafts.length + altTextDrafts.length;
 
   return (
     <ApprovalGroups
       title={PAGE_TITLE}
-      description={`${countLabel(drafts.length, "image", "images")} for ${countLabel(groups.size, "product", "products")} ${drafts.length === 1 ? "is" : "are"} waiting. ${NOTHING_SENT_TEXT}`}
+      description={`${waiting} for ${countLabel(groups.size, "product", "products")} ${total === 1 ? "is" : "are"} waiting. ${NOTHING_SENT_TEXT}`}
       groups={[...groups.values()]}
     />
   );

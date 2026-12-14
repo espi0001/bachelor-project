@@ -1,6 +1,6 @@
 /**
- * Which generated images the approval page lists, shared by that page and the counts on the overview and
- * product page, so they always agree.
+ * What the approval page lists (generated images and alt text drafts), shared by that page and the counts on the
+ * overview and product page, so they always agree.
  */
 
 import "server-only";
@@ -14,25 +14,34 @@ export function awaitingApprovalCondition() {
   return sql`(gi.status = 'draft' OR (gi.status = 'approved' AND gi.instant_media_id IS NULL))`;
 }
 
-/** How many images the approval page lists for the organization `orgId`. */
+/** How many items (images and alt texts) the approval page lists for the organization `orgId`. */
 export async function countAwaitingApproval(orgId: string): Promise<number> {
   const [row] = await sql<{ count: number }[]>`
-    SELECT count(*)::int AS count
-    FROM generated_image gi
-    WHERE gi.auth_org_id = ${orgId}
-      AND ${awaitingApprovalCondition()}
+    SELECT
+      (SELECT count(*) FROM generated_image gi WHERE gi.auth_org_id = ${orgId} AND ${awaitingApprovalCondition()})
+      + (SELECT count(*) FROM alt_text_suggestion WHERE auth_org_id = ${orgId} AND status = 'draft')
+      AS count
   `;
-  return row.count;
+  // count() is bigint, which postgres.js returns as a string.
+  return Number(row.count);
 }
 
-/** How many images the approval page lists for one product of the organization `orgId`. */
-export async function countAwaitingApprovalForProduct(orgId: string, productId: string): Promise<number> {
-  const [row] = await sql<{ count: number }[]>`
-    SELECT count(*)::int AS count
-    FROM generated_image gi
-    WHERE gi.auth_org_id = ${orgId}
-      AND gi.instant_product_id = ${productId}
-      AND ${awaitingApprovalCondition()}
+/** What the approval page lists for one product of the organization `orgId`. */
+export type ProductAwaitingApproval = { images: number; altTexts: number };
+
+/** How many images and alt texts the approval page lists for one product of the organization `orgId`. */
+export async function countAwaitingApprovalForProduct(
+  orgId: string,
+  productId: string,
+): Promise<ProductAwaitingApproval> {
+  const [row] = await sql<{ images: number; alt_texts: number }[]>`
+    SELECT
+      (SELECT count(*)::int FROM generated_image gi
+       WHERE gi.auth_org_id = ${orgId} AND gi.instant_product_id = ${productId} AND ${awaitingApprovalCondition()})
+        AS images,
+      (SELECT count(*)::int FROM alt_text_suggestion
+       WHERE auth_org_id = ${orgId} AND instant_product_id = ${productId} AND status = 'draft')
+        AS alt_texts
   `;
-  return row.count;
+  return { images: row.images, altTexts: row.alt_texts };
 }
