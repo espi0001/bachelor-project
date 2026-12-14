@@ -6,7 +6,7 @@ import { useId, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { OptionCard } from "@/components/generate-form/option-card";
-import { LIFESTYLE_STYLES, type LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { toneOfVoiceLabel, type LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 
 export function ToneOfVoiceCard({
   style,
@@ -39,7 +39,7 @@ export function ToneOfVoiceCard({
       }
       caption={isOnlyThisRun ? "Visual tone of voice · only these images" : "Visual tone of voice"}
       captionId={captionId}
-      value={summary(style, hasOwnDetails)}
+      value={toneOfVoiceLabel(style, hasOwnDetails)}
       action={
         // Described by the caption, so a screen reader hears what "Change" changes.
         <Button ref={changeButtonRef} variant="secondary" onClick={onChange} aria-describedby={captionId}>
@@ -48,11 +48,4 @@ export function ToneOfVoiceCard({
       }
     />
   );
-}
-
-/** E.g. "Urban", "Urban + your own details" or "Not set". */
-function summary(style: LifestyleStyle | "", hasOwnDetails: boolean): string {
-  const label = style ? LIFESTYLE_STYLES[style].label : null;
-  if (label) return hasOwnDetails ? `${label} + your own details` : label;
-  return hasOwnDetails ? "Your own details" : "Not set";
 }

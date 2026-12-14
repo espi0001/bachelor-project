@@ -5,7 +5,7 @@
  */
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { saveLifestyleStyle } from "@/app/settings/actions";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { LifestyleStyleRadios } from "@/components/lifestyle-style-radios";
@@ -17,14 +17,17 @@ import type { LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 export function ToneOfVoicePicker({
   current,
   hasOwnDetails,
+  onSaved,
   onUse,
   onBack,
 }: {
   /** The style chosen so far in the dialog, or "" for none. */
   current: LifestyleStyle | "";
   hasOwnDetails: boolean;
-  /** Called with the chosen style, and whether it was saved for the organization. */
-  onUse: (style: LifestyleStyle | "", savedForOrganization: boolean) => void;
+  /** Called when the style was saved for the organization, even if the picker was closed while saving. */
+  onSaved: (style: LifestyleStyle | "") => void;
+  /** Called with the chosen style, only while the picker is still open. */
+  onUse: (style: LifestyleStyle | "") => void;
   onBack: () => void;
 }) {
   // Radios outside a form are grouped by name across the whole page, and the product page has this dialog twice.
@@ -33,10 +36,19 @@ export function ToneOfVoicePicker({
   const [saveForOrganization, setSaveForOrganization] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Closing the dialog during a save removes this picker. The save's answer must then not pick a style or close a
+  // picker opened later, so it checks this first.
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
 
   async function use() {
     if (!saveForOrganization) {
-      onUse(style, false);
+      onUse(style);
       return;
     }
     setIsSaving(true);
@@ -44,14 +56,15 @@ export function ToneOfVoicePicker({
     try {
       const result = await saveLifestyleStyle(style);
       if (result.error) {
-        setError(result.error);
+        if (isOpen.current) setError(result.error);
         return;
       }
-      onUse(style, true);
+      onSaved(style);
+      if (isOpen.current) onUse(style);
     } catch {
-      setError("Could not reach the server. Try again.");
+      if (isOpen.current) setError("Could not reach the server. Try again.");
     } finally {
-      setIsSaving(false);
+      if (isOpen.current) setIsSaving(false);
     }
   }
 

@@ -83,11 +83,22 @@ export function GenerateImagesDialog({
   // While set, the source picker replaces the list of image types. One state, so leaving the picker always also
   // leaves the crop view.
   const [picker, setPicker] = useState<{ type: ImageType; isAdjusting: boolean } | null>(null);
-  // The organization's style as this dialog knows it: from the page, or what the user just saved from the picker
-  // (the page's data catches up after router.refresh()).
-  const [organizationStyle, setOrganizationStyle] = useState<LifestyleStyle | "">(savedStyle ?? "");
-  // The style Lifestyle images use in this run. Differs from organizationStyle when picked for these images only.
-  const [style, setStyle] = useState<LifestyleStyle | "">(savedStyle ?? "");
+  // `organization`: the saved style as this dialog knows it, from the page or from a save in the picker (the page's
+  // data only catches up after router.refresh()). `run`: the style Lifestyle images use now; it differs when picked
+  // for these images only. One state, so updates can read both without a stale closure.
+  const [tone, setTone] = useState<{ organization: LifestyleStyle | ""; run: LifestyleStyle | "" }>({
+    organization: savedStyle ?? "",
+    run: savedStyle ?? "",
+  });
+  const style = tone.run;
+  const organizationStyle = tone.organization;
+  // When the page's saved style changes (after a refresh), take it over. Done while rendering, as React recommends
+  // for adjusting state to a prop.
+  const [lastSavedStyle, setLastSavedStyle] = useState(savedStyle);
+  if (savedStyle !== lastSavedStyle) {
+    setLastSavedStyle(savedStyle);
+    setTone((current) => followOrganization(current, savedStyle ?? ""));
+  }
   // While true, the style picker replaces the list of image types.
   const [isChoosingStyle, setIsChoosingStyle] = useState(false);
   const toneOfVoiceButtonRef = useRef<HTMLButtonElement>(null);
@@ -126,9 +137,9 @@ export function GenerateImagesDialog({
       setStatus("choosing");
       setResults([]);
       setChanges({});
-      // A style picked for one run only does not carry over to the next.
-      setOrganizationStyle(savedStyle ?? "");
-      setStyle(savedStyle ?? "");
+      // A style picked for one run only does not carry over to the next. The organization's style is the dialog's
+      // own, not the prop, which can still be stale right after a save.
+      setTone((current) => ({ ...current, run: current.organization }));
     }
     dialogRef.current?.showModal();
   }
@@ -169,17 +180,21 @@ export function GenerateImagesDialog({
   }
 
   /** Leaves the style picker. With a style, Lifestyle images use it; without one (Back), nothing changes. */
-  function closeStylePicker(chosen?: { style: LifestyleStyle | ""; savedForOrganization: boolean }) {
+  function closeStylePicker(chosen?: LifestyleStyle | "") {
     flushSync(() => {
-      if (chosen) {
-        setStyle(chosen.style);
-        if (chosen.savedForOrganization) setOrganizationStyle(chosen.style);
-      }
+      if (chosen !== undefined) setTone((current) => ({ ...current, run: chosen }));
       setIsChoosingStyle(false);
     });
     toneOfVoiceButtonRef.current?.focus();
-    // The page behind the dialog shows the saved style, so reload its data.
-    if (chosen?.savedForOrganization) router.refresh();
+  }
+
+  /**
+   * The picker saved a style for the organization. Runs even if the picker was closed while saving, because the save
+   * happened. The page behind the dialog shows the saved style too, so its data is reloaded.
+   */
+  function organizationStyleSaved(saved: LifestyleStyle | "") {
+    setTone((current) => followOrganization(current, saved));
+    router.refresh();
   }
 
   function toggle(type: ImageType, checked: boolean) {
@@ -298,7 +313,8 @@ export function GenerateImagesDialog({
           <ToneOfVoicePicker
             current={style}
             hasOwnDetails={hasOwnDetails}
-            onUse={(chosen, savedForOrganization) => closeStylePicker({ style: chosen, savedForOrganization })}
+            onSaved={organizationStyleSaved}
+            onUse={closeStylePicker}
             onBack={() => closeStylePicker()}
           />
         )}
@@ -485,6 +501,7 @@ export function GenerateImagesDialog({
                         generatedUrl={result.imageUrl}
                         storagePath={result.storagePath}
                         size={result.size}
+                        toneOfVoice={result.toneOfVoice}
                       />
                     ) : (
                       <div className="rounded-lg border border-default p-6">
@@ -503,4 +520,12 @@ export function GenerateImagesDialog({
       </dialog>
     </>
   );
+}
+
+/** A new organization style. The run follows it, unless the user picked a style for this run only. */
+function followOrganization(
+  tone: { organization: LifestyleStyle | ""; run: LifestyleStyle | "" },
+  organization: LifestyleStyle | "",
+): { organization: LifestyleStyle | ""; run: LifestyleStyle | "" } {
+  return { organization, run: tone.run === tone.organization ? organization : tone.run };
 }

@@ -60,6 +60,11 @@ type ApprovalCardProps = {
   onPreviewChange?: (hasPreview: boolean) => void;
   /** Shown as the heading, e.g. "Packshot". */
   typeLabel: string;
+  /**
+   * The visual tone of voice the image was made with, e.g. "Urban", shown under the heading. Null or left out if not
+   * recorded, or the type uses none (e.g. upscale).
+   */
+  toneOfVoice?: string | null;
   /** True for an upscaled image, so Generate again says "Upscaling…" while it works. */
   isUpscale?: boolean;
   /** h2 on the approval page (below its h1), h3 in the dialog (below its h2 title). */
@@ -107,6 +112,7 @@ export function ApprovalCard({
   onChange,
   onPreviewChange,
   typeLabel,
+  toneOfVoice,
   isUpscale = false,
   headingLevel: Heading = "h2",
   productTitle,
@@ -134,6 +140,8 @@ export function ApprovalCard({
   const [imageUrl, setImageUrl] = useState(generatedUrl);
   const [shownPath, setShownPath] = useState(storagePath);
   const [shownGeneratedAt, setShownGeneratedAt] = useState(generatedAt);
+  // Generate again records it again, e.g. when the organization's own details changed in between.
+  const [shownToneOfVoice, setShownToneOfVoice] = useState(toneOfVoice ?? null);
   const [shownSize, setShownSize] = useState(size);
   const requirements = generatedImageStatus(shownSize);
   // Approve and Reject wait while a new image is generated: the one they would act on is about to be replaced.
@@ -173,6 +181,7 @@ export function ApprovalCard({
     onPreviewChange?.(result.imageUrl !== null);
     setShownPath(result.storagePath);
     setShownSize(result.size);
+    setShownToneOfVoice(result.toneOfVoice);
     // Only a card that shows a date gets the new one; the dialog shows none.
     if (shownGeneratedAt) setShownGeneratedAt(result.generatedAt);
     // The new image has not been reviewed, so it is a draft again, also if the old one was rejected.
@@ -296,6 +305,11 @@ export function ApprovalCard({
 
         <div className="flex flex-1 flex-col items-start gap-2">
           <Heading className="typography-heading-section text-primary dark:text-zinc-100">{typeLabel}</Heading>
+          {shownToneOfVoice && (
+            <p className="typography-caption-sm text-secondary dark:text-zinc-400">
+              Tone of voice: {shownToneOfVoice}
+            </p>
+          )}
           {showProductTitle && (
             <p className="typography-body-sm text-secondary dark:text-zinc-400">
               {productTitle ?? "This product no longer exists."}

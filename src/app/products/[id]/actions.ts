@@ -17,7 +17,7 @@ import { getInstantProduct, getProductImages } from "@/lib/instant/products";
 import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
-import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { isLifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import {
   isSourceImageChoice,
   isSourceImageContentType,
@@ -50,6 +50,8 @@ export type GenerateImageResult =
       sourceCrop: CropArea | null;
       /** The file's size, which the card checks against the image rules. */
       size: GeneratedImageSize;
+      /** The visual tone of voice it was made with, e.g. "Urban". Null for types that use none. */
+      toneOfVoice: string | null;
     }
   | { ok: false; error: string };
 
@@ -113,7 +115,8 @@ export async function createSourceImageUpload(
  * changed. With a crop, only that part of the source is sent to Photoroom. Upscale only takes a whole product image
  * that upscalePlan allows.
  * `lifestyleStyleFromBrowser` is a style the user picked for this run only: a style id, or "" for no style. Left out,
- * the organization's saved style is used. Its own details always come from the saved settings.
+ * the organization's saved style is used. Its own details always come from the saved settings. A lifestyle image's row
+ * records the style and whether own details were used, for the approval card and "Generate again".
  */
 export async function generateImage(
   productIdFromBrowser: string,
@@ -140,6 +143,7 @@ export async function generateImage(
   let imageId: string;
   let sourceImageUrl: string;
   let sourceCrop: CropArea | null;
+  let toneOfVoice: string | null = null;
   try {
     // 2. Who is asking? Instant reads the same organization from the session token.
     const { orgId } = await auth();
@@ -186,13 +190,18 @@ export async function generateImage(
         }
       : null;
     sourceCrop = crop;
+    // Only lifestyle images use a style. Recorded on the row, so the approval card can show it and "Generate again"
+    // uses the same one; other types record nothing (null).
+    const isLifestyle = type === "lifestyleImage";
+    const usedStyle = usedLifestyleStyle(lifestyleStyleFromBrowser, settings.lifestyleStyle);
+    const usedOwnDetails = Boolean(settings.visualToneOfVoice?.trim());
+    if (isLifestyle) toneOfVoice = toneOfVoiceLabel(usedStyle, usedOwnDetails);
     ({ path, size } = await generateAndUploadImage({
       source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,
       folder,
       categoryId: product.categoryId,
-      lifestyleStyle:
-        lifestyleStyleFromBrowser === undefined ? settings.lifestyleStyle : lifestyleStyleFromBrowser || null,
+      lifestyleStyle: usedStyle || null,
       visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));
@@ -202,10 +211,11 @@ export async function generateImage(
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
           (auth_org_id, instant_product_id, type, source_image_id, source_storage_path, source_crop, storage_path,
-           width, height, file_size)
+           width, height, file_size, lifestyle_style, used_own_details)
         VALUES
           (${orgId}, ${product.id}, ${type}, ${source.mediaId}, ${source.storagePath}, ${crop ? sql.json(crop) : null},
-           ${path}, ${size.width}, ${size.height}, ${size.fileSize})
+           ${path}, ${size.width}, ${size.height}, ${size.fileSize}, ${isLifestyle ? usedStyle : null},
+           ${isLifestyle ? usedOwnDetails : null})
         RETURNING id
       `;
       imageId = row.id;
@@ -228,7 +238,7 @@ export async function generateImage(
   try {
     const url = (await createSignedImageUrls([path])).get(path);
     if (!url) throw new Error(`No signed link returned for ${path}`);
-    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, sourceCrop, size };
+    return { ok: true, imageId, imageUrl: url, storagePath: path, sourceImageUrl, sourceCrop, size, toneOfVoice };
   } catch (e) {
     console.error(`Signing ${path} failed:`, e);
     return { ok: false, error: "The image was saved, but its preview could not be loaded." };
