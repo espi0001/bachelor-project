@@ -12,7 +12,7 @@ export function OptionCard({
   value,
   action,
 }: {
-  /** A thumbnail or icon tile, sized `size-10 sm:size-12` to line up with the other cards. */
+  /** A thumbnail or icon tile, sized `size-10 sm:size-17.5` to line up with the other cards. */
   visual: ReactNode;
   /** What the value is, e.g. "Source image". */
   caption: string;

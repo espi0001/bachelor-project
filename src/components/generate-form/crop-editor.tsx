@@ -1,16 +1,14 @@
 'use client';
 /**
- * The "Adjust reference area" view in the generate dialog: a large view of the chosen source image with a frame the
- * user drags or resizes, so only the area inside it is sent to the AI.
+ * The "Choose what the AI focuses on" view in the generate dialog: a large view of the chosen source image with a frame
+ * the user drags or resizes, so only the area inside it is sent to the AI. The source image itself is never changed.
  */
 
 import Image from "next/image";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogStep } from "@/components/generate-form/dialog-step";
-import { areaStyle, MIN_CROP_SIDE, type CropArea } from "@/lib/source-image";
-
-const FULL_IMAGE: CropArea = { x: 0, y: 0, width: 1, height: 1 };
+import { areaStyle, FULL_IMAGE, MIN_CROP_SIDE, type CropArea } from "@/lib/source-image";
 
 const CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 type Corner = (typeof CORNERS)[number];
@@ -45,7 +43,7 @@ export function CropEditor({
   imageUrl: string;
   /** True for a blob: link to a file on the device, which the image optimizer cannot fetch. */
   isLocal: boolean;
-  /** Which image is being cropped, e.g. "Image 1". */
+  /** Which image the focus area is set on, e.g. "Image 1". */
   imageLabel: string;
   /** The image's size in pixels, when known. Otherwise it is read from the image once it has loaded. */
   width: number | null;
@@ -149,14 +147,15 @@ export function CropEditor({
         <>
           <p className="typography-label text-primary">{imageLabel}</p>
           <p className="typography-body-sm text-secondary">
-            Drag the frame or its corners. Only the area inside the frame is sent to the AI as reference.
+            This does not crop your product image. Drag the frame or its corners to mark the part the AI looks at when
+            it makes the new image.
           </p>
         </>
       }
       bottom={
         <>
           <p className="rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
-            The original image is not changed. You can adjust the area again before you generate.
+            Your product image stays as it is. You can change the focus area again before you generate.
           </p>
         </>
       }
@@ -173,7 +172,7 @@ export function CropEditor({
           <Button variant="secondary" onClick={onCancel}>
             Cancel
           </Button>
-          <Button onClick={() => onUse(isFullImage ? null : crop)}>Use this area</Button>
+          <Button onClick={() => onUse(isFullImage ? null : crop)}>Save focus area</Button>
         </div>
       }
     >
@@ -190,7 +189,7 @@ export function CropEditor({
           >
             <Image
               src={imageUrl}
-              alt={`${imageLabel}, to crop`}
+              alt={`${imageLabel}, whole image`}
               width={size?.width ?? 1024}
               height={size?.height ?? 1024}
               unoptimized={isLocal || !knownSize}
@@ -204,27 +203,30 @@ export function CropEditor({
               className="block size-full bg-surface"
             />
 
-            {/* overflow-hidden on the box keeps the dimming shadow to the image. */}
+            {/* overflow-hidden on the box keeps the dimming shadow to the image. The same darkening as FocusFrame on
+                the thumbnails, so the focus area looks the same everywhere. */}
             <div className="pointer-events-none absolute inset-0 overflow-hidden">
               <div
-                className="absolute shadow-[0_0_0_9999px] shadow-zinc-950/60"
+                className="absolute shadow-[0_0_0_9999px] shadow-zinc-950/50"
                 style={areaStyle(crop)}
               />
             </div>
 
             <div
               role="group"
-              aria-label="Crop frame"
+              aria-label="Focus frame"
               className="absolute rounded-sm border-[1.5px] border-white"
               style={areaStyle(crop)}
             >
-              {/* Rule of thirds, as in the design. */}
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                <div className="absolute inset-y-0 left-1/3 w-px bg-white/70" />
-                <div className="absolute inset-y-0 left-2/3 w-px bg-white/70" />
-                <div className="absolute inset-x-0 top-1/3 h-px bg-white/70" />
-                <div className="absolute inset-x-0 top-2/3 h-px bg-white/70" />
-              </div>
+              {/* No rule-of-thirds lines (the design has them): they are a photo-crop convention, and user tests showed
+                  the view read as cropping. The label says what the frame does instead. Hidden from screen readers:
+                  the intro text says it. */}
+              <p
+                aria-hidden="true"
+                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 rounded-sm bg-zinc-950/80 px-2 py-0.5 typography-label-sm whitespace-nowrap text-white"
+              >
+                AI focuses here
+              </p>
 
               <button
                 type="button"

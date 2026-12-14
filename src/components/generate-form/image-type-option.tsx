@@ -43,7 +43,7 @@ export function ImageTypeOption({
       {checked && (
         <div className="mt-2 flex flex-col gap-2">
           <OptionCard
-            visual={<SourceThumbnail source={source} className="size-10 sm:size-12" />}
+            visual={<SourceThumbnail source={source} className="size-10 sm:size-17.5" />}
             caption="Source image"
             value={source ? source.label : "None chosen yet"}
             action={

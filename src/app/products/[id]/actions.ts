@@ -166,7 +166,7 @@ export async function generateImage(
         return { ok: false, error: "Only images from the product can be upscaled." };
       }
       // The plan below is made from the whole image's size.
-      if (sourceFromBrowser.crop) return { ok: false, error: "A cropped image cannot be upscaled." };
+      if (sourceFromBrowser.crop) return { ok: false, error: "An image with a focus area cannot be upscaled." };
       const image = product.images.find((i) => i.id === sourceFromBrowser.imageId);
       if (!image) return { ok: false, error: "Source image not found." };
       const plan = upscalePlan(image.width, image.height);

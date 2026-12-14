@@ -63,6 +63,9 @@ export function isSourceImageChoice(value: unknown): value is SourceImageChoice 
   return false;
 }
 
+/** The whole image as a CropArea, e.g. the starting frame in the focus editor. */
+export const FULL_IMAGE: CropArea = { x: 0, y: 0, width: 1, height: 1 };
+
 /** Places an element over `area` of its parent, with the area's shares as percentages. */
 export function areaStyle(area: CropArea) {
   return {
@@ -81,7 +84,19 @@ export function containBox(ratio: number): { width: number; height: number } {
   return ratio >= 1 ? { width: 1, height: 1 / ratio } : { width: ratio, height: 1 };
 }
 
-/** Adds " · cropped" to a text about a source image when it is cropped, so the dialog says it the same way everywhere. */
-export function withCropNote(text: string, crop: CropArea | undefined): string {
-  return crop ? `${text} · cropped` : text;
+/**
+ * Where an image fitted inside a square (object-contain) sits, as shares of the square: centred, and filling the square
+ * only one way. `imageRatio` is width divided by height.
+ */
+export function imageBoxInSquare(imageRatio: number): CropArea {
+  const box = containBox(imageRatio);
+  return { x: (1 - box.width) / 2, y: (1 - box.height) / 2, width: box.width, height: box.height };
+}
+
+/**
+ * Adds " · focus area set" to a text about a source image when the user framed a part of it, so the dialog says it the
+ * same way everywhere. Not "cropped": user tests showed that word made people think the image itself was changed.
+ */
+export function withFocusNote(text: string, crop: CropArea | undefined): string {
+  return crop ? `${text} · focus area set` : text;
 }

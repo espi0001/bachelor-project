@@ -24,7 +24,7 @@ import { ImageTypeOption } from "@/components/generate-form/image-type-option";
 import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
 import { ToneOfVoiceCard } from "@/components/generate-form/tone-of-voice-card";
 import { ToneOfVoicePicker } from "@/components/generate-form/tone-of-voice-picker";
-import { withCropNote } from "@/lib/source-image";
+import { withFocusNote } from "@/lib/source-image";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -122,11 +122,11 @@ export function GenerateImagesDialog({
   function previewOf(source: PickedSource | null): SourcePreview | null {
     if (!source) return null;
     if (source.kind === "upload") {
-      return { url: source.previewUrl, label: withCropNote("From device", source.crop), isLocal: true, crop: source.crop };
+      return { url: source.previewUrl, label: withFocusNote("From device", source.crop), isLocal: true, crop: source.crop };
     }
     const image = sourceImages.find((i) => i.id === source.imageId);
     if (!image) return null;
-    return { url: image.url, label: withCropNote("From the product", source.crop), isLocal: false, crop: source.crop };
+    return { url: image.url, label: withFocusNote("From the product", source.crop), isLocal: false, crop: source.crop };
   }
 
   function open() {
@@ -167,7 +167,7 @@ export function GenerateImagesDialog({
 
   /**
    * Opens or leaves the crop view. flushSync renders the new view first, so focus can move: to the title when the crop
-   * view opens, and to the Adjust button (moved there by the picker) when it closes.
+   * view opens, and to the "Set focus" button (moved there by the picker) when it closes.
    */
   function changeAdjusting(type: ImageType, isAdjusting: boolean) {
     flushSync(() => setPicker({ type, isAdjusting }));
@@ -290,7 +290,7 @@ export function GenerateImagesDialog({
           >
             {picker
               ? picker.isAdjusting
-                ? "Adjust reference area"
+                ? "Choose what the AI focuses on"
                 : "Choose source image"
               : isChoosingStyle
                 ? "Choose visual tone of voice"
@@ -447,7 +447,7 @@ export function GenerateImagesDialog({
                 const source = previewOf(sources[type]);
                 return (
                   <li key={type} className="flex items-center gap-4 rounded-lg border border-default p-3">
-                    <SourceThumbnail source={source} className="size-14" />
+                    <SourceThumbnail source={source} className="size-14 sm:size-17.5" />
                     <div className="min-w-0 flex-1">
                       <p className="typography-label text-primary">{IMAGE_TYPE_LABELS[type]}</p>
                       <p className="typography-body-sm text-secondary">Source: {source?.label ?? "Unknown"}</p>

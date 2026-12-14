@@ -1,6 +1,6 @@
 /**
  * A badge from Figma (Badge/Success 153:576, Badge/Error 153:579, Badge/Warning 153:582, Badge · Cropped 572:2600).
- * Shows a short status, e.g. whether an image meets the requirements, or a short fact, e.g. that an image is cropped.
+ * Shows a short status, e.g. whether an image meets the requirements, or a short fact, e.g. that a source image has a focus area.
  */
 
 import type { ReactNode } from "react";
@@ -18,7 +18,7 @@ const VARIANTS: Record<
   success: { classes: "bg-success text-success", glyph: "✓", srLabel: "Success:" },
   error: { classes: "bg-error text-error", glyph: "✕", srLabel: "Error:" },
   warning: { classes: "bg-warning text-warning", glyph: "!", srLabel: "Warning:" },
-  // A neutral fact, not a status, e.g. "Cropped" on a source image (Badge · Cropped 572:2600). No glyph in the design.
+  // A neutral fact, not a status, e.g. "Focus set" on a source image (Badge · Cropped 572:2600). No glyph in the design.
   info: { classes: "bg-info text-info", glyph: null, srLabel: "Info:" },
 };
 
