@@ -1,4 +1,4 @@
-/** One overview figure: a label, a number and a short explanation, with an optional status icon in the corner. */
+/** One overview figure: a label and a number, with an optional status icon in the corner. */
 
 import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
@@ -6,12 +6,11 @@ import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon"
 type StatCardProps = {
   label: string;
   value: string;
-  detail: string;
   /** Shows the status icon in the top right corner, to draw attention to the card. */
   status?: StatusIconVariant;
 };
 
-export function StatCard({ label, value, detail, status }: StatCardProps) {
+export function StatCard({ label, value, status }: StatCardProps) {
   return (
     <Card as="section" className="flex flex-col gap-1 p-4">
       <div className="flex items-start justify-between gap-2">
@@ -24,7 +23,6 @@ export function StatCard({ label, value, detail, status }: StatCardProps) {
         )}
       </div>
       <p className="typography-heading-page text-primary dark:text-zinc-100">{value}</p>
-      <p className="typography-body-sm text-muted dark:text-zinc-500">{detail}</p>
     </Card>
   );
 }

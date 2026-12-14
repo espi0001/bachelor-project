@@ -29,15 +29,15 @@ export function OverviewSkeleton() {
           <Card key={i} className="flex flex-col gap-1 p-4">
             <Skeleton className="h-6 w-32" />
             <Skeleton className="h-9 w-16" />
-            <Skeleton className="h-6 w-40" />
           </Card>
         ))}
       </div>
 
-      {/* Search and filters sit above the list, as in SearchableProductTable. */}
-      <div className="flex flex-col gap-3 xl:flex-row xl:justify-between">
+      {/* Search and filters sit above the list, as in SearchableProductTable: search first on phones,
+          filters at the left and search at the right from xl up. */}
+      <div className="flex flex-col gap-3 xl:flex-row-reverse xl:justify-between">
         <Skeleton className="h-11 w-full shrink-0 sm:w-80" />
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {Array.from({ length: FILTER_COUNT }, (_, i) => (
             <Skeleton key={i} className="h-11 w-full sm:w-36" />
           ))}

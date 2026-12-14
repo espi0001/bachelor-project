@@ -1,7 +1,8 @@
 'use client';
 /**
- * The approval page's content (Figma "Approval", 546:2299): header with bulk Approve and Reject, a product search and
- * the waiting images grouped by product, each with a checkbox. Scrolls to the product group named in the URL's hash.
+ * The approval page's content (Figma "Approval", 546:2299): header, a product search, a sticky bar with Select all and
+ * bulk Approve and Reject, and the waiting images grouped by product, each with a checkbox. Scrolls to the product
+ * group named in the URL's hash.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -76,6 +77,44 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   const [bulkSummary, setBulkSummary] = useState("");
   // Each card's handle, so Approve selected and Reject selected can run the card's own action.
   const cardHandles = useRef(new Map<string, ApprovalCardHandle>());
+  const stickyBarRef = useRef<HTMLDivElement>(null);
+  // True while the bar is stuck to the top of the window, so its bottom border only shows over scrolling content.
+  const [isBarStuck, setIsBarStuck] = useState(false);
+
+  // The sticky bar covers the top of the window. Page scroll padding as tall as the bar (plus a gap) makes the browser
+  // keep focused cards and #hash targets below it instead of under it (WCAG 2.4.11). Measured, because the bar grows
+  // when it wraps or shows the "None of the selected images…" hint. Runs before the #hash scroll below.
+  useEffect(() => {
+    const bar = stickyBarRef.current;
+    if (!bar) return;
+    const root = document.documentElement;
+    const update = () => {
+      root.style.scrollPaddingTop = `${bar.offsetHeight + 16}px`;
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      // The padding is for this page only, so other pages scroll as normal.
+      root.style.scrollPaddingTop = "";
+    };
+  }, []);
+
+  // The bar is stuck when its top has reached the window's top (sticky top-0). Checked on scroll, and on resize because
+  // a narrower window moves the bar.
+  useEffect(() => {
+    const bar = stickyBarRef.current;
+    if (!bar) return;
+    const update = () => setIsBarStuck(bar.getBoundingClientRect().top <= 0);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   // The groups stream in after the page's skeleton, so the browser's own jump to the #hash can come before the group
   // exists. Scroll once they are here. A hash that matches no group (e.g. its images were approved) does nothing.
@@ -150,48 +189,34 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
 
   return (
     <>
-      <PageHeader
-        title={title}
-        description={description}
-        action={
-          <div className="flex flex-col gap-2 sm:items-end">
-            <div className="flex flex-wrap gap-3">
-              <Button
-                variant="secondary"
-                onClick={() => runBulk("reject")}
-                disabled={isNothingSelected || runningBulk !== null}
-                {...noneSelectedProps}
-              >
-                {runningBulk === "reject" ? "Rejecting…" : `Reject selected (${selected.length})`}
-              </Button>
-              <Button
-                onClick={() => runBulk("approve")}
-                disabled={toApprove.length === 0 || runningBulk !== null}
-                {...approveDisabledProps}
-              >
-                {runningBulk === "approve" ? "Approving…" : `Approve selected (${toApprove.length})`}
-              </Button>
-            </div>
-            {isNothingSelected && (
-              <p id={NOTHING_SELECTED_ID} className="sr-only typography-body-sm text-secondary dark:text-zinc-400">
-                Select images to approve or reject several at once.
-              </p>
-            )}
-            {!isNothingSelected && toApprove.length === 0 && (
-              <p id={NOTHING_TO_APPROVE_ID} className="typography-body-sm text-secondary dark:text-zinc-400">
-                None of the selected images can be approved here. Use Retry upload or Generate again on their card.
-              </p>
-            )}
-          </div>
-        }
-      />
+      <PageHeader title={title} description={description} />
       {/* Announces what Approve selected or Reject selected did; each card shows its own result too. */}
       <p role="status" className={bulkSummary ? "typography-body-sm text-primary dark:text-zinc-100" : "sr-only"}>
         {bulkSummary}
       </p>
 
       <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Search comes before the selection bar, so on phones it is the first thing under the header. */}
+        <SearchField
+          id="approval-search"
+          label="Search products"
+          value={search}
+          onChange={setSearch}
+          className="w-full sm:w-80"
+        />
+
+        {/* Sticks to the top while scrolling, so Select all and the bulk buttons stay in reach on a long list.
+            It is inside the same box as the groups, because sticky only holds while its parent is on screen.
+            The negative margin and matching padding stretch the background to main's edges, so cards
+            scrolling underneath do not show at the sides. The border is always there but transparent until the bar
+            is stuck, so showing it does not move anything by 1px. */}
+        <div
+          ref={stickyBarRef}
+          className={[
+            "sticky top-0 z-10 -mx-4 -my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-background px-4 py-3 md:-mx-10 md:px-10",
+            isBarStuck ? "border-default dark:border-white/15" : "border-transparent",
+          ].join(" ")}
+        >
           <label className="flex cursor-pointer items-center gap-2.5 typography-body-sm text-primary dark:text-zinc-100">
             <Checkbox
               checked={!isNothingSelected && selected.length === visibleSelectable.length}
@@ -201,13 +226,48 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
             />
             Select all
           </label>
-          <SearchField
-            id="approval-search"
-            label="Search products"
-            value={search}
-            onChange={setSearch}
-            className="w-full sm:w-80"
-          />
+          <div className="flex flex-col gap-2 sm:items-end">
+            <div className="flex flex-wrap gap-3">
+              {/* "selected" is hidden on phones so both buttons fit on one row; screen readers still hear it. */}
+              <Button
+                variant="secondary"
+                onClick={() => runBulk("reject")}
+                disabled={isNothingSelected || runningBulk !== null}
+                {...noneSelectedProps}
+              >
+                {runningBulk === "reject" ? (
+                  "Rejecting…"
+                ) : (
+                  <>
+                    Reject<span className="max-sm:sr-only"> selected</span> ({selected.length})
+                  </>
+                )}
+              </Button>
+              <Button
+                onClick={() => runBulk("approve")}
+                disabled={toApprove.length === 0 || runningBulk !== null}
+                {...approveDisabledProps}
+              >
+                {runningBulk === "approve" ? (
+                  "Approving…"
+                ) : (
+                  <>
+                    Approve<span className="max-sm:sr-only"> selected</span> ({toApprove.length})
+                  </>
+                )}
+              </Button>
+            </div>
+            {isNothingSelected && (
+              <p id={NOTHING_SELECTED_ID} className="sr-only">
+                Select images to approve or reject several at once.
+              </p>
+            )}
+            {!isNothingSelected && toApprove.length === 0 && (
+              <p id={NOTHING_TO_APPROVE_ID} className="max-w-sm typography-body-sm text-secondary dark:text-zinc-400">
+                None of the selected images can be approved here. Use Retry upload or Generate again on their card.
+              </p>
+            )}
+          </div>
         </div>
 
         {groups.map((group) => {
@@ -297,7 +357,7 @@ function ProductGroup({
       id={groupId}
       aria-labelledby={headingId}
       hidden={hidden}
-      className="flex scroll-mt-6 flex-col gap-4"
+      className="flex flex-col gap-4"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Checkbox {...groupCheckbox} aria-label={`Select all images of ${title}`} />
