@@ -78,7 +78,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   // The groups stream in after the page's skeleton, so the browser's own jump to the #hash can come before the group
   // exists. Scroll once they are here. A hash that matches no group (e.g. its images were approved) does nothing.
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1));
+    // Not decoded: group ids are "group-{uuid}" and need no decoding, and decoding a malformed hash like "#%" throws.
+    const id = window.location.hash.slice(1);
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, []);
 

@@ -158,6 +158,8 @@ export function GenerateImagesDialog({
     const startedAt = Date.now();
     // Every type gets its row in the corner message now, so the user sees the run on any page after closing the dialog.
     const finishers = types.map((type) => start({ kind: "generated", typeLabel: IMAGE_TYPE_LABELS[type], productTitle }));
+    // Whether this run saved an image, which then waits on /approval and counts in the product page's approval banner.
+    let hasNewImage = false;
     try {
       // One call per image type, so the progress bar can count real progress.
       for (const [i, type] of types.entries()) {
@@ -179,11 +181,14 @@ export function GenerateImagesDialog({
         }
         setResults((current) => [...current, { ...result, type }]);
         finishers[i](result.ok);
+        if (result.ok) hasNewImage = true;
         setTimeLeft(estimateTimeLeft(Date.now() - startedAt, i + 1, types.length));
       }
     } finally {
       // Always move on, so Close and Escape work again. Otherwise the user is stuck in the dialog.
       setStatus("approving");
+      // Closed during the run: onClose refreshed too early to see the last images, so refresh now.
+      if (hasNewImage && !dialogRef.current?.open) router.refresh();
     }
   }
 
@@ -208,10 +213,11 @@ export function GenerateImagesDialog({
         ref={dialogRef}
         aria-labelledby={ids.title}
         // Close and Escape drop a pending source choice, so reopening starts on the list of image types.
-        // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
+        // After a run, the product page behind the dialog reloads its data: an uploaded image shows in its gallery, and
+        // the approval banner counts drafts and rejections.
         onClose={() => {
           setPicker(null);
-          if (Object.values(changes).includes("uploaded")) router.refresh();
+          if (results.some((r) => r.ok) || Object.keys(changes).length > 0) router.refresh();
         }}
         className={DIALOG_CLASS_NAME}
       >
