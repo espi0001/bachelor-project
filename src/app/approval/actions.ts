@@ -31,6 +31,7 @@ import {
   getProductImages,
 } from "@/lib/instant/products";
 import { getOrganizationSettings } from "@/lib/organization-settings";
+import { type LifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import { isCropArea } from "@/lib/source-image";
 import {
   createSignedImageUrls,
@@ -61,6 +62,8 @@ export type RegenerateResult =
       generatedAt: Date;
       /** The new file's size, so the card can check it against the image rules again. */
       size: GeneratedImageSize;
+      /** The visual tone of voice the new file was made with, e.g. "Urban". Null for types that use none. */
+      toneOfVoice: string | null;
     }
   | { ok: false; error: string };
 
@@ -470,11 +473,13 @@ type ImageToRegenerate = {
   source_storage_path: string | null;
   /** The part of the source the image was made from, or null for the whole image. Written by generateImage. */
   source_crop: unknown;
+  /** The style the image was made with: a style id, or '' for none. Null if not recorded, e.g. made before it was. */
+  lifestyle_style: string | null;
 };
 
 /**
- * Generates a draft or rejected image again from the same source and type, with the organization's current lifestyle
- * style and visual tone of voice. The new file replaces the old one on the same row, which becomes a draft again; the
+ * Generates a draft or rejected image again from the same source, type and lifestyle style (the organization's current
+ * style if the row has none recorded), with the organization's current own details. The new file replaces the old one on the same row, which becomes a draft again; the
  * old file is deleted. If generating fails, the row and its file are left as they were. The image ID comes from the
  * browser, so every query only matches an image of the org.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
@@ -496,7 +501,7 @@ export async function regenerateImage(
   let image: ImageToRegenerate;
   try {
     const [row] = await sql<ImageToRegenerate[]>`
-      SELECT type, instant_product_id, source_image_id, source_storage_path, source_crop
+      SELECT type, instant_product_id, source_image_id, source_storage_path, source_crop, lifestyle_style
       FROM generated_image
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
@@ -576,15 +581,21 @@ export async function regenerateImage(
   // 5. Generate and save the new file next to the old one.
   let newPath: string;
   let size: GeneratedImageSize;
+  // Recorded on the row again, since the own details may have changed and an older row may have had no style recorded.
+  const isLifestyle = type === "lifestyleImage";
+  let usedStyle: LifestyleStyle | "" = "";
+  let usedOwnDetails = false;
   try {
     const settings = await getOrganizationSettings(orgId);
+    usedStyle = usedLifestyleStyle(image.lifestyle_style, settings.lifestyleStyle);
+    usedOwnDetails = Boolean(settings.visualToneOfVoice?.trim());
     ({ path: newPath, size } = await generateAndUploadImage({
       source,
       type,
       // The same folder as the first generation: "{org_id}/{product id}".
       folder: `${orgId}/${image.instant_product_id}`,
       categoryId,
-      lifestyleStyle: settings.lifestyleStyle,
+      lifestyleStyle: usedStyle || null,
       visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));
@@ -602,7 +613,8 @@ export async function regenerateImage(
     const [swapped] = await sql<{ generated_at: Date }[]>`
       UPDATE generated_image
       SET storage_path = ${newPath}, status = 'draft', generated_at = now(),
-          width = ${size.width}, height = ${size.height}, file_size = ${size.fileSize}
+          width = ${size.width}, height = ${size.height}, file_size = ${size.fileSize},
+          lifestyle_style = ${isLifestyle ? usedStyle : null}, used_own_details = ${isLifestyle ? usedOwnDetails : null}
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
         AND status IN ('draft', 'rejected')
@@ -624,14 +636,15 @@ export async function regenerateImage(
   await deleteOrphan(shownPath);
 
   // 8. A signed link lets the card show the new file from the private bucket.
+  const toneOfVoice = isLifestyle ? toneOfVoiceLabel(usedStyle, usedOwnDetails) : null;
   try {
     const url = (await createSignedImageUrls([newPath])).get(newPath);
     if (!url) throw new Error(`No signed link returned for ${newPath}`);
-    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt, size };
+    return { ok: true, imageUrl: url, storagePath: newPath, generatedAt, size, toneOfVoice };
   } catch (e) {
     // The image is generated and saved, so this is still a success.
     console.error(`Signing ${newPath} failed:`, e);
-    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt, size };
+    return { ok: true, imageUrl: null, storagePath: newPath, generatedAt, size, toneOfVoice };
   }
 }
 

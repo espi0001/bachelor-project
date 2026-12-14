@@ -9,6 +9,7 @@ import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
+import { toneOfVoiceLabel } from "@/lib/photoroom/lifestyle-styles";
 import { getInstantMediaUrl } from "@/lib/instant/images";
 import { getInstantProductTitles } from "@/lib/instant/products";
 import { productHref } from "@/lib/product-url";
@@ -71,6 +72,9 @@ type DraftImage = {
   uploading: boolean;
   /** True for an approved image whose upload to Instant failed (or crashed). */
   upload_failed: boolean;
+  /** The lifestyle style it was made with ('' for none). Null if not recorded, e.g. not a lifestyle image. */
+  lifestyle_style: string | null;
+  used_own_details: boolean | null;
   /** Null for an image generated before sizes were saved. */
   width: number | null;
   height: number | null;
@@ -94,7 +98,8 @@ async function ApprovalContent() {
   // they are not missed below a long list of drafts.
   const drafts = await sql<DraftImage[]>`
     SELECT gi.id, gi.instant_product_id, gi.type, gi.source_image_id, gi.source_storage_path, gi.source_crop,
-           gi.storage_path, gi.generated_at, gi.width, gi.height, gi.file_size, uploading,
+           gi.storage_path, gi.generated_at, gi.width, gi.height, gi.file_size, gi.lifestyle_style, gi.used_own_details,
+           uploading,
            gi.status = 'approved' AND NOT uploading AS upload_failed
     FROM generated_image gi
     CROSS JOIN LATERAL (
@@ -151,6 +156,8 @@ async function ApprovalContent() {
       uploadFailed: draft.upload_failed,
       // The type column is checked in the app, not the database, so an unknown value is shown as-is.
       typeLabel: isImageType(draft.type) ? IMAGE_TYPE_LABELS[draft.type] : draft.type,
+      toneOfVoice:
+        draft.lifestyle_style === null ? null : toneOfVoiceLabel(draft.lifestyle_style, draft.used_own_details ?? false),
       isUpscale: draft.type === "upscale",
       originalUrl:
         (draft.source_image_id && mediaUrls.get(draft.source_image_id)) ??
