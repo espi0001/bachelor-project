@@ -59,6 +59,12 @@ export function AltTextDialog({
     setRows((current) => ({ ...current, [mediaId]: row }));
   }
 
+  // Each new draft and each card action changes the approval banner or the missing alt texts behind the dialog. While
+  // it is open, onClose refreshes them; work that finishes after it closed refreshes them itself.
+  function refreshIfClosed() {
+    if (!dialogRef.current?.open) router.refresh();
+  }
+
   async function suggest(mediaId: string) {
     setRow(mediaId, { status: "loading" });
     try {
@@ -69,6 +75,7 @@ export function AltTextDialog({
           ? { status: "ready", draftId: result.draft.id, text: result.draft.text }
           : { status: "error", error: result.error },
       );
+      if (result.ok) refreshIfClosed();
     } catch {
       setRow(mediaId, { status: "error", error: "Could not reach the server. Try again." });
     }
@@ -97,7 +104,7 @@ export function AltTextDialog({
       aria-labelledby={`${baseId}-title`}
       // Each suggestion is a draft, so the approval banner and the requirements panel behind the dialog count again.
       onClose={() => {
-        if (rowList.some((row) => row.status === "ready")) router.refresh();
+        if (rowList.some((row) => row.status === "ready") || Object.keys(changes).length > 0) router.refresh();
       }}
       className={DIALOG_CLASS_NAME}
     >
@@ -153,7 +160,10 @@ export function AltTextDialog({
                     productTitle={productTitle}
                     showProductTitle={false}
                     headingLevel="h3"
-                    onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
+                    onChange={(change) => {
+                      setChanges((current) => ({ ...current, [image.id]: change }));
+                      refreshIfClosed();
+                    }}
                   />
                 ) : (
                   <PendingRow label={label} row={row} onRetry={() => suggest(image.id)} />

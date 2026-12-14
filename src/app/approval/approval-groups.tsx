@@ -204,7 +204,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
         const id = ids[next++];
         const handle = cardHandles.current.get(id);
         const expectedPath = expectedPaths.get(id);
-        outcomes.push(handle && expectedPath ? await handle[kind](expectedPath) : "skipped");
+        // Checked against undefined, not truthiness: an alt text card's snapshot is its text, which may be empty.
+        outcomes.push(handle && expectedPath !== undefined ? await handle[kind](expectedPath) : "skipped");
       }
     }
     await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, ids.length) }, worker));

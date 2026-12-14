@@ -32,6 +32,28 @@ export async function findAltTextDraft(orgId: string, mediaId: string): Promise<
   return draft ?? null;
 }
 
+/** Also used when the row is in another organization, so the message does not reveal that it exists. */
+export const STALE_SUGGESTION_ERROR =
+  "The alt text was not found or has already been handled. Reload the page to see it.";
+
+/** Asks Instant's AI for the image's alt text, or says why there is none. */
+async function askInstant(
+  productId: string,
+  mediaId: string,
+): Promise<{ ok: true; locale: string; text: string } | { ok: false; error: string }> {
+  try {
+    // Instant suggests per locale. Only the first is kept, and Approve saves it in its own locale only, so a text the
+    // user never saw is not written into another language. The catalogs we know write one language.
+    const [first] = await suggestMediaAltText(mediaId);
+    if (!first) return { ok: false, error: "Instant had no alt text for this image. Try again." };
+    return { ok: true, locale: first.locale, text: first.text };
+  } catch (e) {
+    console.error(`Suggesting alt text for media ${mediaId} on ${productId} failed:`, e);
+    if (e instanceof InstantNoSubscriptionError) return { ok: false, error: NO_SUBSCRIPTION_MESSAGE };
+    return { ok: false, error: "Could not get an alt text suggestion. Try again." };
+  }
+}
+
 /**
  * Asks Instant's AI for the image's alt text and saves it as the image's draft, replacing an earlier draft of the same
  * image. The caller has checked that the image is on the product, and that `orgId` comes from auth().
@@ -41,17 +63,13 @@ export async function createAltTextDraft(
   productId: string,
   mediaId: string,
 ): Promise<AltTextDraftResult> {
+  const suggestion = await askInstant(productId, mediaId);
+  if (!suggestion.ok) return suggestion;
   try {
-    const suggestions = await suggestMediaAltText(mediaId);
-    // Instant suggests per locale. Only the first is kept, and Approve saves it in its own locale only, so a text the
-    // user never saw is not written into another language. The catalogs we know write one language.
-    const [first] = suggestions;
-    if (!first) return { ok: false, error: "Instant had no alt text for this image. Try again." };
-
     // One statement, so two requests at once for the same image end with one draft (see the unique index).
     const [draft] = await sql<AltTextDraft[]>`
       INSERT INTO alt_text_suggestion (auth_org_id, instant_product_id, instant_media_id, locale, text)
-      VALUES (${orgId}, ${productId}, ${mediaId}, ${first.locale}, ${first.text})
+      VALUES (${orgId}, ${productId}, ${mediaId}, ${suggestion.locale}, ${suggestion.text})
       ON CONFLICT (auth_org_id, instant_media_id) WHERE status = 'draft'
       DO UPDATE SET instant_product_id = EXCLUDED.instant_product_id,
                     locale = EXCLUDED.locale,
@@ -61,8 +79,34 @@ export async function createAltTextDraft(
     `;
     return { ok: true, draft };
   } catch (e) {
-    console.error(`Suggesting alt text for media ${mediaId} on ${productId} failed:`, e);
-    if (e instanceof InstantNoSubscriptionError) return { ok: false, error: NO_SUBSCRIPTION_MESSAGE };
-    return { ok: false, error: "Could not get an alt text suggestion. Try again." };
+    console.error(`Saving the alt text suggestion for media ${mediaId} failed:`, e);
+    return { ok: false, error: "Could not save the alt text suggestion. Try again." };
+  }
+}
+
+/**
+ * Asks Instant's AI again for the image of the draft `id` and puts the new text on that same row. If the row was
+ * approved or rejected while Instant worked, nothing is saved, so the card never ends up showing one row's text with
+ * another row's id. The caller has checked the row's organization and image.
+ */
+export async function replaceAltTextDraft(
+  orgId: string,
+  id: string,
+  productId: string,
+  mediaId: string,
+): Promise<AltTextDraftResult> {
+  const suggestion = await askInstant(productId, mediaId);
+  if (!suggestion.ok) return suggestion;
+  try {
+    const [draft] = await sql<AltTextDraft[]>`
+      UPDATE alt_text_suggestion
+      SET locale = ${suggestion.locale}, text = ${suggestion.text}, created_at = now()
+      WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft'
+      RETURNING id, text
+    `;
+    return draft ? { ok: true, draft } : { ok: false, error: STALE_SUGGESTION_ERROR };
+  } catch (e) {
+    console.error(`Saving the new alt text suggestion ${id} failed:`, e);
+    return { ok: false, error: "Could not save the alt text suggestion. Try again." };
   }
 }

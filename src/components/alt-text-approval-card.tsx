@@ -135,8 +135,10 @@ export function AltTextApprovalCard({
       !isDraft || !isTextValid || isBusy || trimmed !== expectedText
         ? "skipped"
         : runBulk("approve", () => approveAltTextSuggestion(suggestionId, trimmed), handleApprove),
-    reject: async () =>
-      !isDraft || isBusy ? "skipped" : runBulk("reject", () => rejectAltTextSuggestion(suggestionId), handleRejectOrUndo),
+    reject: async (expectedText) =>
+      !isDraft || isBusy || trimmed !== expectedText
+        ? "skipped"
+        : runBulk("reject", () => rejectAltTextSuggestion(suggestionId), handleRejectOrUndo),
   }));
 
   return (
@@ -238,7 +240,8 @@ export function AltTextApprovalCard({
             onResult={handleApprove}
             onPendingChange={setIsActing}
             key={state}
-            disabled={!isDraft || !isTextValid || bulkAction !== null}
+            // isBusy on every button: Generate again with Approve or Reject at once would give conflicting results.
+            disabled={!isDraft || !isTextValid || isBusy}
           />
           {isDraft && !isTextValid && (
             <p className="typography-body-sm text-secondary dark:text-zinc-400">Write an alt text to approve it.</p>
@@ -251,7 +254,7 @@ export function AltTextApprovalCard({
               pendingLabel="Generating…"
               onResult={handleRegenerate}
               onPendingChange={setIsActing}
-              disabled={bulkAction !== null}
+              disabled={isBusy}
             />
           )}
           {/* Reject turns into Undo on the same button, so keyboard focus stays on it after rejecting. */}
@@ -266,7 +269,7 @@ export function AltTextApprovalCard({
             pendingLabel={state === "rejected" ? "Undoing…" : "Rejecting…"}
             onResult={handleRejectOrUndo}
             onPendingChange={setIsActing}
-            disabled={state === "uploaded" || bulkAction !== null}
+            disabled={state === "uploaded" || isBusy}
           />
         </div>
       </Card>

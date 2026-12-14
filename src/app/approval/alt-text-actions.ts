@@ -7,21 +7,27 @@
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { ALT_TEXT_MAX_LENGTH } from "@/lib/alt-text";
-import { createAltTextDraft, isSuggestionId, type AltTextDraftResult } from "@/lib/alt-text-suggestion";
+import {
+  isSuggestionId,
+  replaceAltTextDraft,
+  STALE_SUGGESTION_ERROR,
+  type AltTextDraftResult,
+} from "@/lib/alt-text-suggestion";
 import { nominateForReview, setMediaAltText } from "@/lib/instant/media";
 import { isMediaOnProduct } from "@/lib/instant/products";
 import type { ApprovalResult } from "./actions";
 
-/** Also used when the row is in another organization, so the message does not reveal that it exists. */
-const STALE_SUGGESTION_ERROR = "The alt text was not found or has already been handled. Reload the page to see it.";
-
 const GONE_ERROR = "The image is no longer on the product, so its alt text was removed.";
 
-type ClaimedSuggestion = { instant_product_id: string; instant_media_id: string; locale: string };
+type DraftToApprove = { instant_product_id: string; instant_media_id: string; locale: string };
 
 /**
  * Approves a draft with the text the user reviewed, which may be edited, saves it in Instant in the suggestion's locale
  * only, and puts it in Instant's next Review, where the merchant releases it to the shop.
+ *
+ * The row is marked approved only after Instant has the text. If the request is cut off in between, the row is still a
+ * draft and the user can approve it again: saving the same alt text twice in Instant changes nothing. Two approvals at
+ * once both save in Instant, and the later one wins, the same as two edits in Instant.
  */
 export async function approveAltTextSuggestion(
   idFromBrowser: string,
@@ -40,60 +46,47 @@ export async function approveAltTextSuggestion(
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
-  // 3. Claim the draft. Only one request can move it out of 'draft', so a double click or a second tab cannot save it
-  // twice. The locale is the row's, from Instant, so the browser cannot choose a locale to write into.
-  let claimed: ClaimedSuggestion;
+  // 3. Save it in Instant. The image and locale come from the row, so the browser cannot choose where the text goes.
+  let draft: DraftToApprove;
   try {
-    const [row] = await sql<ClaimedSuggestion[]>`
-      UPDATE alt_text_suggestion
-      SET status = 'approved', text = ${text}, decided_at = now()
-      WHERE id = ${id}
-        AND auth_org_id = ${orgId}
-        AND status = 'draft'
-      RETURNING instant_product_id, instant_media_id, locale
+    const [row] = await sql<DraftToApprove[]>`
+      SELECT instant_product_id, instant_media_id, locale
+      FROM alt_text_suggestion
+      WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft'
     `;
     if (!row) return { ok: false, error: STALE_SUGGESTION_ERROR };
-    claimed = row;
-  } catch (e) {
-    console.error(`Approving alt text ${id} failed:`, e);
-    return { ok: false, error: "The alt text could not be approved. Try again." };
-  }
-
-  // 4. Save it in Instant. On failure the row goes back to a draft, so the card can try again.
-  try {
-    if (!(await isMediaOnProduct(claimed.instant_product_id, claimed.instant_media_id))) {
+    draft = row;
+    if (!(await isMediaOnProduct(draft.instant_product_id, draft.instant_media_id))) {
       // Nothing can be saved on an image that is gone, so the suggestion is removed instead of waiting forever.
-      await sql`DELETE FROM alt_text_suggestion WHERE id = ${id} AND auth_org_id = ${orgId}`;
+      await sql`DELETE FROM alt_text_suggestion WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft'`;
       return { ok: false, error: GONE_ERROR };
     }
-    await setMediaAltText(claimed.instant_media_id, [claimed.locale], text);
+    await setMediaAltText(draft.instant_media_id, [draft.locale], text);
   } catch (e) {
-    console.error(`Saving alt text ${id} on media ${claimed.instant_media_id} in Instant failed:`, e);
-    await backToDraft(id, orgId);
+    console.error(`Saving alt text ${id} in Instant failed:`, e);
     return { ok: false, error: "Could not save the alt text in Instant. Try again." };
+  }
+
+  // 4. Record it. The text is in Instant now, so a failure here is only logged: the row stays a draft, and approving it
+  // again saves the same text once more and records it.
+  try {
+    await sql`
+      UPDATE alt_text_suggestion
+      SET status = 'approved', text = ${text}, decided_at = now()
+      WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft'
+    `;
+  } catch (e) {
+    console.error(`Alt text ${id} is in Instant, but marking it approved failed:`, e);
   }
 
   // 5. Instant does not put API changes in its Review on its own. The text is already saved, so a failure here is only
   // logged: the merchant can still nominate the image in Instant.
   try {
-    await nominateForReview([claimed.instant_product_id], [claimed.instant_media_id]);
+    await nominateForReview([draft.instant_product_id], [draft.instant_media_id]);
   } catch (e) {
-    console.error(`Media ${claimed.instant_media_id} has a new alt text, but nominating it for the Review failed:`, e);
+    console.error(`Media ${draft.instant_media_id} has a new alt text, but nominating it for the Review failed:`, e);
   }
   return { ok: true };
-}
-
-/** Puts an approved suggestion whose save failed back to draft. Only logged if that fails too (e.g. a newer draft). */
-async function backToDraft(id: string, orgId: string): Promise<void> {
-  try {
-    await sql`
-      UPDATE alt_text_suggestion
-      SET status = 'draft', decided_at = NULL
-      WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'approved'
-    `;
-  } catch (e) {
-    console.error(`Alt text ${id} is approved but not in Instant, and could not be put back to draft:`, e);
-  }
 }
 
 /** Rejects a draft. Nothing is sent to Instant. */
@@ -145,7 +138,7 @@ export async function undoRejectAltTextSuggestion(idFromBrowser: string): Promis
   }
 }
 
-/** Asks Instant's AI again for a draft's image. The new text replaces the draft's text on the same row. */
+/** Asks Instant's AI again for a draft's image. The new text replaces the draft's text on the same row only. */
 export async function regenerateAltTextSuggestion(idFromBrowser: string): Promise<AltTextDraftResult> {
   const id = String(idFromBrowser);
   if (!isSuggestionId(id)) return { ok: false, error: "Invalid alt text." };
@@ -169,5 +162,5 @@ export async function regenerateAltTextSuggestion(idFromBrowser: string): Promis
     console.error(`Reading alt text ${id} before asking again failed:`, e);
     return { ok: false, error: "Could not get an alt text suggestion. Try again." };
   }
-  return createAltTextDraft(orgId, draft.instant_product_id, draft.instant_media_id);
+  return replaceAltTextDraft(orgId, id, draft.instant_product_id, draft.instant_media_id);
 }
