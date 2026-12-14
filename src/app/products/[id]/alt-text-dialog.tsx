@@ -19,12 +19,12 @@ import type { ProductImage } from "@/lib/product";
 /** Instant's hard limit on the alt field. approveAltText checks it again on the server. */
 const ALT_TEXT_MAX_LENGTH = 512;
 
-/** Where one image's suggestion is. `locales` are the ones Instant suggested in; Approve saves in those. */
+/** Where one image's suggestion is. `locale` is the one the shown text is in; Approve saves in that locale only. */
 type RowState =
   | { status: "loading" }
   | { status: "error"; error: string }
-  | { status: "ready"; text: string; locales: string[]; error?: string }
-  | { status: "saving"; text: string; locales: string[] }
+  | { status: "ready"; text: string; locale: string; error?: string }
+  | { status: "saving"; text: string; locale: string }
   | { status: "saved"; text: string }
   | { status: "skipped" };
 
@@ -67,9 +67,10 @@ export function AltTextDialog({
     let next: RowState;
     try {
       const result = await suggestAltText(productId, mediaId);
-      // Instant suggests per locale. The catalog writes one language, so the first text is shown and saved in all of them.
+      // Instant suggests per locale. Only the first is shown, and Approve saves it in its own locale only, so a text the
+      // user never saw is not written into another language. The catalogs we know write one language.
       next = result.ok
-        ? { status: "ready", text: result.suggestions[0].text, locales: result.suggestions.map((s) => s.locale) }
+        ? { status: "ready", text: result.suggestions[0].text, locale: result.suggestions[0].locale }
         : { status: "error", error: result.error };
     } catch {
       next = { status: "error", error: "Could not reach the server. Try again." };
@@ -98,9 +99,9 @@ export function AltTextDialog({
   async function approve(mediaId: string) {
     const row = rows[mediaId];
     if (row?.status !== "ready") return;
-    setRow(mediaId, { status: "saving", text: row.text, locales: row.locales });
+    setRow(mediaId, { status: "saving", text: row.text, locale: row.locale });
     try {
-      const result = await approveAltText(productId, mediaId, row.text, row.locales);
+      const result = await approveAltText(productId, mediaId, row.text, row.locale);
       setRow(mediaId, result.ok ? { status: "saved", text: row.text } : { ...row, error: result.error });
       // Approved after the dialog was closed: onClose refreshed too early for it.
       if (result.ok && !dialogRef.current?.open) router.refresh();
@@ -149,9 +150,11 @@ export function AltTextDialog({
               <Button onClick={() => dialogRef.current?.close()}>Done</Button>
             </div>
           }
-          // A list where every row is saved or skipped has nothing left to focus.
+          // Rows that are loading, saved or skipped have nothing to focus, so a list of only those needs its own tab stop.
           scrollLabel={
-            Object.values(rows).every((row) => row.status === "saved" || row.status === "skipped")
+            Object.values(rows).every(
+              (row) => row.status === "loading" || row.status === "saved" || row.status === "skipped",
+            )
               ? "Images"
               : undefined
           }

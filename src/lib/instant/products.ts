@@ -160,6 +160,15 @@ export async function getProductImages(
   );
 }
 
+/**
+ * The ids of the media on a product, in no particular order. One request, without the "Image type" lookups
+ * getProductImages does, for when only membership matters. Throws InstantApiError, e.g. 404 for a deleted product.
+ */
+export async function getProductMediaIds(productId: string): Promise<string[]> {
+  const { data } = await instantFetch<{ data: InstantProductMedia[] }>(`/pim/products/${productId}/media`);
+  return data.map(({ media }) => media.id);
+}
+
 /** Runs `task` on every item with at most `limit` running at the same time, and keeps the order. */
 export async function mapWithLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
   const results: R[] = new Array(items.length);

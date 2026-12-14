@@ -14,7 +14,12 @@ import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/cl
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
 import { InstantApiError, InstantNoSubscriptionError } from "@/lib/instant/client";
-import { getInstantProduct, getInstantProductForUpload, getProductImages } from "@/lib/instant/products";
+import {
+  getInstantProduct,
+  getInstantProductForUpload,
+  getProductImages,
+  getProductMediaIds,
+} from "@/lib/instant/products";
 import {
   getMediaLocales,
   moveProductMedia,
@@ -386,8 +391,8 @@ const NO_SUBSCRIPTION_MESSAGE = "Your Instant plan doesn't include AI suggestion
  */
 async function isImageOnProduct(productId: string, mediaId: string): Promise<boolean> {
   try {
-    const images = await getProductImages(productId);
-    return images.some((image) => image.id === mediaId);
+    // Only the ids: the dialog asks once per image, so the full gallery with its image types would be read N times.
+    return (await getProductMediaIds(productId)).includes(mediaId);
   } catch (e) {
     if (e instanceof InstantApiError && e.status === 404) return false;
     throw e;
@@ -430,15 +435,16 @@ export type ApproveAltTextResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Saves an approved alt text on one of the product's images in Instant and puts it in Instant's next Review, where the
- * merchant releases it to the shop. `localesFromBrowser` are the locales the suggestion came in; only locales Instant
- * gives for the product's name or the media's filename are kept, so the browser cannot write into a locale the catalog
+ * merchant releases it to the shop. `localeFromBrowser` is the locale of the suggestion the user reviewed; the text is
+ * saved in that locale only, so another language's alt text is never overwritten with it. The locale must be one
+ * Instant gives for the product's name or the media's filename, so the browser cannot write into a locale the catalog
  * does not have. The filename counts too because a product without a name has no name locales.
  */
 export async function approveAltText(
   productIdFromBrowser: string,
   mediaIdFromBrowser: string,
   textFromBrowser: string,
-  localesFromBrowser: string[],
+  localeFromBrowser: string,
 ): Promise<ApproveAltTextResult> {
   const productId = String(productIdFromBrowser);
   const mediaId = String(mediaIdFromBrowser);
@@ -448,7 +454,7 @@ export async function approveAltText(
   if (text.length > ALT_TEXT_MAX_LENGTH) {
     return { ok: false, error: `The alt text must be at most ${ALT_TEXT_MAX_LENGTH} characters.` };
   }
-  const requestedLocales = Array.isArray(localesFromBrowser) ? localesFromBrowser.map(String) : [];
+  const locale = String(localeFromBrowser);
 
   try {
     const { orgId } = await auth();
@@ -461,10 +467,9 @@ export async function approveAltText(
     if (!product || !isOnProduct) return { ok: false, error: "The image is no longer on the product." };
     // Read only after the check above, so the media id is known to be this product's before it is used.
     const catalogLocales = new Set([...product.locales, ...(await getMediaLocales(mediaId))]);
-    const locales = requestedLocales.filter((locale) => catalogLocales.has(locale));
-    if (locales.length === 0) return { ok: false, error: "The product has no language to save the alt text in." };
+    if (!catalogLocales.has(locale)) return { ok: false, error: "The product has no language to save the alt text in." };
 
-    await setMediaAltText(mediaId, locales, text);
+    await setMediaAltText(mediaId, [locale], text);
   } catch (e) {
     console.error(`Saving the alt text of media ${mediaId} on ${productId} failed:`, e);
     return { ok: false, error: "Could not save the alt text in Instant. Try again." };

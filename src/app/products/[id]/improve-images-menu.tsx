@@ -53,7 +53,11 @@ export function ImproveImagesMenu({
   const altTextRef = useRef<DialogHandle>(null);
 
   // The same counts as the requirements panel, so the menu and the checklist agree.
-  const upscalableCount = images.filter((image) => upscalePlan(image.width, image.height).ok).length;
+  const upscalePlans = images.map((image) => upscalePlan(image.width, image.height));
+  const upscalableCount = upscalePlans.filter((plan) => plan.ok).length;
+  // "Large enough" only when every image meets the size requirement. An image can also be blocked for being too small
+  // or narrow to upscale, or for an unknown size, and then it still fails the requirement.
+  const isEveryImageLargeEnough = upscalePlans.every((plan) => !plan.ok && plan.block === "meets-requirements");
   const missingAltCount = images.filter((image) => !image.altText?.trim()).length;
   const noImages = "The product has no images yet";
 
@@ -84,7 +88,14 @@ export function ImproveImagesMenu({
       key: "upscale",
       label: "Upscale image",
       description: `${countText(upscalableCount, "image", "images")} too small`,
-      disabledReason: images.length === 0 ? noImages : upscalableCount === 0 ? "No image needs upscaling" : undefined,
+      disabledReason:
+        images.length === 0
+          ? noImages
+          : isEveryImageLargeEnough
+            ? "Every image is large enough"
+            : upscalableCount === 0
+              ? "No image can be upscaled"
+              : undefined,
       dialog: upscaleRef,
     },
     {
@@ -143,7 +154,7 @@ export function ImproveImagesMenu({
       <ul
         id={menuId}
         hidden={!isOpen}
-        className="absolute right-0 z-20 mt-2 flex w-72 flex-col gap-1 rounded-lg border border-default bg-surface p-1.5 shadow-lg max-sm:left-0 max-sm:right-auto"
+        className="absolute right-0 z-20 mt-2 flex w-72 flex-col gap-1 rounded-lg border border-default bg-surface p-1.5 shadow-lg dark:border-white/15 dark:bg-zinc-950 max-sm:left-0 max-sm:right-auto"
       >
         {options.map((option) => {
           const detailId = `${menuId}-${option.key}`;
@@ -154,7 +165,7 @@ export function ImproveImagesMenu({
                 onClick={() => choose(option)}
                 disabled={Boolean(option.disabledReason)}
                 aria-describedby={detailId}
-                className="flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left hover:bg-subtle focus-ring disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                className="flex w-full flex-col items-start gap-0.5 rounded-md px-3 py-2 text-left hover:bg-subtle focus-ring dark:hover:bg-white/10 disabled:cursor-not-allowed disabled:hover:bg-transparent"
               >
                 <span
                   className={`typography-label ${option.disabledReason ? "text-muted dark:text-zinc-500" : "text-primary dark:text-zinc-100"}`}
