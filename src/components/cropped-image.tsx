@@ -5,7 +5,7 @@
  */
 
 import Image from "next/image";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { CropArea } from "@/lib/source-image";
 
 export function CroppedImage({
@@ -15,6 +15,7 @@ export function CroppedImage({
   displaySize,
   unoptimized,
   className,
+  children,
 }: {
   src: string;
   alt: string;
@@ -25,6 +26,9 @@ export function CroppedImage({
   unoptimized?: boolean;
   /** Size and look of the box. The image is centred in it. */
   className?: string;
+  /** Only with a crop: positioned against the shown area's edges, and may reach outside it (e.g. a close button). Pass
+   * a crop of the whole image to use it without cropping. */
+  children?: ReactNode;
 }) {
   // The image's own width over height, read once it has loaded, since it is not always known in advance.
   // Any resized copy from the optimizer keeps the proportions, so the ratio is right either way.
@@ -49,27 +53,31 @@ export function CroppedImage({
   return (
     // A size container, so the window below can be as large as fits both the box's width and height.
     <div className={`flex items-center justify-center ${className ?? ""}`} style={{ containerType: "size" }}>
-      {/* The window has the cropped area's proportions. Hidden until those are known, so it does not jump. */}
+      {/* The window has the cropped area's proportions. Hidden until those are known, so it does not jump. Only its
+          inner layer clips the image, so children can reach outside the window. */}
       <div
-        className={`relative overflow-hidden ${imageRatio ? "" : "invisible"}`}
+        className={`relative ${imageRatio ? "" : "invisible"}`}
         style={{ width: `min(100cqw, 100cqh * ${cropRatio})`, aspectRatio: cropRatio }}
       >
-        {/* The whole image, scaled and moved so only the cropped area falls inside the window. */}
-        <Image
-          src={src}
-          alt={alt}
-          width={requestSize}
-          height={requestSize}
-          unoptimized={unoptimized}
-          onLoad={(e) => setImageRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
-          className="absolute max-w-none"
-          style={{
-            width: `${100 / crop.width}%`,
-            height: `${100 / crop.height}%`,
-            left: `${(-crop.x / crop.width) * 100}%`,
-            top: `${(-crop.y / crop.height) * 100}%`,
-          }}
-        />
+        <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
+          {/* The whole image, scaled and moved so only the cropped area falls inside the window. */}
+          <Image
+            src={src}
+            alt={alt}
+            width={requestSize}
+            height={requestSize}
+            unoptimized={unoptimized}
+            onLoad={(e) => setImageRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+            className="absolute max-w-none"
+            style={{
+              width: `${100 / crop.width}%`,
+              height: `${100 / crop.height}%`,
+              left: `${(-crop.x / crop.width) * 100}%`,
+              top: `${(-crop.y / crop.height) * 100}%`,
+            }}
+          />
+        </div>
+        {children}
       </div>
     </div>
   );
