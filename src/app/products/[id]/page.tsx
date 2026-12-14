@@ -14,7 +14,7 @@ import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
 import { hasUncheckedImageType, imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
 import type { ImageRuleId } from "@/lib/image-rules/catalog";
-import { countAwaitingApprovalForProduct } from "@/lib/awaiting-approval";
+import { countAwaitingApprovalForProduct, type ProductAwaitingApproval } from "@/lib/awaiting-approval";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { saveImageCheck } from "@/lib/instant/image-check";
@@ -68,9 +68,9 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
 
   let product: Product | null;
   let settings: OrganizationSettings;
-  let awaitingApprovalCount: number;
+  let awaitingApproval: ProductAwaitingApproval;
   try {
-    [product, settings, awaitingApprovalCount] = await Promise.all([
+    [product, settings, awaitingApproval] = await Promise.all([
       getInstantProduct(productId),
       getOrganizationSettings(orgId),
       countAwaitingApprovalForProduct(orgId, productId),
@@ -161,9 +161,9 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
         />
       </div>
 
-      {awaitingApprovalCount > 0 && (
+      {awaitingApproval.images + awaitingApproval.altTexts > 0 && (
         <div className="mb-6">
-          <ApprovalBanner productId={product.id} count={awaitingApprovalCount} />
+          <ApprovalBanner productId={product.id} {...awaitingApproval} />
         </div>
       )}
 

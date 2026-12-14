@@ -1,33 +1,21 @@
 'use server';
 /**
  * Server actions for the product page: upload a source image, generate or upscale an image, choose the main image, and
- * get an AI alt text suggestion for an image and save it in Instant once approved.
+ * get an AI alt text suggestion for an image as a draft that waits for approval.
  */
 
 import { randomUUID } from "node:crypto";
 import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
+import { createAltTextDraft, findAltTextDraft, type AltTextDraftResult } from "@/lib/alt-text-suggestion";
 import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import { mainImageCandidates, type GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
 import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
-import { InstantApiError, InstantNoSubscriptionError } from "@/lib/instant/client";
-import {
-  getInstantProduct,
-  getInstantProductForUpload,
-  getProductImages,
-  getProductMediaIds,
-} from "@/lib/instant/products";
-import {
-  getMediaLocales,
-  moveProductMedia,
-  nominateForReview,
-  setMediaAltText,
-  suggestMediaAltText,
-  type AltTextSuggestion,
-} from "@/lib/instant/media";
+import { getInstantProduct, getProductImages, isMediaOnProduct } from "@/lib/instant/products";
+import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isLifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
@@ -380,30 +368,13 @@ export async function chooseMainImage(
   return { ok: true };
 }
 
-/** Instant's hard limit on the alt field (from the field's instructions in Instant). */
-const ALT_TEXT_MAX_LENGTH = 512;
-
-const NO_SUBSCRIPTION_MESSAGE = "Your Instant plan doesn't include AI suggestions. Check your plan in Instant.";
+export type SuggestAltTextResult = AltTextDraftResult;
 
 /**
- * True when the image is on the product in this organization's Instant catalog. Instant reads the organization from
- * the session token, so another organization's product is not found. False for a deleted product.
- */
-async function isImageOnProduct(productId: string, mediaId: string): Promise<boolean> {
-  try {
-    // Only the ids: the dialog asks once per image, so the full gallery with its image types would be read N times.
-    return (await getProductMediaIds(productId)).includes(mediaId);
-  } catch (e) {
-    if (e instanceof InstantApiError && e.status === 404) return false;
-    throw e;
-  }
-}
-
-export type SuggestAltTextResult = { ok: true; suggestions: AltTextSuggestion[] } | { ok: false; error: string };
-
-/**
- * Asks Instant's AI for an alt text for one of the product's images. Saves nothing: the user approves the text first,
- * with approveAltText. The ids come from the browser, so the image is checked against the product in Instant.
+ * Gets an AI alt text for one of the product's images as a draft that waits for approval, on the approval page and in
+ * the product page's dialog. An image that already has a draft gets that one back, so reopening the dialog does not
+ * ask Instant again; Generate again on the card asks for a new one. The ids come from the browser, so the image is
+ * checked against the product in Instant.
  */
 export async function suggestAltText(
   productIdFromBrowser: string,
@@ -414,73 +385,18 @@ export async function suggestAltText(
   // Both go into an Instant API path, so only UUIDs are let through. Media ids have the same shape as product ids.
   if (!isInstantProductId(productId) || !isInstantProductId(mediaId)) return { ok: false, error: "Invalid image." };
 
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Select an organization first." };
+
   try {
-    const { orgId } = await auth();
-    if (!orgId) return { ok: false, error: "Select an organization first." };
-    if (!(await isImageOnProduct(productId, mediaId))) {
+    if (!(await isMediaOnProduct(productId, mediaId))) {
       return { ok: false, error: "The image is no longer on the product." };
     }
-
-    const suggestions = await suggestMediaAltText(mediaId);
-    if (suggestions.length === 0) return { ok: false, error: "Instant had no alt text for this image. Try again." };
-    return { ok: true, suggestions };
+    const existing = await findAltTextDraft(orgId, mediaId);
+    if (existing) return { ok: true, draft: existing };
   } catch (e) {
-    console.error(`Suggesting alt text for media ${mediaId} on ${productId} failed:`, e);
-    if (e instanceof InstantNoSubscriptionError) return { ok: false, error: NO_SUBSCRIPTION_MESSAGE };
+    console.error(`Checking media ${mediaId} on ${productId} before suggesting alt text failed:`, e);
     return { ok: false, error: "Could not get an alt text suggestion. Try again." };
   }
-}
-
-export type ApproveAltTextResult = { ok: true } | { ok: false; error: string };
-
-/**
- * Saves an approved alt text on one of the product's images in Instant and puts it in Instant's next Review, where the
- * merchant releases it to the shop. `localeFromBrowser` is the locale of the suggestion the user reviewed; the text is
- * saved in that locale only, so another language's alt text is never overwritten with it. The locale must be one
- * Instant gives for the product's name or the media's filename, so the browser cannot write into a locale the catalog
- * does not have. The filename counts too because a product without a name has no name locales.
- */
-export async function approveAltText(
-  productIdFromBrowser: string,
-  mediaIdFromBrowser: string,
-  textFromBrowser: string,
-  localeFromBrowser: string,
-): Promise<ApproveAltTextResult> {
-  const productId = String(productIdFromBrowser);
-  const mediaId = String(mediaIdFromBrowser);
-  if (!isInstantProductId(productId) || !isInstantProductId(mediaId)) return { ok: false, error: "Invalid image." };
-  const text = String(textFromBrowser).trim();
-  if (text === "") return { ok: false, error: "Write an alt text first." };
-  if (text.length > ALT_TEXT_MAX_LENGTH) {
-    return { ok: false, error: `The alt text must be at most ${ALT_TEXT_MAX_LENGTH} characters.` };
-  }
-  const locale = String(localeFromBrowser);
-
-  try {
-    const { orgId } = await auth();
-    if (!orgId) return { ok: false, error: "Select an organization first." };
-
-    const [product, isOnProduct] = await Promise.all([
-      getInstantProductForUpload(productId),
-      isImageOnProduct(productId, mediaId),
-    ]);
-    if (!product || !isOnProduct) return { ok: false, error: "The image is no longer on the product." };
-    // Read only after the check above, so the media id is known to be this product's before it is used.
-    const catalogLocales = new Set([...product.locales, ...(await getMediaLocales(mediaId))]);
-    if (!catalogLocales.has(locale)) return { ok: false, error: "The product has no language to save the alt text in." };
-
-    await setMediaAltText(mediaId, [locale], text);
-  } catch (e) {
-    console.error(`Saving the alt text of media ${mediaId} on ${productId} failed:`, e);
-    return { ok: false, error: "Could not save the alt text in Instant. Try again." };
-  }
-
-  // Instant does not put API changes in its Review on its own. The text is already saved, so a failure here is only
-  // logged: the merchant can still nominate the image in Instant.
-  try {
-    await nominateForReview([productId], [mediaId]);
-  } catch (e) {
-    console.error(`Media ${mediaId} has a new alt text, but nominating it for the Review failed:`, e);
-  }
-  return { ok: true };
+  return createAltTextDraft(orgId, productId, mediaId);
 }

@@ -1,8 +1,8 @@
 'use client';
 /**
  * The approval page's content (Figma "Approval", 546:2299): header, a product search, a sticky bar with Select all and
- * bulk Approve and Reject, and the waiting images grouped by product, each with a checkbox. Scrolls to the product
- * group named in the URL's hash.
+ * bulk Approve and Reject, and the waiting images and alt texts grouped by product, each with a checkbox. Scrolls to
+ * the product group named in the URL's hash.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import {
   type ApprovalChange,
   type BulkOutcome,
 } from "@/components/approval-card";
+import { AltTextApprovalCard } from "@/components/alt-text-approval-card";
 import { PageHeader } from "@/components/page-header";
 import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,19 @@ export type ApprovalImage = {
   size: GeneratedImageSize | null;
 };
 
+/** An AI alt text draft for one of the product's images. */
+export type ApprovalAltText = {
+  /** The alt_text_suggestion row. */
+  id: string;
+  text: string;
+  /** Names the suggestion shown, sent with Approve and Reject. */
+  revision: string;
+  /** The image the text is for. Null if it is no longer on the product. */
+  imageUrl: string | null;
+  /** Names the image by its place, e.g. "Main image". */
+  imageLabel: string;
+};
+
 export type ApprovalGroup = {
   /** The Instant product id, unique per group. */
   productId: string;
@@ -47,7 +61,23 @@ export type ApprovalGroup = {
   /** The product page's URL. Null if the product was deleted, so there is no page to open. */
   productHref: string | null;
   images: ApprovalImage[];
+  altTexts: ApprovalAltText[];
 };
+
+/**
+ * One card on the page. `key` names it in the selection and the bulk runs: an image's id, or "alt-" and the alt text's
+ * id, since both ids are numbers from different tables.
+ */
+type ApprovalItem =
+  | { key: string; kind: "image"; image: ApprovalImage }
+  | { key: string; kind: "altText"; altText: ApprovalAltText };
+
+function itemsOf(group: ApprovalGroup): ApprovalItem[] {
+  return [
+    ...group.images.map((image) => ({ key: image.id, kind: "image" as const, image })),
+    ...group.altTexts.map((altText) => ({ key: `alt-${altText.id}`, kind: "altText" as const, altText })),
+  ];
+}
 
 type ApprovalGroupsProps = {
   title: string;
@@ -129,37 +159,42 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   const normalizedSearch = searchText.toLowerCase();
   const isGroupVisible = (group: ApprovalGroup) =>
     (group.productTitle ?? DELETED_PRODUCT_TITLE).toLowerCase().includes(normalizedSearch);
-  const isSelectable = (image: ApprovalImage) =>
-    !image.uploading && changes[image.id] !== "uploaded" && changes[image.id] !== "rejected";
+  const isSelectable = (item: ApprovalItem) =>
+    !(item.kind === "image" && item.image.uploading) &&
+    changes[item.key] !== "uploaded" &&
+    changes[item.key] !== "rejected";
   // The card's latest change wins over the state the page loaded with: Generate again or Undo makes a draft of it.
   const isUploadFailed = (image: ApprovalImage) =>
     changes[image.id] === undefined ? image.uploadFailed : changes[image.id] === "uploadFailed";
   // The card does not approve an image it cannot show, the same as its own Approve button.
   const hasPreview = (image: ApprovalImage) => previews[image.id] ?? image.generatedUrl !== null;
+  // An alt text card checks its own text when the bulk run reaches it, and skips an empty one.
+  const canBulkApprove = (item: ApprovalItem) =>
+    item.kind === "altText" || (!isUploadFailed(item.image) && hasPreview(item.image));
 
   const hasMatches = groups.some(isGroupVisible);
   // Only images the user can see count, so a search never makes the buttons act on hidden images.
-  const visibleSelectable = groups.filter(isGroupVisible).flatMap((group) => group.images.filter(isSelectable));
-  const selected = visibleSelectable.filter((image) => selectedIds.has(image.id));
+  const visibleSelectable = groups.filter(isGroupVisible).flatMap((group) => itemsOf(group).filter(isSelectable));
+  const selected = visibleSelectable.filter((item) => selectedIds.has(item.key));
   const isNothingSelected = selected.length === 0;
   // Approve selected skips failed uploads (they need Retry upload) and images without a preview (they need Generate
   // again), so its count leaves them out. Both can still be rejected.
-  const toApprove = selected.filter((image) => !isUploadFailed(image) && hasPreview(image));
+  const toApprove = selected.filter(canBulkApprove);
 
-  function setSelected(images: ApprovalImage[], checked: boolean) {
+  function setSelected(items: ApprovalItem[], checked: boolean) {
     setSelectedIds((current) => {
       const next = new Set(current);
-      for (const image of images) {
-        if (checked) next.add(image.id);
-        else next.delete(image.id);
+      for (const item of items) {
+        if (checked) next.add(item.key);
+        else next.delete(item.key);
       }
       return next;
     });
   }
 
   async function runBulk(kind: BulkKind) {
-    const ids = (kind === "approve" ? toApprove : selected).map((image) => image.id);
-    // The image each card shows when the user clicks. If Generate again replaces it while the card waits in the queue,
+    const ids = (kind === "approve" ? toApprove : selected).map((item) => item.key);
+    // The image (or alt text) each card shows when the user clicks. If Generate again replaces it while the card waits in the queue,
     // the card skips, because nobody has seen the new image yet.
     const expectedPaths = new Map(ids.map((id) => [id, cardHandles.current.get(id)?.path]));
     setRunningBulk(kind);
@@ -171,7 +206,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
         const id = ids[next++];
         const handle = cardHandles.current.get(id);
         const expectedPath = expectedPaths.get(id);
-        outcomes.push(handle && expectedPath ? await handle[kind](expectedPath) : "skipped");
+        // Checked against undefined, not truthiness: an alt text card's snapshot is its text, which may be empty.
+        outcomes.push(handle && expectedPath !== undefined ? await handle[kind](expectedPath) : "skipped");
       }
     }
     await Promise.all(Array.from({ length: Math.min(BULK_CONCURRENCY, ids.length) }, worker));
@@ -259,7 +295,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
             </div>
             {isNothingSelected && (
               <p id={NOTHING_SELECTED_ID} className="sr-only">
-                Select images to approve or reject several at once.
+                Select images or alt texts to approve or reject several at once.
               </p>
             )}
             {!isNothingSelected && toApprove.length === 0 && (
@@ -271,8 +307,8 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
         </div>
 
         {groups.map((group) => {
-          const selectable = group.images.filter(isSelectable);
-          const selectedCount = selectable.filter((image) => selectedIds.has(image.id)).length;
+          const selectable = itemsOf(group).filter(isSelectable);
+          const selectedCount = selectable.filter((item) => selectedIds.has(item.key)).length;
           return (
             // Hidden instead of removed when the search does not match, so each card keeps its state and result.
             <ProductGroup
@@ -285,36 +321,60 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                 onCheckedChange: (checked) => setSelected(selectable, checked),
                 disabled: selectable.length === 0 || runningBulk !== null,
               }}
-              renderCard={(image, productTitle) => (
-                <ApprovalCard
-                  ref={(handle) => {
-                    if (handle) cardHandles.current.set(image.id, handle);
-                    else cardHandles.current.delete(image.id);
-                  }}
-                  imageId={image.id}
-                  uploading={image.uploading}
-                  uploadFailed={image.uploadFailed}
-                  onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
-                  onPreviewChange={(hasPreview) => setPreviews((current) => ({ ...current, [image.id]: hasPreview }))}
-                  typeLabel={image.typeLabel}
-                  toneOfVoice={image.toneOfVoice}
-                  isUpscale={image.isUpscale}
-                  headingLevel="h3"
-                  productTitle={productTitle}
-                  showProductTitle={false}
-                  originalUrl={image.originalUrl}
-                  originalCrop={image.originalCrop}
-                  generatedUrl={image.generatedUrl}
-                  storagePath={image.storagePath}
-                  generatedAt={image.generatedAt}
-                  size={image.size}
-                  selection={{
-                    checked: selectedIds.has(image.id) && isSelectable(image),
-                    onCheckedChange: (checked) => setSelected([image], checked),
-                    disabled: !isSelectable(image) || runningBulk !== null,
-                  }}
-                />
-              )}
+              renderCard={(item, productTitle) => {
+                const ref = (handle: ApprovalCardHandle | null) => {
+                  if (handle) cardHandles.current.set(item.key, handle);
+                  else cardHandles.current.delete(item.key);
+                };
+                const onChange = (change: ApprovalChange) =>
+                  setChanges((current) => ({ ...current, [item.key]: change }));
+                const selection = {
+                  checked: selectedIds.has(item.key) && isSelectable(item),
+                  onCheckedChange: (checked: boolean) => setSelected([item], checked),
+                  disabled: !isSelectable(item) || runningBulk !== null,
+                };
+                if (item.kind === "altText") {
+                  return (
+                    <AltTextApprovalCard
+                      ref={ref}
+                      suggestionId={item.altText.id}
+                      text={item.altText.text}
+                      revision={item.altText.revision}
+                      imageUrl={item.altText.imageUrl}
+                      imageLabel={item.altText.imageLabel}
+                      productTitle={productTitle}
+                      showProductTitle={false}
+                      headingLevel="h3"
+                      onChange={onChange}
+                      selection={selection}
+                    />
+                  );
+                }
+                const { image } = item;
+                return (
+                  <ApprovalCard
+                    ref={ref}
+                    imageId={image.id}
+                    uploading={image.uploading}
+                    uploadFailed={image.uploadFailed}
+                    onChange={onChange}
+                    onPreviewChange={(hasPreview) => setPreviews((current) => ({ ...current, [image.id]: hasPreview }))}
+                    typeLabel={image.typeLabel}
+                    toneOfVoice={image.toneOfVoice}
+                    isUpscale={image.isUpscale}
+                    headingLevel="h3"
+                    productTitle={productTitle}
+                    showProductTitle={false}
+                    originalUrl={image.originalUrl}
+                    originalCrop={image.originalCrop}
+                    generatedUrl={image.generatedUrl}
+                    storagePath={image.storagePath}
+                    generatedAt={image.generatedAt}
+                    size={image.size}
+                    selection={selection}
+                  />
+                );
+              }}
             />
           );
         })}
@@ -345,10 +405,15 @@ function ProductGroup({
     onCheckedChange: (checked: boolean) => void;
     disabled: boolean;
   };
-  renderCard: (image: ApprovalImage, productTitle: string | null) => ReactNode;
+  renderCard: (item: ApprovalItem, productTitle: string | null) => ReactNode;
 }) {
   const title = group.productTitle ?? DELETED_PRODUCT_TITLE;
   const imageCount = group.images.length;
+  const altTextCount = group.altTexts.length;
+  const countText = [
+    ...(imageCount > 0 ? [`${imageCount} ${imageCount === 1 ? "image" : "images"}`] : []),
+    ...(altTextCount > 0 ? [`${altTextCount} ${altTextCount === 1 ? "alt text" : "alt texts"}`] : []),
+  ].join(" · ");
   const groupId = approvalGroupId(group.productId);
   const headingId = `${groupId}-heading`;
 
@@ -365,7 +430,7 @@ function ProductGroup({
           {title}
         </h2>
         <p className="typography-body-sm text-secondary dark:text-zinc-400">
-          {imageCount} {imageCount === 1 ? "image" : "images"}
+          {countText}
         </p>
         {/* Decorative line from Figma that fills the space between the count and the link. */}
         <span aria-hidden="true" className="hidden flex-1 border-t border-default sm:block dark:border-white/15" />
@@ -379,22 +444,22 @@ function ProductGroup({
         )}
       </div>
       <ul className="flex flex-col gap-4">
-        {group.images.map((image) => (
-          <li key={image.id}>{renderCard(image, group.productTitle)}</li>
+        {itemsOf(group).map((item) => (
+          <li key={item.key}>{renderCard(item, group.productTitle)}</li>
         ))}
       </ul>
     </section>
   );
 }
 
-/** One sentence about a bulk run, e.g. "2 images approved. 1 could not be approved." */
+/** One sentence about a bulk run, e.g. "2 approved. 1 could not be approved." Cards can be images or alt texts. */
 function summarize(kind: BulkKind, outcomes: BulkOutcome[]): string {
   const verb = kind === "approve" ? "approved" : "rejected";
   const done = outcomes.filter((outcome) => outcome === "done").length;
   const failed = outcomes.filter((outcome) => outcome === "failed").length;
   const skipped = outcomes.filter((outcome) => outcome === "skipped").length;
-  const parts = [`${done} ${done === 1 ? "image" : "images"} ${verb}.`];
-  if (failed > 0) parts.push(`${failed} could not be ${verb}; see the image${failed === 1 ? "" : "s"} below.`);
+  const parts = [`${done} ${verb}.`];
+  if (failed > 0) parts.push(`${failed} could not be ${verb}; see the card${failed === 1 ? "" : "s"} below.`);
   if (skipped > 0) parts.push(`${skipped} skipped, because ${skipped === 1 ? "its" : "their"} state does not allow it.`);
   return parts.join(" ");
 }

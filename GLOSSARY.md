@@ -51,5 +51,8 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Synkronisering** (`sync`) – når brugeren trykker "Sync with Instant", og appen tjekker billederne på de produkter, der er nye eller har ændrede billeder i Instant.
 *Undgå:* import, opdatering
 
-**Afventer godkendelse** (`awaitingApproval`, UI: "waiting for approval") – et genereret billede, som godkendelsessiden viser: en kladde, eller godkendt men endnu ikke i Instant (uploades nu, eller uploaden fejlede). Intet sendes til butikken eller feeds, før brugeren godkender.
+**Afventer godkendelse** (`awaitingApproval`, UI: "waiting for approval") – det, godkendelsessiden viser: et genereret billede, der er en kladde eller godkendt men endnu ikke i Instant (uploades nu, eller uploaden fejlede), og et alt-tekstforslag, der er en kladde. Intet sendes til butikken eller feeds, før brugeren godkender.
 *Undgå:* pending, ventende kladde (en kladde er kun én af tilstandene)
+
+**Alt-tekstforslag** (`altTextSuggestion`, UI: "alt text") – en alt-tekst, som Instants AI har foreslået til et af produktets billeder, og som venter på godkendelsessiden. Først når brugeren godkender den, gemmes den i Instant og nomineres til Review.
+*Undgå:* alt-tekstkladde, AI-alt-tekst (forslaget er ikke gemt i Instant, før det godkendes)
