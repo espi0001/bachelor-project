@@ -1,6 +1,6 @@
 /**
- * Writes images to Instant: uploads a file to the organization's media library, sets its alt text and image type,
- * attaches it to a product, moves it in the product's gallery, nominates it for the Review, and detaches it again.
+ * Writes images to Instant (upload, attach, move, detach, nominate for the Review, alt text and image type) and asks
+ * Instant's AI to suggest an image's alt text.
  */
 
 import "server-only";
@@ -94,6 +94,41 @@ export async function setMediaAltText(mediaId: string, locales: string[], text: 
       fields: locales.map((locale) => ({ field_id: fieldId, field_key: "alt", locale, value: text })),
     }),
   });
+}
+
+/** One alt text suggestion from Instant's AI, in one locale. */
+export type AltTextSuggestion = { locale: string; text: string };
+
+/**
+ * Asks Instant's AI to suggest the media's alt text. Saves nothing (tested 14/12): the text is written only when the
+ * user approves it, with setMediaAltText. Instant also generates a description, which the alt text is written from;
+ * it is left out here because nobody has reviewed it. Returns an empty array when Instant gives no alt text.
+ * Throws InstantNoSubscriptionError when the organization has no Instant plan, or InstantApiError for other refusals.
+ */
+export async function suggestMediaAltText(mediaId: string): Promise<AltTextSuggestion[]> {
+  const answer = await instantFetch<unknown>(`/pim/media/${mediaId}/ai-suggestions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ field_keys: ["alt"] }),
+  });
+  return altTextSuggestions(answer, mediaId);
+}
+
+/** Picks this media's alt text suggestions out of the ai-suggestions answer. Checks every value: it is Instant's data. */
+function altTextSuggestions(answer: unknown, mediaId: string): AltTextSuggestion[] {
+  const suggestions = isRecord(answer) && isRecord(answer.data) ? answer.data.suggestions : undefined;
+  if (!Array.isArray(suggestions)) return [];
+  return suggestions.flatMap((suggestion: unknown) => {
+    if (!isRecord(suggestion)) return [];
+    const { entity_id: entityId, field_key: fieldKey, locale, value } = suggestion;
+    if (entityId !== mediaId || fieldKey !== "alt") return [];
+    if (typeof locale !== "string" || locale === "" || typeof value !== "string" || value.trim() === "") return [];
+    return [{ locale, text: value.trim() }];
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

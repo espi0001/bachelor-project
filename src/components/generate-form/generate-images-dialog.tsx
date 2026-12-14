@@ -1,12 +1,12 @@
 'use client';
 /**
- * "Generate" button that opens a dialog in three steps: choose image types and their source images, generate them,
- * then approve or reject each one.
+ * "Generate image" button (or the "Improve images" menu) that opens a dialog in three steps: choose image types and
+ * their source images, generate them, then approve or reject each one.
  */
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
 import { useActivity } from "@/components/activity/activity-provider";
@@ -17,6 +17,7 @@ import {
   isSaved,
   GenerateStatus,
   StepList,
+  type DialogHandle,
   type DialogStatus,
 } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
@@ -42,6 +43,8 @@ export function GenerateImagesDialog({
   savedStyle,
   hasOwnDetails,
   disabledReason,
+  hasButton = true,
+  ref,
 }: {
   productId: string;
   productTitle: string;
@@ -55,6 +58,9 @@ export function GenerateImagesDialog({
   hasOwnDetails: boolean;
   /** When set, the button is disabled and this text explains why. */
   disabledReason?: string;
+  /** False when something else opens the dialog through `ref`, e.g. the "Improve images" menu. */
+  hasButton?: boolean;
+  ref?: Ref<DialogHandle>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   // The product page shows this dialog twice (header and the main image Fix dialog), so fixed ids would clash and
@@ -144,6 +150,8 @@ export function GenerateImagesDialog({
     }
     dialogRef.current?.showModal();
   }
+
+  useImperativeHandle(ref, () => ({ open }));
 
   function close() {
     // Allowed while generating: the loop in generate() keeps running as long as the page stays open.
@@ -251,20 +259,22 @@ export function GenerateImagesDialog({
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        {disabledReason && (
-          <p id={ids.disabledReason} className="typography-body-sm text-secondary">
-            {disabledReason}
-          </p>
-        )}
-        <Button
-          onClick={open}
-          disabled={Boolean(disabledReason)}
-          aria-describedby={disabledReason ? ids.disabledReason : undefined}
-        >
-          Generate
-        </Button>
-      </div>
+      {hasButton && (
+        <div className="flex items-center gap-3">
+          {disabledReason && (
+            <p id={ids.disabledReason} className="typography-body-sm text-secondary">
+              {disabledReason}
+            </p>
+          )}
+          <Button
+            onClick={open}
+            disabled={Boolean(disabledReason)}
+            aria-describedby={disabledReason ? ids.disabledReason : undefined}
+          >
+            Generate image
+          </Button>
+        </div>
+      )}
 
       <dialog
         ref={dialogRef}

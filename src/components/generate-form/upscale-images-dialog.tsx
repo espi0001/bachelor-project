@@ -1,13 +1,13 @@
 'use client';
 /**
- * "Upscale" button that opens a dialog in three steps: choose which of the product's images to upscale,
+ * "Upscale image" button (or the "Improve images" menu) that opens a dialog in three steps: choose which of the product's images to upscale,
  * upscale them, then approve or reject each one.
  */
 
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { generateImage, type GenerateImageResult } from "@/app/products/[id]/actions";
 import { useActivity } from "@/components/activity/activity-provider";
 import { ApprovalCard, type ApprovalChange } from "@/components/approval-card";
@@ -17,6 +17,7 @@ import {
   isSaved,
   GenerateStatus,
   StepList,
+  type DialogHandle,
   type DialogStatus,
 } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
@@ -54,6 +55,8 @@ export function UpscaleImagesDialog({
   productTitle,
   images,
   disabledReason,
+  hasButton = true,
+  ref,
 }: {
   productId: string;
   productTitle: string;
@@ -61,6 +64,9 @@ export function UpscaleImagesDialog({
   images: ProductImage[];
   /** When set, the button is disabled and this text explains why. */
   disabledReason?: string;
+  /** False when something else opens the dialog through `ref`, e.g. the "Improve images" menu. */
+  hasButton?: boolean;
+  ref?: Ref<DialogHandle>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
@@ -99,6 +105,8 @@ export function UpscaleImagesDialog({
     }
     dialogRef.current?.showModal();
   }
+
+  useImperativeHandle(ref, () => ({ open }));
 
   function close() {
     // Allowed while upscaling: the loop in generate() keeps running as long as the page stays open.
@@ -148,21 +156,23 @@ export function UpscaleImagesDialog({
 
   return (
     <>
-      <div className="flex items-center gap-3">
-        {disabledReason && (
-          <p id={`${baseId}-disabled-reason`} className="typography-body-sm text-secondary">
-            {disabledReason}
-          </p>
-        )}
-        <Button
-          variant="secondary"
-          onClick={open}
-          disabled={isDisabled}
-          aria-describedby={disabledReason ? `${baseId}-disabled-reason` : undefined}
-        >
-          Upscale
-        </Button>
-      </div>
+      {hasButton && (
+        <div className="flex items-center gap-3">
+          {disabledReason && (
+            <p id={`${baseId}-disabled-reason`} className="typography-body-sm text-secondary">
+              {disabledReason}
+            </p>
+          )}
+          <Button
+            variant="secondary"
+            onClick={open}
+            disabled={isDisabled}
+            aria-describedby={disabledReason ? `${baseId}-disabled-reason` : undefined}
+          >
+            Upscale image
+          </Button>
+        </div>
+      )}
 
       <dialog
         ref={dialogRef}

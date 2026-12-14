@@ -1,10 +1,11 @@
 'use client';
 /**
- * Fix for the "Clearly shows the product" requirement: a dialog to choose a new main image among the images that
- * show the product on its own, or, when there are none, the ways to get one.
+ * Fix for the "Clearly shows the product" requirement, opened from the "Improve images" menu: a dialog to choose a new
+ * main image among the images that show the product on its own, or, when there are none, the ways to get one.
  */
 
-import { useId, useRef, useState, type ComponentProps } from "react";
+import { useId, useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from "react";
+import type { DialogHandle } from "@/components/generate-form/dialog-parts";
 import { GenerateImagesDialog } from "@/components/generate-form/generate-images-dialog";
 import { Button } from "@/components/ui/button";
 import type { ProductImage } from "@/lib/product";
@@ -12,8 +13,8 @@ import { imageSizeLabel } from "./image-size-label";
 import { ProductImageFrame } from "./product-image-frame";
 import { useChooseMainImage } from "./use-choose-main-image";
 
-/** What the fix needs, without the button label. The page passes it to the callout by the main image. */
-export type MainImageFix = Omit<MainImageFixDialogProps, "triggerLabel">;
+/** What the fix needs. The page passes it to the "Improve images" menu, which opens the dialog through `ref`. */
+export type MainImageFix = Omit<MainImageFixDialogProps, "ref">;
 
 export type MainImageFixDialogProps = {
   /** Images that can be the main image, from mainImageCandidates. */
@@ -22,15 +23,15 @@ export type MainImageFixDialogProps = {
   untypedCount: number;
   /** The product's Generate dialog, shown when there are no candidates. Also gives the product id and title. */
   generateProps: ComponentProps<typeof GenerateImagesDialog>;
-  /** The label of the button that opens the dialog. */
-  triggerLabel: string;
+  /** How the "Improve images" menu opens the dialog. */
+  ref: Ref<DialogHandle>;
 };
 
 export function MainImageFixDialog({
   candidates,
   untypedCount,
   generateProps,
-  triggerLabel,
+  ref,
 }: MainImageFixDialogProps) {
   const { productId, productTitle, imageTypes } = generateProps;
   // useId, not fixed ids, so two dialogs on one page could never clash.
@@ -50,6 +51,8 @@ export function MainImageFixDialog({
     dialogRef.current?.showModal();
   }
 
+  useImperativeHandle(ref, () => ({ open }));
+
   function close() {
     dialogRef.current?.close();
   }
@@ -61,11 +64,6 @@ export function MainImageFixDialog({
 
   return (
     <>
-      <Button variant="secondary" onClick={open} aria-haspopup="dialog">
-        {/* Buttons do not wrap, but the callout can be narrower than the label. */}
-        <span className="min-w-0 whitespace-normal text-center">{triggerLabel}</span>
-      </Button>
-
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
