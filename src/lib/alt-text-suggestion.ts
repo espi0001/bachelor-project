@@ -15,6 +15,21 @@ export type AltTextDraftResult = { ok: true; draft: AltTextDraft } | { ok: false
 
 export const NO_SUBSCRIPTION_MESSAGE = "Your Instant plan doesn't include AI suggestions. Check your plan in Instant.";
 
+/**
+ * How long an Approve may run before its claim on the draft counts as dead, as a Postgres interval. Vercel stops a
+ * function after 300 seconds at most, so a claim older than this belongs to a request that no longer runs.
+ */
+export const ALT_TEXT_APPROVE_TIMEOUT = "5 minutes";
+
+/** SQL condition on `alt_text_suggestion`: no Approve is saving the row in Instant right now. */
+export function notBeingApproved() {
+  return sql`(alt_text_suggestion.approve_started_at IS NULL
+    OR alt_text_suggestion.approve_started_at < now() - ${ALT_TEXT_APPROVE_TIMEOUT}::interval)`;
+}
+
+/** Returned when Approve is saving the row right now, e.g. from another tab. */
+export const BEING_APPROVED_ERROR = "The alt text is being saved in Instant right now. Try again in a moment.";
+
 /** IDs are bigint, so only plain numbers are valid. */
 export function isSuggestionId(value: string): boolean {
   return /^\d+$/.test(value);
@@ -75,9 +90,11 @@ export async function createAltTextDraft(
                     locale = EXCLUDED.locale,
                     text = EXCLUDED.text,
                     created_at = now()
+      -- A draft that Approve is saving keeps the text the user approved.
+      WHERE ${notBeingApproved()}
       RETURNING id, text
     `;
-    return { ok: true, draft };
+    return draft ? { ok: true, draft } : { ok: false, error: BEING_APPROVED_ERROR };
   } catch (e) {
     console.error(`Saving the alt text suggestion for media ${mediaId} failed:`, e);
     return { ok: false, error: "Could not save the alt text suggestion. Try again." };
@@ -101,7 +118,7 @@ export async function replaceAltTextDraft(
     const [draft] = await sql<AltTextDraft[]>`
       UPDATE alt_text_suggestion
       SET locale = ${suggestion.locale}, text = ${suggestion.text}, created_at = now()
-      WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft'
+      WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft' AND ${notBeingApproved()}
       RETURNING id, text
     `;
     return draft ? { ok: true, draft } : { ok: false, error: STALE_SUGGESTION_ERROR };

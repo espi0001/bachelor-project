@@ -85,7 +85,13 @@ export function AltTextDialog({
     // Cards already in the dialog stay as they are, also while their action runs. Only images that are new, or whose
     // suggestion failed, are asked for. An image with a draft gets it back without asking Instant again.
     const shown = new Set(queue.map(({ image }) => image.id));
-    const next = [...queue, ...missing.filter(({ image }) => !shown.has(image.id))];
+    // Cards already shown get the image as the page has it now: a refresh brings fresh links (Instant's expire after
+    // 30 minutes) and the image's current place. Cards are keyed by id, so they keep their state.
+    const current = new Map(images.map((image, i) => [image.id, { image, label: imageRoleLabel(i, images.length) }]));
+    const next = [
+      ...queue.map((entry) => current.get(entry.image.id) ?? entry),
+      ...missing.filter(({ image }) => !shown.has(image.id)),
+    ];
     const toAsk = next.filter(({ image }) => {
       const row = rows[image.id];
       return !row || row.status === "error";

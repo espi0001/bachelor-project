@@ -12,7 +12,7 @@ import { IMAGE_TYPE_LABELS, isImageType } from "@/lib/image-types";
 import { toneOfVoiceLabel } from "@/lib/photoroom/lifestyle-styles";
 import { getInstantMediaUrl } from "@/lib/instant/images";
 import { InstantApiError } from "@/lib/instant/client";
-import { getInstantProductTitles, getProductImages } from "@/lib/instant/products";
+import { getInstantProductTitles, getProductImages, mapWithLimit } from "@/lib/instant/products";
 import { imageRoleLabel } from "@/components/image-role-label";
 import type { ProductImage } from "@/lib/product";
 import { productHref } from "@/lib/product-url";
@@ -92,13 +92,19 @@ type AltTextDraftRow = {
   text: string;
 };
 
-/** The product's images in Instant's order, or null if the product no longer exists. */
+/**
+ * The product's images in Instant's order, or null if the product no longer exists or Instant failed. A failure only
+ * costs the alt text cards their preview, so it does not stop the page from rendering.
+ */
 async function productImagesOrNull(productId: string): Promise<ProductImage[] | null> {
   try {
-    return await getProductImages(productId);
+    // The cards need only ids, links and order, so the image types are not looked up (no field-option requests).
+    return await getProductImages(productId, async () => null);
   } catch (e) {
-    if (e instanceof InstantApiError && e.status === 404) return null;
-    throw e;
+    if (!(e instanceof InstantApiError && e.status === 404)) {
+      console.error(`Reading the images of product ${productId} for its alt texts failed:`, e);
+    }
+    return null;
   }
 }
 
@@ -164,7 +170,8 @@ async function ApprovalContent() {
     createSignedSourceImageUrls(sourcePaths),
     // One request per source image. Fine for a list of drafts; a long list would need a bulk route from Instant.
     Promise.all(mediaIds.map(async (id) => [id, await getInstantMediaUrl(id)] as const)).then((pairs) => new Map(pairs)),
-    Promise.all(altTextProductIds.map(async (id) => [id, await productImagesOrNull(id)] as const)).then(
+    // A few at a time, like the product titles, so a long list does not hit Instant's rate limit.
+    mapWithLimit(altTextProductIds, 8, async (id) => [id, await productImagesOrNull(id)] as const).then(
       (pairs) => new Map(pairs),
     ),
   ]);
@@ -220,9 +227,10 @@ async function ApprovalContent() {
     groupOf(altText.instant_product_id).altTexts.push({
       id: altText.id,
       text: altText.text,
-      // An image no longer on the product shows "Preview unavailable", so the user can still reject its alt text.
+      // An image Instant did not give (removed, or the request failed) shows "Preview unavailable", so the user can
+      // still reject its alt text.
       imageUrl: gallery && index >= 0 ? gallery[index].url : null,
-      imageLabel: gallery && index >= 0 ? imageRoleLabel(index, gallery.length) : "Removed image",
+      imageLabel: gallery && index >= 0 ? imageRoleLabel(index, gallery.length) : "Image",
     });
   }
 
