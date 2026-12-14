@@ -146,23 +146,20 @@ async function OverviewContent() {
         isLastSyncUnfinished={latestSync !== null && latestSync.finishedAt === null}
       />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Total products" value={String(products.length)} detail="From Instant" />
+        <StatCard label="Total products" value={String(products.length)} />
         <StatCard
           label="Does not meet requirements"
           value={String(failing)}
-          detail="Fails an image requirement"
           status={failing > 0 ? "error" : undefined}
         />
         <StatCard
           label="Needs attention"
           value={String(attention)}
-          detail="Does not disapprove the product"
           status={attention > 0 ? "warning" : undefined}
         />
         <StatCard
           label="Awaiting approval"
           value={String(awaitingApproval)}
-          detail="Generated images on the Approval page"
         />
       </div>
       <SearchableProductTable

@@ -73,8 +73,10 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        {/* The filters sit at the right of the search field when there is room for both. */}
-        <div className="flex flex-col gap-3 xl:flex-row xl:justify-between">
+        {/* Search comes first on phones. When there is room for both, the filters sit at the left
+            and the search field at the right. row-reverse does this without moving search out of
+            first place in the HTML, so it stays first in the tab order. */}
+        <div className="flex flex-col gap-3 xl:flex-row-reverse xl:justify-between">
           {/* Full width on phones, 320px from sm up, so it does not stretch across the page. */}
           <SearchField
             id="product-search"

@@ -1,4 +1,4 @@
-/** The approval page in grey blocks while the images load: the search row and a product group with image cards. */
+/** The approval page in grey blocks while the images load: the search, the selection bar and a product group with image cards. */
 
 import { Card } from "@/components/ui/card";
 import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
@@ -9,9 +9,14 @@ const ACTION_COUNT = 3;
 export function ApprovalSkeleton() {
   return (
     <SkeletonGroup label="Loading images…" className="flex flex-col gap-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Search, then the selection bar with Select all and the two bulk buttons, as in ApprovalGroups. */}
+      <Skeleton className="h-11 w-full sm:w-80" />
+      <div className="-my-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
         <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-11 w-full sm:w-80" />
+        <div className="flex gap-3">
+          <Skeleton className="h-11 w-28 sm:w-44" />
+          <Skeleton className="h-11 w-28 sm:w-48" />
+        </div>
       </div>
 
       <div className="flex flex-col gap-4">
