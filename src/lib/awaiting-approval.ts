@@ -1,6 +1,6 @@
 /**
- * Which generated images the approval page lists, shared by that page and the overview's count,
- * so the two always agree.
+ * Which generated images the approval page lists, shared by that page and the counts on the overview and
+ * product page, so they always agree.
  */
 
 import "server-only";
@@ -20,6 +20,18 @@ export async function countAwaitingApproval(orgId: string): Promise<number> {
     SELECT count(*)::int AS count
     FROM generated_image gi
     WHERE gi.auth_org_id = ${orgId}
+      AND ${awaitingApprovalCondition()}
+  `;
+  return row.count;
+}
+
+/** How many images the approval page lists for one product of the organization `orgId`. */
+export async function countAwaitingApprovalForProduct(orgId: string, productId: string): Promise<number> {
+  const [row] = await sql<{ count: number }[]>`
+    SELECT count(*)::int AS count
+    FROM generated_image gi
+    WHERE gi.auth_org_id = ${orgId}
+      AND gi.instant_product_id = ${productId}
       AND ${awaitingApprovalCondition()}
   `;
   return row.count;

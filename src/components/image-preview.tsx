@@ -2,10 +2,14 @@
 /** Wraps a small image in a button that opens it enlarged in a dialog, for a closer look before approving. */
 
 import { useRef, type ReactNode } from "react";
-import Image from "next/image";
 import { CroppedImage } from "@/components/cropped-image";
 import { Button } from "@/components/ui/button";
 import type { CropArea } from "@/lib/source-image";
+
+const WHOLE_IMAGE: CropArea = { x: 0, y: 0, width: 1, height: 1 };
+// The box the image is fitted into. It leaves room for the close button outside the image (48px above it on phones,
+// diagonally out from its corner from sm up) and for the caption below it, so neither ends up off the screen.
+const IMAGE_BOX_CLASSES = "h-[calc(100dvh-9rem)] w-[calc(100vw-2rem)] sm:w-[calc(100vw-8rem)]";
 
 type ImagePreviewProps = {
   /** The small image shown on the page. It becomes the button's content. */
@@ -23,6 +27,19 @@ type ImagePreviewProps = {
 
 export function ImagePreview({ children, src, alt, unoptimized = false, crop, className }: ImagePreviewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // Outside the image, so it never covers it (a small image would be hidden behind it): on phones above its top right
+  // corner, in line with its right edge, since there is no room beside it; from sm up diagonally out from the corner.
+  // sm:bottom-auto, or top and bottom together would stretch the button. No hover fill: `!` because the secondary
+  // variant's own hover class would otherwise compete with this one, and Tailwind does not resolve that by class order.
+  const closeButton = (
+    <Button
+      variant="secondary"
+      icon="close"
+      aria-label="Close"
+      onClick={() => dialogRef.current?.close()}
+      className="absolute right-0 bottom-full mb-2 hover:bg-surface! sm:-top-12 sm:-right-12 sm:bottom-auto sm:mb-0"
+    />
+  );
 
   return (
     <>
@@ -46,47 +63,27 @@ export function ImagePreview({ children, src, alt, unoptimized = false, crop, cl
           if (e.target === e.currentTarget) dialogRef.current?.close();
         }}
         // max-h/max-w-none: the browser's own dialog styles keep a margin to the window edge.
-        // open:flex, not flex: a plain display class would override the browser hiding the closed dialog.
+        // open:flex, not flex: a plain display class would override the browser hiding the closed dialog. The caption
+        // sits inside the image's box with the close button, so both stay against the image whatever its proportions.
         // The backdrop is the same dark colour in light and dark mode, so grey images stand out.
-        className="h-dvh max-h-none w-screen max-w-none flex-col items-center justify-center gap-3 bg-transparent p-4 backdrop:bg-black/80 open:flex"
+        className="h-dvh max-h-none w-screen max-w-none items-center justify-center bg-transparent p-4 backdrop:bg-black/80 open:flex"
       >
-        <div className="flex w-full max-w-[90vw] justify-end">
-          {/* No hover fill on this button. `!` because the secondary variant's own hover class would otherwise compete
-              with this one, and Tailwind does not resolve that by class order. */}
-          <Button
-            variant="secondary"
-            icon="close"
-            aria-label="Close"
-            onClick={() => dialogRef.current?.close()}
-            className="hover:bg-surface!"
-          />
-        </div>
-        {/* Full size, unlike the small image: sizes="90vw" makes the optimizer send a large enough file. Lazy by
-            default, so nothing extra loads until the dialog is opened. */}
-        {crop ? (
-          // A fixed box the cropped area is fitted into, since its size is only known once the image has loaded. The
-          // box lets clicks through, so a click on the empty space around the image still reaches the dialog and
-          // closes it; only the image itself catches them.
-          <CroppedImage
-            src={src}
-            alt={alt}
-            crop={crop}
-            displaySize={1600}
-            unoptimized={unoptimized}
-            className="pointer-events-none h-[80dvh] w-[90vw] *:pointer-events-auto *:rounded-md"
-          />
-        ) : (
-          <Image
-            src={src}
-            alt={alt}
-            width={1600}
-            height={1600}
-            sizes="90vw"
-            unoptimized={unoptimized}
-            className="h-auto max-h-[80dvh] w-auto max-w-[90vw] rounded-md object-contain"
-          />
-        )}
-        <p className="typography-body-sm text-white">{alt}</p>
+        {/* Always the cropped-image box, a whole image as a crop of all of it: the shown area is then fitted to the box
+            from its proportions, not from the file's own size, so it is as large as fits on every screen, and the
+            close button has the area's exact edges to sit against. The box lets clicks through, so a click on the
+            empty space around the image still reaches the dialog and closes it; only the image itself catches them.
+            Lazy by default, so nothing extra loads until the dialog is opened. */}
+        <CroppedImage
+          src={src}
+          alt={alt}
+          crop={crop ?? WHOLE_IMAGE}
+          displaySize={1600}
+          unoptimized={unoptimized}
+          className={`pointer-events-none *:pointer-events-auto *:rounded-md ${IMAGE_BOX_CLASSES}`}
+        >
+          {closeButton}
+          <p className="absolute inset-x-0 top-full mt-3 text-center typography-body-sm text-white">{alt}</p>
+        </CroppedImage>
       </dialog>
     </>
   );
