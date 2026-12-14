@@ -13,20 +13,23 @@ export function LifestyleStyleRadios({
   name,
   value,
   onChange,
+  disabled = false,
 }: {
   /** The radio group's name, and the field name when the list is in a form. */
   name: string;
   value: LifestyleStyle | "";
   onChange: (value: LifestyleStyle | "") => void;
+  /** Locks every option, e.g. while the choice is being saved. */
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset disabled={disabled} className="flex flex-col gap-2">
       <legend className="typography-label text-primary dark:text-zinc-100">Style</legend>
       <div className="grid gap-2 sm:grid-cols-2">
         {STYLE_OPTIONS.map((option) => (
           <label
             key={option.value || "none"}
-            className="flex cursor-pointer gap-3 rounded-lg border border-default bg-surface p-3 hover:bg-subtle has-checked:border-instant-blue has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-instant-blue dark:border-white/15 dark:bg-zinc-950 dark:hover:bg-white/5 dark:has-checked:border-blue-400 dark:has-focus-visible:outline-blue-400"
+            className="flex cursor-pointer gap-3 rounded-lg border border-default bg-surface p-3 hover:bg-subtle has-checked:border-instant-blue has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-instant-blue dark:border-white/15 dark:bg-zinc-950 dark:hover:bg-white/5 dark:has-checked:border-blue-400 dark:has-focus-visible:outline-blue-400 has-disabled:cursor-not-allowed has-disabled:opacity-60 has-disabled:hover:bg-surface dark:has-disabled:hover:bg-zinc-950"
           >
             <input
               type="radio"

@@ -86,7 +86,7 @@ export function ToneOfVoicePicker({
       bottom={
         <div className="flex flex-col gap-3">
           <label className="flex cursor-pointer items-center gap-3 typography-body-sm text-primary">
-            <Checkbox checked={saveForOrganization} onCheckedChange={setSaveForOrganization} />
+            <Checkbox checked={saveForOrganization} onCheckedChange={setSaveForOrganization} disabled={isSaving} />
             Also save for my organization, so every member and every later image uses it
           </label>
           {error && <ErrorMessage>{error}</ErrorMessage>}
@@ -103,7 +103,8 @@ export function ToneOfVoicePicker({
         </div>
       }
     >
-      <LifestyleStyleRadios name={radioName} value={style} onChange={setStyle} />
+      {/* Locked while saving: use() already sent the style, so a change now would be dropped when the picker closes. */}
+      <LifestyleStyleRadios name={radioName} value={style} onChange={setStyle} disabled={isSaving} />
     </DialogStep>
   );
 }

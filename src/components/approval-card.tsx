@@ -307,7 +307,7 @@ export function ApprovalCard({
           <Heading className="typography-heading-section text-primary dark:text-zinc-100">{typeLabel}</Heading>
           {shownToneOfVoice && (
             <p className="typography-caption-sm text-secondary dark:text-zinc-400">
-              Tone of voice: {shownToneOfVoice}
+              Visual tone of voice: {shownToneOfVoice}
             </p>
           )}
           {showProductTitle && (
