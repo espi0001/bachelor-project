@@ -18,10 +18,9 @@ export function ProductThumbnail({ product, alt }: ProductThumbnailProps) {
       alt={alt ?? thumbnail.altText ?? product.title}
       width={100}
       height={100}
-      // Twice the shown width (100px): object-cover crops wide images to the square, so the
-      // shown width alone would be scaled up and blurry.
-      sizes="200px"
-      className="size-25 shrink-0 rounded-md border border-black/10 object-cover dark:border-white/15"
+      // object-contain fits the whole image inside the square, so it is never wider than 100px.
+      sizes="100px"
+      className="size-25 shrink-0 rounded-md border border-black/10 object-contain dark:border-white/15"
     />
   ) : (
     // No images yet: grey placeholder, as in the design.

@@ -35,8 +35,8 @@ export function OverviewSkeleton() {
       </div>
 
       {/* Search and filters sit above the list, as in SearchableProductTable. */}
-      <div className="flex flex-col gap-3 xl:flex-row">
-        <Skeleton className="h-11 w-full xl:flex-1" />
+      <div className="flex flex-col gap-3 xl:flex-row xl:justify-between">
+        <Skeleton className="h-11 w-full shrink-0 sm:w-80" />
         <div className="flex flex-col gap-3 sm:flex-row">
           {Array.from({ length: FILTER_COUNT }, (_, i) => (
             <Skeleton key={i} className="h-11 w-full sm:w-36" />
