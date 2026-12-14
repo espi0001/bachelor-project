@@ -17,6 +17,7 @@ import { getInstantProduct, getProductImages } from "@/lib/instant/products";
 import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
+import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import {
   isSourceImageChoice,
   isSourceImageContentType,
@@ -111,17 +112,28 @@ export async function createSourceImageUpload(
  * Instant, an upload must be in this org's folder for this product), because anything sent from the browser can be
  * changed. With a crop, only that part of the source is sent to Photoroom. Upscale only takes a whole product image
  * that upscalePlan allows.
+ * `lifestyleStyleFromBrowser` is a style the user picked for this run only: a style id, or "" for no style. Left out,
+ * the organization's saved style is used. Its own details always come from the saved settings.
  */
 export async function generateImage(
   productIdFromBrowser: string,
   type: ImageType,
   sourceFromBrowser: SourceImageChoice,
+  lifestyleStyleFromBrowser?: string,
 ): Promise<GenerateImageResult> {
   // 1. Validate input from the browser.
   if (!isImageType(type)) return { ok: false, error: "Unknown image type." };
   const productId = String(productIdFromBrowser);
   if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
   if (!isSourceImageChoice(sourceFromBrowser)) return { ok: false, error: "Source image not found." };
+  // The browser can send any value, so only a known style id or "" (no style) is accepted.
+  if (
+    lifestyleStyleFromBrowser !== undefined &&
+    lifestyleStyleFromBrowser !== "" &&
+    !isLifestyleStyle(lifestyleStyleFromBrowser)
+  ) {
+    return { ok: false, error: "Choose one of the styles." };
+  }
 
   let path: string;
   let size: GeneratedImageSize;
@@ -179,7 +191,8 @@ export async function generateImage(
       type,
       folder,
       categoryId: product.categoryId,
-      lifestyleStyle: settings.lifestyleStyle,
+      lifestyleStyle:
+        lifestyleStyleFromBrowser === undefined ? settings.lifestyleStyle : lifestyleStyleFromBrowser || null,
       visualToneOfVoice: settings.visualToneOfVoice,
       sourceSize,
     }));

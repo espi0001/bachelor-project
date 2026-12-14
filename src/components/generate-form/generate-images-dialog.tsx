@@ -21,11 +21,14 @@ import {
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { ImageTypeOption } from "@/components/generate-form/image-type-option";
 import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
+import { ToneOfVoiceCard } from "@/components/generate-form/tone-of-voice-card";
+import { ToneOfVoicePicker } from "@/components/generate-form/tone-of-voice-picker";
 import { withCropNote } from "@/lib/source-image";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPES, IMAGE_TYPE_LABELS, type ImageType } from "@/lib/image-types";
+import type { LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import type { ProductImage } from "@/lib/product";
 
 type Result = GenerateImageResult & { type: ImageType };
@@ -35,7 +38,8 @@ export function GenerateImagesDialog({
   productTitle,
   imageTypes,
   sourceImages,
-  lifestyleHint,
+  savedStyle,
+  hasOwnDetails,
   disabledReason,
 }: {
   productId: string;
@@ -44,8 +48,10 @@ export function GenerateImagesDialog({
   imageTypes: readonly ImageType[];
   /** The product's images, which the user can choose a source from. May be empty: then only upload works. */
   sourceImages: ProductImage[];
-  /** Shown under the Lifestyle type: which visual tone of voice the image will use. */
-  lifestyleHint: string;
+  /** The lifestyle style saved in Settings, or null for none. Lifestyle images use it unless the user picks another. */
+  savedStyle: LifestyleStyle | null;
+  /** Whether the organization wrote its own details in Settings. Shown with the style; always used. */
+  hasOwnDetails: boolean;
   /** When set, the button is disabled and this text explains why. */
   disabledReason?: string;
 }) {
@@ -77,6 +83,14 @@ export function GenerateImagesDialog({
   // While set, the source picker replaces the list of image types. One state, so leaving the picker always also
   // leaves the crop view.
   const [picker, setPicker] = useState<{ type: ImageType; isAdjusting: boolean } | null>(null);
+  // The organization's style as this dialog knows it: from the page, or what the user just saved from the picker
+  // (the page's data catches up after router.refresh()).
+  const [organizationStyle, setOrganizationStyle] = useState<LifestyleStyle | "">(savedStyle ?? "");
+  // The style Lifestyle images use in this run. Differs from organizationStyle when picked for these images only.
+  const [style, setStyle] = useState<LifestyleStyle | "">(savedStyle ?? "");
+  // While true, the style picker replaces the list of image types.
+  const [isChoosingStyle, setIsChoosingStyle] = useState(false);
+  const toneOfVoiceButtonRef = useRef<HTMLButtonElement>(null);
   // The types being generated, fixed when Generate is clicked. Results arrive in the same order.
   const [queue, setQueue] = useState<ImageType[]>([]);
   const [results, setResults] = useState<Result[]>([]);
@@ -105,12 +119,16 @@ export function GenerateImagesDialog({
 
   function open() {
     setPicker(null);
+    setIsChoosingStyle(false);
     // Closing the dialog does not stop generating, so reopening it during a run shows that run's progress.
     // Otherwise start fresh. Images from earlier runs are saved and wait on /approval.
     if (!generating) {
       setStatus("choosing");
       setResults([]);
       setChanges({});
+      // A style picked for one run only does not carry over to the next.
+      setOrganizationStyle(savedStyle ?? "");
+      setStyle(savedStyle ?? "");
     }
     dialogRef.current?.showModal();
   }
@@ -144,6 +162,26 @@ export function GenerateImagesDialog({
     if (isAdjusting) titleRef.current?.focus();
   }
 
+  function openStylePicker() {
+    // flushSync renders the picker first, so focus can move to its title (see openPicker).
+    flushSync(() => setIsChoosingStyle(true));
+    titleRef.current?.focus();
+  }
+
+  /** Leaves the style picker. With a style, Lifestyle images use it; without one (Back), nothing changes. */
+  function closeStylePicker(chosen?: { style: LifestyleStyle | ""; savedForOrganization: boolean }) {
+    flushSync(() => {
+      if (chosen) {
+        setStyle(chosen.style);
+        if (chosen.savedForOrganization) setOrganizationStyle(chosen.style);
+      }
+      setIsChoosingStyle(false);
+    });
+    toneOfVoiceButtonRef.current?.focus();
+    // The page behind the dialog shows the saved style, so reload its data.
+    if (chosen?.savedForOrganization) router.refresh();
+  }
+
   function toggle(type: ImageType, checked: boolean) {
     setSelectedTypes((current) => (checked ? [...current, type] : current.filter((t) => t !== type)));
   }
@@ -172,6 +210,9 @@ export function GenerateImagesDialog({
             source.kind === "upload"
               ? { kind: "upload", path: source.path, crop: source.crop }
               : { kind: "product-image", imageId: source.imageId, crop: source.crop },
+            // Only a style picked for this run is sent. Otherwise the server reads Settings, so a change made there
+            // since the page loaded still applies.
+            type === "lifestyleImage" && style !== organizationStyle ? style : undefined,
           );
         } catch {
           // The call itself failed (e.g. lost connection or the app was redeployed). Record it and carry on.
@@ -211,6 +252,7 @@ export function GenerateImagesDialog({
         // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
         onClose={() => {
           setPicker(null);
+          setIsChoosingStyle(false);
           if (Object.values(changes).includes("uploaded")) router.refresh();
         }}
         className={DIALOG_CLASS_NAME}
@@ -228,7 +270,9 @@ export function GenerateImagesDialog({
               ? picker.isAdjusting
                 ? "Adjust reference area"
                 : "Choose source image"
-              : `Generate images for ${productTitle}`}
+              : isChoosingStyle
+                ? "Choose visual tone of voice"
+                : `Generate images for ${productTitle}`}
           </h2>
           <Button variant="tertiary" leadingIcon="close" onClick={close}>
             Close
@@ -250,7 +294,16 @@ export function GenerateImagesDialog({
           />
         )}
 
-        {status === "choosing" && !picker && (
+        {status === "choosing" && isChoosingStyle && (
+          <ToneOfVoicePicker
+            current={style}
+            hasOwnDetails={hasOwnDetails}
+            onUse={(chosen, savedForOrganization) => closeStylePicker({ style: chosen, savedForOrganization })}
+            onBack={() => closeStylePicker()}
+          />
+        )}
+
+        {status === "choosing" && !picker && !isChoosingStyle && (
           <DialogStep
             top={
               <>
@@ -306,7 +359,6 @@ export function GenerateImagesDialog({
                 <ImageTypeOption
                   key={type}
                   label={IMAGE_TYPE_LABELS[type]}
-                  hint={type === "lifestyleImage" ? lifestyleHint : undefined}
                   checked={selected.includes(type)}
                   onCheckedChange={(checked) => toggle(type, checked)}
                   source={previewOf(sources[type])}
@@ -314,7 +366,17 @@ export function GenerateImagesDialog({
                   changeButtonRef={(button) => {
                     changeButtonRefs.current[type] = button;
                   }}
-                />
+                >
+                  {type === "lifestyleImage" && (
+                    <ToneOfVoiceCard
+                      style={style}
+                      hasOwnDetails={hasOwnDetails}
+                      isOnlyThisRun={style !== organizationStyle}
+                      onChange={openStylePicker}
+                      changeButtonRef={toneOfVoiceButtonRef}
+                    />
+                  )}
+                </ImageTypeOption>
               ))}
             </div>
           </DialogStep>
