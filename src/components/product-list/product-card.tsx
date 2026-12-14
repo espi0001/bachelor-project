@@ -67,11 +67,11 @@ export function ProductCard({ product, issues, checkNeed, imageCount = product.i
               <p className="typography-body-sm text-secondary dark:text-zinc-400">{IMAGES_CHANGED_NOTE}</p>
             )}
           </div>
-          {/* Google is the only channel, so the Meta badge in Figma is left out. */}
+          {/* Google is the only channel, so the badge does not name it and the Meta badge in Figma is left out. */}
           <div className="rows:hidden">
             {/* Badge text does not wrap by default, but a long status must not run past the card on a 320px screen. */}
             <Badge variant={status.variant}>
-              <span className="whitespace-normal">Google · {status.label}</span>
+              <span className="whitespace-normal">{status.label}</span>
             </Badge>
           </div>
         </div>
