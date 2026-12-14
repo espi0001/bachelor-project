@@ -1,10 +1,10 @@
 'use client';
 /**
- * The approval page's content (Figma "Approval", 546:2299): the header with Approve selected and Reject selected,
- * a search on the product name, and the waiting images grouped by product, each with a checkbox.
+ * The approval page's content (Figma "Approval", 546:2299): header with bulk Approve and Reject, a product search and
+ * the waiting images grouped by product, each with a checkbox. Scrolls to the product group named in the URL's hash.
  */
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ApprovalCard,
@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/page-header";
 import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { approvalGroupId } from "@/lib/approval-url";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import type { CropArea } from "@/lib/source-image";
 
@@ -75,6 +76,14 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   const [bulkSummary, setBulkSummary] = useState("");
   // Each card's handle, so Approve selected and Reject selected can run the card's own action.
   const cardHandles = useRef(new Map<string, ApprovalCardHandle>());
+
+  // The groups stream in after the page's skeleton, so the browser's own jump to the #hash can come before the group
+  // exists. Scroll once they are here. A hash that matches no group (e.g. its images were approved) does nothing.
+  useEffect(() => {
+    // Not decoded: group ids are "group-{uuid}" and need no decoding, and decoding a malformed hash like "#%" throws.
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, []);
 
   // Spaces around the text are ignored, so a field with only spaces shows every product.
   const searchText = search.trim();
@@ -280,10 +289,16 @@ function ProductGroup({
 }) {
   const title = group.productTitle ?? DELETED_PRODUCT_TITLE;
   const imageCount = group.images.length;
-  const headingId = `group-${group.productId}`;
+  const groupId = approvalGroupId(group.productId);
+  const headingId = `${groupId}-heading`;
 
   return (
-    <section aria-labelledby={headingId} hidden={hidden} className="flex flex-col gap-4">
+    <section
+      id={groupId}
+      aria-labelledby={headingId}
+      hidden={hidden}
+      className="flex scroll-mt-6 flex-col gap-4"
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Checkbox {...groupCheckbox} aria-label={`Select all images of ${title}`} />
         <h2 id={headingId} className="typography-heading-section text-primary dark:text-zinc-100">

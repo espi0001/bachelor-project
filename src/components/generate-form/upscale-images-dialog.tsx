@@ -14,6 +14,7 @@ import { ApprovalCard, type ApprovalChange } from "@/components/approval-card";
 import {
   DIALOG_CLASS_NAME,
   estimateTimeLeft,
+  isSaved,
   GenerateStatus,
   StepList,
   type DialogStatus,
@@ -120,6 +121,8 @@ export function UpscaleImagesDialog({
     const finishers = toUpscale.map((image) =>
       start({ kind: "upscaled", typeLabel: upscaleLabel(images, image.id), productTitle }),
     );
+    // Whether this run saved an image, which then waits on /approval and counts in the product page's approval banner.
+    let hasNewImage = false;
     try {
       // One call per image, so the progress bar can count real progress.
       for (const [i, image] of toUpscale.entries()) {
@@ -132,11 +135,14 @@ export function UpscaleImagesDialog({
         }
         setResults((current) => [...current, { ...result, sourceId: image.id }]);
         finishers[i](result.ok);
+        if (isSaved(result)) hasNewImage = true;
         setTimeLeft(estimateTimeLeft(Date.now() - startedAt, i + 1, toUpscale.length));
       }
     } finally {
       // Always move on, so Close and Escape work again. Otherwise the user is stuck in the dialog.
       setStatus("approving");
+      // Closed during the run: onClose refreshed too early to see the last images, so refresh now.
+      if (hasNewImage && !dialogRef.current?.open) router.refresh();
     }
   }
 
@@ -161,9 +167,10 @@ export function UpscaleImagesDialog({
       <dialog
         ref={dialogRef}
         aria-labelledby={`${baseId}-title`}
-        // After an upload, the product page behind the dialog reloads its data, so the new image shows in its gallery.
+        // After a run, the product page behind the dialog reloads its data: an uploaded image shows in its gallery, and
+        // the approval banner counts drafts and rejections.
         onClose={() => {
-          if (Object.values(changes).includes("uploaded")) router.refresh();
+          if (results.some(isSaved) || Object.keys(changes).length > 0) router.refresh();
         }}
         className={DIALOG_CLASS_NAME}
       >
@@ -341,7 +348,11 @@ export function UpscaleImagesDialog({
                         imageId={result.imageId}
                         // A new image is always a draft. The card tracks a failed upload itself from here on.
                         uploadFailed={false}
-                        onChange={(next) => setChanges((current) => ({ ...current, [result.imageId]: next }))}
+                        onChange={(next) => {
+                          setChanges((current) => ({ ...current, [result.imageId]: next }));
+                          // Finished after the dialog was closed (e.g. an upload): onClose refreshed too early for it.
+                          if (!dialogRef.current?.open) router.refresh();
+                        }}
                         typeLabel={typeLabel}
                         isUpscale
                         headingLevel="h3"

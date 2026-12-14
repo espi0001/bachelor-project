@@ -50,3 +50,6 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 
 **Synkronisering** (`sync`) – når brugeren trykker "Sync with Instant", og appen tjekker billederne på de produkter, der er nye eller har ændrede billeder i Instant.
 *Undgå:* import, opdatering
+
+**Afventer godkendelse** (`awaitingApproval`, UI: "waiting for approval") – et genereret billede, som godkendelsessiden viser: en kladde, eller godkendt men endnu ikke i Instant (uploades nu, eller uploaden fejlede). Intet sendes til butikken eller feeds, før brugeren godkender.
+*Undgå:* pending, ventende kladde (en kladde er kun én af tilstandene)
