@@ -53,13 +53,14 @@ export function CroppedImage({
   return (
     // A size container, so the window below can be as large as fits both the box's width and height.
     <div className={`flex items-center justify-center ${className ?? ""}`} style={{ containerType: "size" }}>
-      {/* The window has the cropped area's proportions. Hidden until those are known, so it does not jump. Only its
-          inner layer clips the image, so children can reach outside the window. */}
+      {/* The window has the cropped area's proportions. Only its inner layer clips the image, so children can reach
+          outside the window. Only the image is hidden until the proportions are known, so it does not jump; children
+          stay visible meanwhile, and also if the image never loads (e.g. an expired link). */}
       <div
-        className={`relative ${imageRatio ? "" : "invisible"}`}
+        className="relative"
         style={{ width: `min(100cqw, 100cqh * ${cropRatio})`, aspectRatio: cropRatio }}
       >
-        <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
+        <div className={`absolute inset-0 overflow-hidden rounded-[inherit] ${imageRatio ? "" : "invisible"}`}>
           {/* The whole image, scaled and moved so only the cropped area falls inside the window. */}
           <Image
             src={src}

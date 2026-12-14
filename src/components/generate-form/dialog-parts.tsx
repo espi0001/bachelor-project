@@ -1,8 +1,9 @@
 /**
  * Parts shared by the generate and upscale dialogs: the dialog's styling, the step list, the status of one image while
- * generating or upscaling, and the time-left estimate.
+ * generating or upscaling, the time-left estimate, and whether a result saved a draft.
  */
 
+import type { GenerateImageResult } from "@/app/products/[id]/actions";
 import { Badge } from "@/components/ui/badge";
 
 export type DialogStatus = "choosing" | "generating" | "approving";
@@ -72,6 +73,11 @@ export function GenerateStatus({
   if (result) return <Badge variant="error">Failed</Badge>;
   if (isCurrent) return <Badge variant="warning">{IN_PROGRESS_LABELS[kind]}</Badge>;
   return <span className="typography-body-sm text-secondary">In queue</span>;
+}
+
+/** Whether the result saved a draft, which then waits on /approval, even if its preview link failed. */
+export function isSaved(result: GenerateImageResult): boolean {
+  return result.ok || result.saved === true;
 }
 
 /** Guesses the time left from the average time per image so far. Null when nothing is left. */
