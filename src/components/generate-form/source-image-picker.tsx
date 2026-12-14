@@ -1,7 +1,7 @@
 'use client';
 /**
  * The "Choose source image" view in the generate dialog: picks which of the product's images, or which image
- * uploaded from the user's device, a type is generated from, and which part of it the AI uses (see CropEditor).
+ * uploaded from the user's device, a type is generated from, and which part of it the AI focuses on (see CropEditor).
  */
 
 import Image from "next/image";
@@ -10,18 +10,19 @@ import { createSourceImageUpload } from "@/app/products/[id]/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { CroppedImage } from "@/components/cropped-image";
 import { CropEditor } from "@/components/generate-form/crop-editor";
+import { FocusFrame } from "@/components/generate-form/focus-frame";
+import { SourceThumbnail } from "@/components/generate-form/source-thumbnail";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import type { ProductImage } from "@/lib/product";
 import {
   areaStyle,
-  containBox,
   type CropArea,
+  imageBoxInSquare,
   isSourceImageContentType,
   SOURCE_IMAGE_EXTENSIONS,
   SOURCE_IMAGE_MAX_BYTES,
-  withCropNote,
+  withFocusNote,
 } from "@/lib/source-image";
 
 /** What the file row shows about a file from the device. */
@@ -108,7 +109,7 @@ export function SourceImagePicker({
     current?.crop ? { [sourceKey(current)]: current.crop } : {},
   );
   const [isDragging, setIsDragging] = useState(false);
-  // The Adjust buttons, so focus can go back to the right one when the user leaves the crop view.
+  // The "Set focus" buttons, so focus can go back to the right one when the user leaves the crop view.
   const adjustProductImageRef = useRef<HTMLButtonElement>(null);
   const adjustUploadRef = useRef<HTMLButtonElement>(null);
   const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
@@ -142,7 +143,7 @@ export function SourceImagePicker({
         ? "Uploading …"
         : "Upload an image first."
     : choice
-      ? withCropNote("1 image selected", choice.crop)
+      ? withFocusNote("1 image selected", choice.crop)
       : "This product has no images.";
 
   /**
@@ -301,8 +302,8 @@ export function SourceImagePicker({
         !isUploadTab && (
           <p className="rounded-lg bg-subtle p-4 typography-body-sm text-secondary">
             {choice?.crop
-              ? "The AI only uses the area inside the frame. Click “Adjust” to change it. The original image is not changed."
-              : "Tip: click “Adjust” on the image to choose which part the AI should use as reference, e.g. only the product."}
+              ? "The AI only looks at the area inside the dashed frame when it makes the new image. Your product image is not cropped or changed. Click “Set focus” to change the area."
+              : "Tip: click “Set focus” to choose which part of the image the AI looks at, e.g. only the product. Your product image is not cropped or changed."}
           </p>
         )
       }
@@ -347,8 +348,7 @@ export function SourceImagePicker({
                 const isSelected = image.id === pendingId;
                 const name = image.altText || `Product image ${i + 1}`;
                 const crop = isSelected ? crops[sourceKey({ kind: "product-image", imageId: image.id })] : undefined;
-                const usedArea =
-                  crop && image.width && image.height ? usedAreaStyle(crop, image.width / image.height) : null;
+                const imageBox = crop && image.width && image.height ? imageBoxInSquare(image.width / image.height) : null;
                 return (
                   // 3 images fill the row, and 4 from md (768 px), so each stays large enough to see clearly.
                   // More scroll sideways. 2rem and 3rem are the gaps between them (gap-4).
@@ -356,8 +356,8 @@ export function SourceImagePicker({
                     key={image.id}
                     className="w-[calc((100%-2rem)/3)] shrink-0 snap-start md:w-[calc((100%-3rem)/4)]"
                   >
-                    {/* The square image, which the badge, the used area and Adjust are placed on. */}
-                    {/* A container, so Adjust can drop its text when the tile is small (see below). */}
+                    {/* The square image, which the badge, the focus frame and "Set focus" are placed on. */}
+                    {/* A container, so "Set focus" can drop its text when the tile is small (see below). */}
                     <div className="@container relative">
                       <button
                         type="button"
@@ -374,27 +374,30 @@ export function SourceImagePicker({
                           className="aspect-square w-full rounded-lg border-2 border-transparent bg-subtle object-contain group-aria-pressed:border-instant-blue dark:group-aria-pressed:border-blue-400"
                         />
                       </button>
-                      {/* Hidden from screen readers: the footer and the tip say the image is cropped. */}
-                      {crop && (
-                        <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5">
-                          <Badge variant="info">Cropped</Badge>
+                      {/* A box over exactly the image, inside the 2 px border, so the darkening does not cover the
+                          empty parts of the tile or the selected border. Before the badge, so it does not darken it. */}
+                      {crop && imageBox && (
+                        <span className="pointer-events-none absolute inset-0.5 rounded-md">
+                          <span className="absolute rounded-[inherit]" style={areaStyle(imageBox)}>
+                            <FocusFrame area={crop} />
+                          </span>
                         </span>
                       )}
-                      {usedArea && (
-                        <span
-                          aria-hidden="true"
-                          className="pointer-events-none absolute rounded-sm border-[1.5px] border-dashed border-instant-blue dark:border-blue-400"
-                          style={usedArea}
-                        />
+                      {/* Hidden from screen readers: the footer and the tip say a focus area is set. */}
+                      {crop && (
+                        <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1.5">
+                          <Badge variant="info">Focus set</Badge>
+                        </span>
                       )}
                       {/* Next to the image's button, not inside it: a button cannot hold another. Only on the chosen image. */}
                       {isSelected && (
                         <Button
                           ref={adjustProductImageRef}
                           variant="secondary"
-                          leadingIcon="crop"
+                          leadingIcon="focus"
                           onClick={() => onAdjustingChange(true)}
-                          aria-label={`Adjust the area of ${name} the AI uses`}
+                          // Starts with the visible text, so speech input users can say "Set focus" (WCAG 2.5.3).
+                          aria-label={`Set focus for ${name}`}
                           // The secondary hover fill (bg-subtle) is see-through, so over a photo the button would turn
                           // transparent. zinc-100 is the same grey but solid. `!` because the variant's own hover class
                           // would otherwise compete, as in image-preview.tsx.
@@ -408,7 +411,7 @@ export function SourceImagePicker({
                             "@[12rem]:size-auto @[12rem]:px-3.75! @[12rem]:[&_svg]:size-4.5 @[12rem]:after:hidden",
                           ].join(" ")}
                         >
-                          <span className="hidden @[12rem]:inline">Adjust</span>
+                          <span className="hidden @[12rem]:inline">Set focus</span>
                         </Button>
                       )}
                     </div>
@@ -477,20 +480,15 @@ export function SourceImagePicker({
         {upload.status !== "empty" && (
           <div className="mt-4">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-default p-3">
-              {/* unoptimized: a blob: link only exists in this browser, so the image optimizer cannot fetch it.
-                  A cropped upload shows only the cropped area, like a cropped product image's tile. */}
-              {upload.file.previewUrl ? (
-                <CroppedImage
-                  src={upload.file.previewUrl}
-                  alt=""
-                  crop={uploadCrop}
-                  displaySize={56}
-                  unoptimized
-                  className="size-14 shrink-0 rounded-md bg-subtle"
-                />
-              ) : (
-                <div aria-hidden="true" className="size-14 shrink-0 rounded-md bg-subtle" />
-              )}
+              {/* The same thumbnail as in the dialog's summary: the whole image, darkened around the focus area. */}
+              <SourceThumbnail
+                source={
+                  upload.file.previewUrl
+                    ? { url: upload.file.previewUrl, label: upload.file.name, isLocal: true, crop: uploadCrop }
+                    : null
+                }
+                className="size-14 sm:size-17.5"
+              />
               {/* min-w-0 lets a long file name be cut off with "…" instead of pushing the row wider. */}
               <div className="min-w-0 flex-1 basis-32">
                 <p className="truncate typography-label text-primary" title={upload.file.name}>
@@ -502,7 +500,7 @@ export function SourceImagePicker({
                   </p>
                 )}
               </div>
-              {uploadCrop && <Badge variant="info">Cropped</Badge>}
+              {uploadCrop && <Badge variant="info">Focus set</Badge>}
               {/* Announced when the upload finishes or fails. */}
               <span aria-live="polite">
                 {upload.status === "uploading" ? (
@@ -518,11 +516,12 @@ export function SourceImagePicker({
                   ref={adjustUploadRef}
                   type="button"
                   onClick={() => onAdjustingChange(true)}
-                  aria-label={`Adjust the area of ${upload.file.name} the AI uses`}
+                  // Starts with the visible text, so speech input users can say "Set focus" (WCAG 2.5.3).
+                  aria-label={`Set focus for ${upload.file.name}`}
                   className="flex items-center gap-1.5 rounded-sm typography-label text-brand focus-ring hover:underline dark:text-blue-400"
                 >
-                  <Icon name="crop" size="xs" />
-                  Adjust
+                  <Icon name="focus" size="xs" />
+                  Set focus
                 </button>
               )}
               {/* A text button in the brand colour, like a link, as in the design. */}
@@ -595,18 +594,4 @@ async function checkFile(file: File): Promise<FileCheck> {
 /** Identifies an image across both tabs, so each keeps its own crop. */
 function sourceKey(source: { kind: "product-image"; imageId: string } | { kind: "upload"; path: string }): string {
   return source.kind === "product-image" ? `product-image:${source.imageId}` : `upload:${source.path}`;
-}
-
-/**
- * Places the dashed "used area" on a square tile. The image is fitted inside the square (object-contain), so the crop's
- * shares are of the image's box in the middle of the tile, not of the tile. `imageRatio` is width divided by height.
- */
-function usedAreaStyle(crop: CropArea, imageRatio: number) {
-  const box = containBox(imageRatio);
-  return areaStyle({
-    x: (1 - box.width) / 2 + crop.x * box.width,
-    y: (1 - box.height) / 2 + crop.y * box.height,
-    width: crop.width * box.width,
-    height: crop.height * box.height,
-  });
 }

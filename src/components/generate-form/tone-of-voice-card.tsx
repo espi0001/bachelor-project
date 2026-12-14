@@ -32,7 +32,7 @@ export function ToneOfVoiceCard({
       visual={
         <div
           aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-md bg-subtle text-secondary sm:size-12"
+          className="flex size-10 shrink-0 items-center justify-center rounded-md bg-subtle text-secondary sm:size-17.5"
         >
           <Icon name="brands" />
         </div>

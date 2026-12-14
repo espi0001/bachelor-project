@@ -18,8 +18,8 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Kildebillede** (`sourceImage`) – det billede, et genereret billede laves ud fra: ét af produktets billeder i Instant eller et billede uploadet fra brugerens enhed.
 *Undgå:* originalbillede, grundbillede, inputbillede
 
-**Referenceområde** (`crop`, UI: "reference area") – den del af kildebilledet, brugeren har beskåret til, og som AI'en genererer ud fra. Kildebilledet selv ændres ikke.
-*Undgå:* udsnit, crop-billede
+**Fokusområde** (`crop`, UI: "focus area") – den del af kildebilledet, brugeren har markeret med en ramme, og som AI'en ser på, når den genererer. Kildebilledet selv ændres ikke.
+*Undgå:* referenceområde, beskæring, beskåret, udsnit, crop-billede (brugertest viste, at "beskæring" fik brugerne til at tro, at produktbilledet blev ændret)
 
 **Livsstilsbillede** (`lifestyleImage`) – et billede, der viser produktet i brug eller i et miljø. Tøj og accessories vises på en AI-model. I appen: "Lifestyle".
 *Undgå:* stemningsbillede, lifestyle-billede
