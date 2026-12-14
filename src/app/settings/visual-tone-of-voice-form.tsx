@@ -4,7 +4,8 @@
 import { startTransition, useActionState, useState, type SubmitEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorMessage } from "@/components/ui/error-message";
-import { LIFESTYLE_STYLE_IDS, LIFESTYLE_STYLES, type LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { LifestyleStyleRadios } from "@/components/lifestyle-style-radios";
+import type { LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import { saveVisualToneOfVoice, type SaveVisualToneOfVoiceState } from "./actions";
 import { VISUAL_TONE_OF_VOICE_MAX_LENGTH, VISUAL_TONE_OF_VOICE_TEMPLATE } from "./visual-tone-of-voice";
 
@@ -14,12 +15,6 @@ type VisualToneOfVoiceFormProps = {
   /** The saved text, or `null` when the organization has none yet. */
   initialText: string | null;
 };
-
-// "" is the "No style" option, the same value the server action reads as no style.
-const STYLE_OPTIONS: { value: LifestyleStyle | ""; label: string; description: string }[] = [
-  ...LIFESTYLE_STYLE_IDS.map((id) => ({ value: id, ...LIFESTYLE_STYLES[id] })),
-  { value: "", label: "No style", description: "Use only your own text below." },
-];
 
 export function VisualToneOfVoiceForm({ initialStyle, initialText }: VisualToneOfVoiceFormProps) {
   const [state, formAction, isPending] = useActionState<SaveVisualToneOfVoiceState, FormData>(
@@ -54,30 +49,7 @@ export function VisualToneOfVoiceForm({ initialStyle, initialText }: VisualToneO
   return (
     // `action` is kept for submits made before the page has hydrated.
     <form action={formAction} onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <fieldset className="flex flex-col gap-2">
-        <legend className="typography-label text-primary dark:text-zinc-100">Style</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {STYLE_OPTIONS.map((option) => (
-            <label
-              key={option.value || "none"}
-              className="flex cursor-pointer gap-3 rounded-lg border border-default bg-surface p-3 hover:bg-subtle has-checked:border-instant-blue has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-instant-blue dark:border-white/15 dark:bg-zinc-950 dark:hover:bg-white/5 dark:has-checked:border-blue-400 dark:has-focus-visible:outline-blue-400"
-            >
-              <input
-                type="radio"
-                name="lifestyleStyle"
-                value={option.value}
-                checked={style === option.value}
-                onChange={() => setStyle(option.value)}
-                className="mt-1 accent-instant-blue"
-              />
-              <span className="flex flex-col">
-                <span className="typography-label text-primary dark:text-zinc-100">{option.label}</span>
-                <span className="typography-body-sm text-secondary dark:text-zinc-400">{option.description}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <LifestyleStyleRadios name="lifestyleStyle" value={style} onChange={setStyle} />
 
       <div className="flex flex-col gap-1">
         <label htmlFor="visual-tone-of-voice" className="typography-label text-primary dark:text-zinc-100">

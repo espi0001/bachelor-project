@@ -1,5 +1,5 @@
 'use server';
-/** Server actions for the Settings page: saving the lifestyle style and visual tone of voice. */
+/** Server actions for the Settings page and the generate dialog: saving the lifestyle style and visual tone of voice. */
 
 import { auth } from '@clerk/nextjs/server';
 import { sql } from '@/lib/db';
@@ -55,4 +55,35 @@ export async function saveVisualToneOfVoice(
   }
 
   return { savedText: text, savedStyle: style ?? '' };
+}
+
+/**
+ * Saves only the organization's lifestyle style ('' for no style) and keeps its own details. Used from the generate
+ * dialog, which changes the style without showing the text.
+ */
+export async function saveLifestyleStyle(styleFromBrowser: string): Promise<{ error?: string }> {
+  const { orgId } = await auth();
+  if (!orgId) return { error: 'Select an organization first.' };
+
+  // '' is "No style". Anything else must be one of our ids, because the browser can send any value.
+  if (styleFromBrowser !== '' && !isLifestyleStyle(styleFromBrowser)) {
+    return { error: 'Choose one of the styles.' };
+  }
+  const style = styleFromBrowser === '' ? null : styleFromBrowser;
+
+  try {
+    // The row is created on the first save. orgId comes from auth(), so an organization only writes its own row.
+    await sql`
+      INSERT INTO organization_settings (auth_org_id, lifestyle_style, updated_at)
+      VALUES (${orgId}, ${style}, now())
+      ON CONFLICT (auth_org_id) DO UPDATE
+      SET lifestyle_style = EXCLUDED.lifestyle_style,
+          updated_at = EXCLUDED.updated_at
+    `;
+  } catch (e) {
+    console.error('Failed to save lifestyle style', e);
+    return { error: 'The style could not be saved for your organization. Try again.' };
+  }
+
+  return {};
 }

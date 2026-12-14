@@ -23,7 +23,7 @@ import { saveImageCheck } from "@/lib/instant/image-check";
 import { getInstantProduct } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
 import { productHref, productIdFromSlug } from "@/lib/product-url";
-import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
+import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/product";
 import { ApprovalBanner } from "./approval-banner";
 import { MainImageCallout } from "./main-image-callout";
@@ -52,15 +52,6 @@ export default function ProductPage({ params }: PageProps<"/products/[id]">) {
       </Suspense>
     </div>
   );
-}
-
-/** Says which visual tone of voice a lifestyle image will use. A style id the code no longer knows counts as no style. */
-function lifestyleHint(savedStyle: string | null, ownDetails: string | null): string {
-  const style = isLifestyleStyle(savedStyle) ? LIFESTYLE_STYLES[savedStyle].label : null;
-  const hasOwnDetails = Boolean(ownDetails?.trim());
-  if (style) return `Uses your visual tone of voice: ${style}${hasOwnDetails ? " and your own details" : ""}.`;
-  if (hasOwnDetails) return "Uses your visual tone of voice: your own details.";
-  return "No visual tone of voice is set. You can add one in Settings.";
 }
 
 async function ProductDetail({ urlSlug }: { urlSlug: string }) {
@@ -126,7 +117,9 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
     productTitle: product.title,
     imageTypes: imageTypesForCategory(product.categoryId),
     sourceImages: product.images,
-    lifestyleHint: lifestyleHint(settings.lifestyleStyle, settings.visualToneOfVoice),
+    // A style id the code no longer knows counts as no style.
+    savedStyle: isLifestyleStyle(settings.lifestyleStyle) ? settings.lifestyleStyle : null,
+    hasOwnDetails: Boolean(settings.visualToneOfVoice?.trim()),
   };
   const mainNeedsFix = productIssues.some((issue) => issue.ruleId === MAIN_IMAGE_RULE);
   const candidates = mainImageCandidates(product.images);

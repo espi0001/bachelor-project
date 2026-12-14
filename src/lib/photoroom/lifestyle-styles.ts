@@ -69,3 +69,19 @@ export type LifestyleSettings = {
 export function isLifestyleStyle(value: unknown): value is LifestyleStyle {
   return typeof value === "string" && (LIFESTYLE_STYLE_IDS as readonly string[]).includes(value);
 }
+
+/**
+ * The style a lifestyle image is made with: one picked for this run (an id, or "" for no style), else the saved one.
+ * An id the code no longer knows counts as no style.
+ */
+export function usedLifestyleStyle(picked: string | null | undefined, saved: string | null): LifestyleStyle | "" {
+  const style = picked ?? saved;
+  return isLifestyleStyle(style) ? style : "";
+}
+
+/** How a visual tone of voice reads in the app, e.g. "Urban", "Urban + your own details" or "No style". */
+export function toneOfVoiceLabel(style: string, hasOwnDetails: boolean): string {
+  const label = isLifestyleStyle(style) ? LIFESTYLE_STYLES[style].label : null;
+  if (label) return hasOwnDetails ? `${label} + your own details` : label;
+  return hasOwnDetails ? "Your own details" : "No style";
+}

@@ -25,6 +25,8 @@ export type ApprovalImage = {
   uploading: boolean;
   uploadFailed: boolean;
   typeLabel: string;
+  /** The visual tone of voice it was made with, e.g. "Urban". Null if not recorded or the type uses none. */
+  toneOfVoice: string | null;
   isUpscale: boolean;
   originalUrl: string | null;
   /** The part of the original the AI got, or null for the whole image. */
@@ -235,6 +237,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                   onChange={(change) => setChanges((current) => ({ ...current, [image.id]: change }))}
                   onPreviewChange={(hasPreview) => setPreviews((current) => ({ ...current, [image.id]: hasPreview }))}
                   typeLabel={image.typeLabel}
+                  toneOfVoice={image.toneOfVoice}
                   isUpscale={image.isUpscale}
                   headingLevel="h3"
                   productTitle={productTitle}
