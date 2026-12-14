@@ -396,7 +396,8 @@ export function SourceImagePicker({
                           variant="secondary"
                           leadingIcon="focus"
                           onClick={() => onAdjustingChange(true)}
-                          aria-label={`Set which part of ${name} the AI focuses on`}
+                          // Starts with the visible text, so speech input users can say "Set focus" (WCAG 2.5.3).
+                          aria-label={`Set focus for ${name}`}
                           // The secondary hover fill (bg-subtle) is see-through, so over a photo the button would turn
                           // transparent. zinc-100 is the same grey but solid. `!` because the variant's own hover class
                           // would otherwise compete, as in image-preview.tsx.
@@ -515,7 +516,8 @@ export function SourceImagePicker({
                   ref={adjustUploadRef}
                   type="button"
                   onClick={() => onAdjustingChange(true)}
-                  aria-label={`Set which part of ${upload.file.name} the AI focuses on`}
+                  // Starts with the visible text, so speech input users can say "Set focus" (WCAG 2.5.3).
+                  aria-label={`Set focus for ${upload.file.name}`}
                   className="flex items-center gap-1.5 rounded-sm typography-label text-brand focus-ring hover:underline dark:text-blue-400"
                 >
                   <Icon name="focus" size="xs" />
