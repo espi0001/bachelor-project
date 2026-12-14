@@ -1,10 +1,13 @@
 /**
- * Parts shared by the generate and upscale dialogs: the dialog's styling, the step list, the status of one image while
- * generating or upscaling, the time-left estimate, and whether a result saved a draft.
+ * Parts shared by the product page's dialogs: the dialog's styling, how to open one from outside, the step list, the
+ * status of one image while generating or upscaling, the time-left estimate, and whether a result saved a draft.
  */
 
 import type { GenerateImageResult } from "@/app/products/[id]/actions";
 import { Badge } from "@/components/ui/badge";
+
+/** Opens a dialog from outside it, e.g. from the "Improve images" menu. Passed to the dialog as its `ref`. */
+export type DialogHandle = { open: () => void };
 
 export type DialogStatus = "choosing" | "generating" | "approving";
 

@@ -1,6 +1,6 @@
 /**
- * Writes images to Instant: uploads a file to the organization's media library, sets its alt text and image type,
- * attaches it to a product, moves it in the product's gallery, nominates it for the Review, and detaches it again.
+ * Writes images to Instant (upload, attach, move, detach, nominate for the Review, alt text and image type) and asks
+ * Instant's AI to suggest an image's alt text.
  */
 
 import "server-only";
@@ -96,6 +96,55 @@ export async function setMediaAltText(mediaId: string, locales: string[], text: 
   });
 }
 
+/** One alt text suggestion from Instant's AI, in one locale. */
+export type AltTextSuggestion = { locale: string; text: string };
+
+/**
+ * Asks Instant's AI to suggest the media's alt text. Saves nothing (tested 14/12): the text is written only when the
+ * user approves it, with setMediaAltText. Instant also generates a description, which the alt text is written from;
+ * it is left out here because nobody has reviewed it. Returns an empty array when Instant gives no alt text.
+ * Throws InstantNoSubscriptionError when the organization has no Instant plan, or InstantApiError for other refusals.
+ */
+export async function suggestMediaAltText(mediaId: string): Promise<AltTextSuggestion[]> {
+  const answer = await instantFetch<unknown>(`/pim/media/${mediaId}/ai-suggestions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ field_keys: ["alt"] }),
+  });
+  return altTextSuggestions(answer, mediaId);
+}
+
+/** Picks this media's alt text suggestions out of the ai-suggestions answer. Checks every value: it is Instant's data. */
+function altTextSuggestions(answer: unknown, mediaId: string): AltTextSuggestion[] {
+  const suggestions = isRecord(answer) && isRecord(answer.data) ? answer.data.suggestions : undefined;
+  if (!Array.isArray(suggestions)) return [];
+  return suggestions.flatMap((suggestion: unknown) => {
+    if (!isRecord(suggestion)) return [];
+    const { entity_id: entityId, field_key: fieldKey, locale, value } = suggestion;
+    if (entityId !== mediaId || fieldKey !== "alt") return [];
+    if (typeof locale !== "string" || locale === "" || typeof value !== "string" || value.trim() === "") return [];
+    return [{ locale, text: value.trim() }];
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The locales Instant wrote the media's filename in. Instant sets the filename on upload, so a media always has one. */
+function filenameLocales(media: InstantMediaFields): string[] {
+  const values = media.data.fields.filename?.values;
+  return values && !Array.isArray(values) ? Object.keys(values) : [];
+}
+
+/**
+ * The locales the media's catalog writes text in, read from its filename. A fallback for when the product gives none
+ * (it reads them from the product's name, which can be empty). Throws InstantApiError if Instant refuses the request.
+ */
+export async function getMediaLocales(mediaId: string): Promise<string[]> {
+  return filenameLocales(await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`));
+}
+
 /**
  * The option id of the media's "Image type", or null when it has none or the catalog has no such field. The field is
  * a single select: every locale holds the same option id, so the first one is used.
@@ -127,13 +176,11 @@ export async function setMediaImageType(
   locales: string[],
   type: { name: string } | { optionId: string },
 ): Promise<void> {
-  const { data } = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
-  const fieldId = data.fields.image_type?.id;
+  const media = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
+  const fieldId = media.data.fields.image_type?.id;
   if (!fieldId) throw new Error(`Media ${mediaId} has no image_type field in its catalog`);
 
-  const filenameValues = data.fields.filename?.values;
-  const writeLocales =
-    locales.length > 0 ? locales : filenameValues && !Array.isArray(filenameValues) ? Object.keys(filenameValues) : [];
+  const writeLocales = locales.length > 0 ? locales : filenameLocales(media);
   if (writeLocales.length === 0) throw new Error(`No locale to write the image type of media ${mediaId} in`);
 
   let optionId: string | null;
