@@ -36,7 +36,7 @@ export type IssueFilter = (typeof ISSUE_FILTERS)[number];
 export const ISSUE_FILTER_LABEL: Record<IssueFilter, string> = {
   all: "All",
   any: "Has issues",
-  error: "Error",
+  error: "Must fix",
   attention: "Needs attention",
   none: "No issues",
 };

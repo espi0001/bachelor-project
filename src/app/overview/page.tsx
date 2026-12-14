@@ -151,8 +151,14 @@ async function OverviewContent() {
           label="Does not meet requirements"
           value={String(failing)}
           detail="Fails an image requirement"
+          status={failing > 0 ? "error" : undefined}
         />
-        <StatCard label="Needs attention" value={String(attention)} detail="Does not disapprove the product" />
+        <StatCard
+          label="Needs attention"
+          value={String(attention)}
+          detail="Does not disapprove the product"
+          status={attention > 0 ? "warning" : undefined}
+        />
         <StatCard
           label="Awaiting approval"
           value={String(awaitingApproval)}
