@@ -1,6 +1,6 @@
 /**
- * Product page: shows one product from the active org's Instant catalog, its images with each image's issues, and
- * which image requirements the product meets, with a fix for the main image. Saves the images as the image check.
+ * Product page: one product from the org's Instant catalog, its images and their issues, the requirements it meets,
+ * a fix for the main image and a banner for images awaiting approval. Saves the images as the image check.
  */
 
 import Image from "next/image";
@@ -16,6 +16,7 @@ import { imageStatus, issueLines } from "@/components/image-issues/image-status"
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
 import { hasUncheckedImageType, imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
+import { countAwaitingApprovalForProduct } from "@/lib/awaiting-approval";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { saveImageCheck } from "@/lib/instant/image-check";
@@ -24,6 +25,7 @@ import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organi
 import { productHref, productIdFromSlug } from "@/lib/product-url";
 import { isLifestyleStyle, LIFESTYLE_STYLES } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/product";
+import { ApprovalBanner } from "./approval-banner";
 import { MainImageFixDialog } from "./main-image-fix-dialog";
 import { ProductSkeleton } from "./product-skeleton";
 import { RequirementsPanel } from "./requirements-panel";
@@ -71,8 +73,13 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
 
   let product: Product | null;
   let settings: OrganizationSettings;
+  let awaitingApprovalCount: number;
   try {
-    [product, settings] = await Promise.all([getInstantProduct(productId), getOrganizationSettings(orgId)]);
+    [product, settings, awaitingApprovalCount] = await Promise.all([
+      getInstantProduct(productId),
+      getOrganizationSettings(orgId),
+      countAwaitingApprovalForProduct(orgId, productId),
+    ]);
   } catch (e) {
     if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
@@ -147,6 +154,12 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
           <GenerateImagesDialog {...generateProps} />
         </div>
       </div>
+
+      {awaitingApprovalCount > 0 && (
+        <div className="mb-6">
+          <ApprovalBanner productId={product.id} count={awaitingApprovalCount} />
+        </div>
+      )}
 
       {/* Images first on small screens: they are what the page is about. */}
       <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
