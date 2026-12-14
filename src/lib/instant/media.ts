@@ -131,6 +131,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The locales Instant wrote the media's filename in. Instant sets the filename on upload, so a media always has one. */
+function filenameLocales(media: InstantMediaFields): string[] {
+  const values = media.data.fields.filename?.values;
+  return values && !Array.isArray(values) ? Object.keys(values) : [];
+}
+
+/**
+ * The locales the media's catalog writes text in, read from its filename. A fallback for when the product gives none
+ * (it reads them from the product's name, which can be empty). Throws InstantApiError if Instant refuses the request.
+ */
+export async function getMediaLocales(mediaId: string): Promise<string[]> {
+  return filenameLocales(await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`));
+}
+
 /**
  * The option id of the media's "Image type", or null when it has none or the catalog has no such field. The field is
  * a single select: every locale holds the same option id, so the first one is used.
@@ -162,13 +176,11 @@ export async function setMediaImageType(
   locales: string[],
   type: { name: string } | { optionId: string },
 ): Promise<void> {
-  const { data } = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
-  const fieldId = data.fields.image_type?.id;
+  const media = await instantFetch<InstantMediaFields>(`/pim/media/${mediaId}`);
+  const fieldId = media.data.fields.image_type?.id;
   if (!fieldId) throw new Error(`Media ${mediaId} has no image_type field in its catalog`);
 
-  const filenameValues = data.fields.filename?.values;
-  const writeLocales =
-    locales.length > 0 ? locales : filenameValues && !Array.isArray(filenameValues) ? Object.keys(filenameValues) : [];
+  const writeLocales = locales.length > 0 ? locales : filenameLocales(media);
   if (writeLocales.length === 0) throw new Error(`No locale to write the image type of media ${mediaId} in`);
 
   let optionId: string | null;

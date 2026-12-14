@@ -78,6 +78,13 @@ export function AltTextDialog({
   }
 
   function open() {
+    // Closing does not stop the requests. While one is still running, reopening shows that run as it is: starting a new
+    // run would ask Instant again for suggestions already on their way, and a pending approval would land on a row the
+    // new run reset (marking it saved, then the new suggestion turning it back to unsaved).
+    if (Object.values(rows).some((row) => row.status === "loading" || row.status === "saving")) {
+      dialogRef.current?.showModal();
+      return;
+    }
     const run = ++runRef.current;
     setQueue(missing);
     setRows(Object.fromEntries(missing.map(({ image }) => [image.id, { status: "loading" } as const])));

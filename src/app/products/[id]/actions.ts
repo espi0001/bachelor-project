@@ -16,6 +16,7 @@ import { downloadProductImage } from "@/lib/instant/images";
 import { InstantApiError, InstantNoSubscriptionError } from "@/lib/instant/client";
 import { getInstantProduct, getInstantProductForUpload, getProductImages } from "@/lib/instant/products";
 import {
+  getMediaLocales,
   moveProductMedia,
   nominateForReview,
   setMediaAltText,
@@ -429,8 +430,9 @@ export type ApproveAltTextResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Saves an approved alt text on one of the product's images in Instant and puts it in Instant's next Review, where the
- * merchant releases it to the shop. `localesFromBrowser` are the locales the suggestion came in; only the product's own
- * locales are kept, so the browser cannot write into a locale the catalog does not have.
+ * merchant releases it to the shop. `localesFromBrowser` are the locales the suggestion came in; only locales Instant
+ * gives for the product's name or the media's filename are kept, so the browser cannot write into a locale the catalog
+ * does not have. The filename counts too because a product without a name has no name locales.
  */
 export async function approveAltText(
   productIdFromBrowser: string,
@@ -457,7 +459,9 @@ export async function approveAltText(
       isImageOnProduct(productId, mediaId),
     ]);
     if (!product || !isOnProduct) return { ok: false, error: "The image is no longer on the product." };
-    const locales = product.locales.filter((locale) => requestedLocales.includes(locale));
+    // Read only after the check above, so the media id is known to be this product's before it is used.
+    const catalogLocales = new Set([...product.locales, ...(await getMediaLocales(mediaId))]);
+    const locales = requestedLocales.filter((locale) => catalogLocales.has(locale));
     if (locales.length === 0) return { ok: false, error: "The product has no language to save the alt text in." };
 
     await setMediaAltText(mediaId, locales, text);
