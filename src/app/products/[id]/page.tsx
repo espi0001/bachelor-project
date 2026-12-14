@@ -177,10 +177,10 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
       )}
 
       {/* Images first on small screens: they are what the page is about. */}
-      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+      <div className="grid gap-6 xl:grid-cols-3 xl:items-start">
         <section
           aria-labelledby="product-images-heading"
-          className="rounded-xl border border-default p-6 lg:col-span-2 dark:border-white/15"
+          className="rounded-xl border border-default p-6 xl:col-span-2 dark:border-white/15"
         >
           <h2 id="product-images-heading" className="mb-6 text-lg font-semibold">
             Product images
@@ -265,20 +265,24 @@ function MainImage({
   productTitle: string;
   fix: MainImageFix | null;
 }) {
+  // A container query, not a breakpoint: next to the requirements panel the section is narrow even on a wide screen,
+  // and a side-by-side row there leaves the callout's button too little room.
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
-      <div className="sm:w-64 sm:shrink-0">
-        <ProductImageFrame image={image} fallbackAlt={productTitle} size={512} isMain />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div>
-          <h3 className="typography-label">Main image</h3>
-          <p className="typography-caption-sm text-secondary dark:text-zinc-400">
-            Shown first in your shop and on Google · {imageSizeLabel(image)}
-          </p>
+    <div className="@container">
+      <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start @2xl:gap-6">
+        <div className="w-full max-w-72 @2xl:w-64 @2xl:shrink-0">
+          <ProductImageFrame image={image} fallbackAlt={productTitle} size={512} isMain />
         </div>
-        <ImageIssueStatus image={image} position={0} hideRule={fix ? MAIN_IMAGE_RULE : undefined} />
-        {fix && <MainImageCallout {...fix} />}
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div>
+            <h3 className="typography-label">Main image</h3>
+            <p className="typography-caption-sm text-secondary dark:text-zinc-400">
+              First image in Instant · {imageSizeLabel(image)}
+            </p>
+          </div>
+          <ImageIssueStatus image={image} position={0} hideRule={fix ? MAIN_IMAGE_RULE : undefined} />
+          {fix && <MainImageCallout {...fix} />}
+        </div>
       </div>
     </div>
   );

@@ -62,7 +62,8 @@ export function MainImageFixDialog({
   return (
     <>
       <Button variant="secondary" onClick={open} aria-haspopup="dialog">
-        {triggerLabel}
+        {/* Buttons do not wrap, but the callout can be narrower than the label. */}
+        <span className="min-w-0 whitespace-normal text-center">{triggerLabel}</span>
       </Button>
 
       <dialog
@@ -83,7 +84,8 @@ export function MainImageFixDialog({
         {hasCandidates ? (
           <>
             <p id={descriptionId} className="typography-body-sm text-secondary">
-              Pick an image that shows only the product, e.g. on a plain background.
+              Pick an image that shows only the product, e.g. on a plain background. The change goes to Instant&apos;s
+              Review, and your shop updates when you release it there.
             </p>
             <fieldset>
               <legend className="sr-only">Images that clearly show the product</legend>

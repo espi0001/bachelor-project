@@ -30,19 +30,21 @@ export function ProductSkeleton() {
       </div>
 
       {/* Same grid and borders as the page, so it does not jump when the product arrives. */}
-      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
-        <div className="rounded-xl border border-black/10 p-6 lg:col-span-2 dark:border-white/15">
+      <div className="grid gap-6 xl:grid-cols-3 xl:items-start">
+        <div className="rounded-xl border border-black/10 p-6 xl:col-span-2 dark:border-white/15">
           <Skeleton className="mb-6 h-7 w-40" />
           <div className="flex flex-col gap-8">
             {/* Main image on its own row, as on the page: the image, then its heading, caption and badge. */}
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-6">
-              <Skeleton className="aspect-square w-full sm:w-64 sm:shrink-0" />
-              <div className="flex flex-1 flex-col gap-3">
-                <div className="flex flex-col gap-1">
-                  <Skeleton className="h-6 w-28" />
-                  <Skeleton className="h-5 w-64 max-w-full" />
+            <div className="@container">
+              <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start @2xl:gap-6">
+                <Skeleton className="aspect-square w-full max-w-72 @2xl:w-64 @2xl:shrink-0" />
+                <div className="flex flex-1 flex-col gap-3">
+                  <div className="flex flex-col gap-1">
+                    <Skeleton className="h-6 w-28" />
+                    <Skeleton className="h-5 w-64 max-w-full" />
+                  </div>
+                  <Skeleton className="h-8 w-32" />
                 </div>
-                <Skeleton className="h-8 w-32" />
               </div>
             </div>
 

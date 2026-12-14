@@ -21,13 +21,12 @@ export function MainImageCallout(props: MainImageFix) {
           </span>
         </p>
         <p className="pl-4 typography-body-sm text-primary">
-          Google shows this image first and may reject it when the product is in a scene. Use a photo of the product
-          alone, e.g. on a plain background.
+          Google may reject it. Use a photo of only the product, e.g. on a plain background.
         </p>
         {hasCandidates && (
           <p className="pl-4 typography-body-sm text-primary">
-            {props.candidates.length === 1 ? "One of your extra images works." : "Some of your extra images work."}{" "}
-            They are marked below.
+            {props.candidates.length === 1 ? "1 extra image works" : `${props.candidates.length} extra images work`}{" "}
+            (marked below).
           </p>
         )}
       </div>

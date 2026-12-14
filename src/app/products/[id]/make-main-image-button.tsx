@@ -16,8 +16,15 @@ export function MakeMainImageButton({ productId, imageId, describedBy }: MakeMai
 
   return (
     <div className="flex flex-col gap-1">
-      <Button variant="secondary" onClick={() => choose(imageId)} disabled={isPending} aria-describedby={describedBy}>
-        {isPending ? "Setting…" : "Make main image"}
+      <Button
+        variant="secondary"
+        onClick={() => choose(imageId)}
+        disabled={isPending}
+        aria-describedby={describedBy}
+        className="w-full"
+      >
+        {/* Buttons do not wrap, but a card in the two-column grid on a phone is narrower than this label. */}
+        <span className="min-w-0 whitespace-normal text-center">{isPending ? "Setting…" : "Make main image"}</span>
       </Button>
       {error && (
         <p role="alert" className="typography-caption-sm text-error">
