@@ -8,18 +8,21 @@ import { auth } from "@clerk/nextjs/server";
 import { sql } from "@/lib/db";
 import { ALT_TEXT_MAX_LENGTH } from "@/lib/alt-text";
 import {
+  isRevision,
   isSuggestionId,
   notBeingApproved,
+  revisionOf,
   replaceAltTextDraft,
-  STALE_SUGGESTION_ERROR,
   type AltTextDraftResult,
 } from "@/lib/alt-text-suggestion";
 import { nominateForReview, setMediaAltText } from "@/lib/instant/media";
 import { isMediaOnProduct } from "@/lib/instant/products";
 import type { ApprovalResult } from "./actions";
 
-/** A draft that is not found, handled, or claimed by an Approve running right now. */
-const STALE_OR_SAVING_ERROR = `${STALE_SUGGESTION_ERROR} It may also be being saved right now.`;
+/** A draft that is not found, handled, claimed by an Approve running right now, or given a newer suggestion. */
+const STALE_OR_SAVING_ERROR =
+  "The alt text was not found, has a newer suggestion, has already been handled, or is being saved right now. " +
+  "Reload the page to see it.";
 
 const GONE_ERROR = "The image is no longer on the product, so its alt text was removed.";
 
@@ -36,11 +39,13 @@ type DraftToApprove = { instant_product_id: string; instant_media_id: string; lo
  */
 export async function approveAltTextSuggestion(
   idFromBrowser: string,
+  revisionFromBrowser: string,
   textFromBrowser: string,
 ): Promise<ApprovalResult> {
-  // 1. Validate input from the browser.
+  // 1. Validate input from the browser. The revision is the suggestion the user saw (see AltTextDraft).
   const id = String(idFromBrowser);
-  if (!isSuggestionId(id)) return { ok: false, error: "Invalid alt text." };
+  const revision = String(revisionFromBrowser);
+  if (!isSuggestionId(id) || !isRevision(revision)) return { ok: false, error: "Invalid alt text." };
   const text = String(textFromBrowser).trim();
   if (text === "") return { ok: false, error: "Write an alt text first." };
   if (text.length > ALT_TEXT_MAX_LENGTH) {
@@ -51,14 +56,17 @@ export async function approveAltTextSuggestion(
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
-  // 3. Claim the draft. One statement checks and claims, so two approvals at once cannot both save. The image and
-  // locale come from the row, so the browser cannot choose where the text goes.
+  // 3. Claim the draft. One statement checks and claims, so two approvals at once cannot both save. The revision check
+  // makes sure the locale is the one of the suggestion the user saw, not of a newer one from Generate again. The image
+  // and locale come from the row, so the browser cannot choose where the text goes. The text is saved with the claim,
+  // so a request cut off after Instant has it leaves the reviewed text on the draft, not the AI's.
   let draft: DraftToApprove;
   try {
     const [row] = await sql<DraftToApprove[]>`
       UPDATE alt_text_suggestion
-      SET approve_started_at = now()
+      SET approve_started_at = now(), text = ${text}
       WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft' AND ${notBeingApproved()}
+        AND ${revisionOf()} = ${revision}
       RETURNING instant_product_id, instant_media_id, locale
     `;
     if (!row) return { ok: false, error: STALE_OR_SAVING_ERROR };
@@ -119,10 +127,14 @@ async function releaseClaim(id: string, orgId: string): Promise<void> {
   }
 }
 
-/** Rejects a draft. Nothing is sent to Instant. */
-export async function rejectAltTextSuggestion(idFromBrowser: string): Promise<ApprovalResult> {
+/** Rejects a draft, if it still has the suggestion the user saw (`revisionFromBrowser`). Nothing is sent to Instant. */
+export async function rejectAltTextSuggestion(
+  idFromBrowser: string,
+  revisionFromBrowser: string,
+): Promise<ApprovalResult> {
   const id = String(idFromBrowser);
-  if (!isSuggestionId(id)) return { ok: false, error: "Invalid alt text." };
+  const revision = String(revisionFromBrowser);
+  if (!isSuggestionId(id) || !isRevision(revision)) return { ok: false, error: "Invalid alt text." };
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Select an organization first." };
 
@@ -131,6 +143,7 @@ export async function rejectAltTextSuggestion(idFromBrowser: string): Promise<Ap
       UPDATE alt_text_suggestion
       SET status = 'rejected', decided_at = now()
       WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft' AND ${notBeingApproved()}
+        AND ${revisionOf()} = ${revision}
       RETURNING id
     `;
     return rows.length > 0

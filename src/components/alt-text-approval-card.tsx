@@ -29,6 +29,8 @@ type AltTextApprovalCardProps = {
   suggestionId: string;
   /** The suggested text the card starts with. The user can edit it before approving. */
   text: string;
+  /** Names the suggestion shown, sent with Approve and Reject (see AltTextDraft). Generate again replaces it. */
+  revision: string;
   /** The product image the text is for. Null if Instant no longer has it, e.g. it was deleted. */
   imageUrl: string | null;
   /** Names the image by its place, e.g. "Main image". */
@@ -55,6 +57,7 @@ const IMAGE_CLASSES = "block aspect-square w-full rounded-md bg-subtle object-co
 export function AltTextApprovalCard({
   suggestionId,
   text: initialText,
+  revision: initialRevision,
   imageUrl,
   imageLabel,
   productTitle,
@@ -74,6 +77,7 @@ export function AltTextApprovalCard({
 
   const [state, setState] = useState<CardState>("draft");
   const [text, setText] = useState(initialText);
+  const [revision, setRevision] = useState(initialRevision);
   const [isActing, setIsActing] = useState(false);
   const [bulkAction, setBulkAction] = useState<"approve" | "reject" | null>(null);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -105,6 +109,7 @@ export function AltTextApprovalCard({
   function handleRegenerate(result: AltTextDraftResult) {
     if (!result.ok) return;
     setText(result.draft.text);
+    setRevision(result.draft.revision);
     change("draft", "regenerated");
   }
 
@@ -134,11 +139,11 @@ export function AltTextApprovalCard({
     approve: async (expectedText) =>
       !isDraft || !isTextValid || isBusy || trimmed !== expectedText
         ? "skipped"
-        : runBulk("approve", () => approveAltTextSuggestion(suggestionId, trimmed), handleApprove),
+        : runBulk("approve", () => approveAltTextSuggestion(suggestionId, revision, trimmed), handleApprove),
     reject: async (expectedText) =>
       !isDraft || isBusy || trimmed !== expectedText
         ? "skipped"
-        : runBulk("reject", () => rejectAltTextSuggestion(suggestionId), handleRejectOrUndo),
+        : runBulk("reject", () => rejectAltTextSuggestion(suggestionId, revision), handleRejectOrUndo),
   }));
 
   return (
@@ -233,7 +238,7 @@ export function AltTextApprovalCard({
 
         <div className="flex flex-col gap-2 @3xl:w-40">
           <ActionButton
-            action={approveAltTextSuggestion.bind(null, suggestionId, trimmed)}
+            action={approveAltTextSuggestion.bind(null, suggestionId, revision, trimmed)}
             variant="primary"
             label="Approve"
             pendingLabel="Saving…"
@@ -262,7 +267,7 @@ export function AltTextApprovalCard({
             action={
               state === "rejected"
                 ? undoRejectAltTextSuggestion.bind(null, suggestionId)
-                : rejectAltTextSuggestion.bind(null, suggestionId)
+                : rejectAltTextSuggestion.bind(null, suggestionId, revision)
             }
             variant="secondary"
             label={state === "rejected" ? "Undo reject" : "Reject"}

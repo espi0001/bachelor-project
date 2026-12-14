@@ -22,7 +22,7 @@ import type { ProductImage } from "@/lib/product";
 type RowState =
   | { status: "loading" }
   | { status: "error"; error: string }
-  | { status: "ready"; draftId: string; text: string };
+  | { status: "ready"; draftId: string; text: string; revision: string };
 
 /** An image missing alt text, with its place among all the product's images, which names it in the dialog. */
 type MissingImage = { image: ProductImage; label: string };
@@ -72,7 +72,7 @@ export function AltTextDialog({
       setRow(
         mediaId,
         result.ok
-          ? { status: "ready", draftId: result.draft.id, text: result.draft.text }
+          ? { status: "ready", draftId: result.draft.id, text: result.draft.text, revision: result.draft.revision }
           : { status: "error", error: result.error },
       );
       if (result.ok) refreshIfClosed();
@@ -161,6 +161,7 @@ export function AltTextDialog({
                     key={row.draftId}
                     suggestionId={row.draftId}
                     text={row.text}
+                    revision={row.revision}
                     imageUrl={image.url}
                     imageLabel={label}
                     productTitle={productTitle}

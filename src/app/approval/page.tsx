@@ -23,6 +23,7 @@ import { ApprovalGroups, type ApprovalGroup } from "./approval-groups";
 import { ApprovalSkeleton } from "./approval-skeleton";
 import { PageHeader } from "@/components/page-header";
 import { awaitingApprovalCondition } from "@/lib/awaiting-approval";
+import { revisionOf } from "@/lib/alt-text-suggestion";
 
 export const metadata = {
   title: "Approval",
@@ -90,6 +91,8 @@ type AltTextDraftRow = {
   instant_product_id: string;
   instant_media_id: string;
   text: string;
+  /** See AltTextDraft. */
+  revision: string;
 };
 
 /**
@@ -137,7 +140,7 @@ async function ApprovalContent() {
     ORDER BY upload_failed DESC, gi.created_at DESC
   `;
   const altTextsQuery = sql<AltTextDraftRow[]>`
-    SELECT id, instant_product_id, instant_media_id, text
+    SELECT id, instant_product_id, instant_media_id, text, ${revisionOf()} AS revision
     FROM alt_text_suggestion
     WHERE auth_org_id = ${orgId}
       AND status = 'draft'
@@ -227,6 +230,7 @@ async function ApprovalContent() {
     groupOf(altText.instant_product_id).altTexts.push({
       id: altText.id,
       text: altText.text,
+      revision: altText.revision,
       // An image Instant did not give (removed, or the request failed) shows "Preview unavailable", so the user can
       // still reject its alt text.
       imageUrl: gallery && index >= 0 ? gallery[index].url : null,

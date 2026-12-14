@@ -8,8 +8,24 @@ import { sql } from "@/lib/db";
 import { InstantNoSubscriptionError } from "@/lib/instant/client";
 import { suggestMediaAltText } from "@/lib/instant/media";
 
-/** A draft as the approval card shows it. `id` is the alt_text_suggestion row. */
-export type AltTextDraft = { id: string; text: string };
+/**
+ * A draft as the approval card shows it. `id` is the alt_text_suggestion row. `revision` names the text the card shows:
+ * Generate again puts a new text (and locale) on the same row, so Approve and Reject send it and only act on that text.
+ */
+export type AltTextDraft = { id: string; text: string; revision: string };
+
+/**
+ * SQL for a draft's revision: created_at in microseconds, as text. Every new text on a row sets created_at again.
+ * Microseconds and text, because a JavaScript Date only keeps milliseconds, so it could not be compared exactly.
+ */
+export function revisionOf() {
+  return sql`(extract(epoch from alt_text_suggestion.created_at) * 1000000)::bigint::text`;
+}
+
+/** Revisions are whole numbers, as revisionOf makes them. */
+export function isRevision(value: string): boolean {
+  return /^\d+$/.test(value);
+}
 
 export type AltTextDraftResult = { ok: true; draft: AltTextDraft } | { ok: false; error: string };
 
@@ -38,7 +54,7 @@ export function isSuggestionId(value: string): boolean {
 /** The image's draft in the organization `orgId`, or null when it has none. */
 export async function findAltTextDraft(orgId: string, mediaId: string): Promise<AltTextDraft | null> {
   const [draft] = await sql<AltTextDraft[]>`
-    SELECT id, text
+    SELECT id, text, ${revisionOf()} AS revision
     FROM alt_text_suggestion
     WHERE auth_org_id = ${orgId}
       AND instant_media_id = ${mediaId}
@@ -92,7 +108,7 @@ export async function createAltTextDraft(
                     created_at = now()
       -- A draft that Approve is saving keeps the text the user approved.
       WHERE ${notBeingApproved()}
-      RETURNING id, text
+      RETURNING id, text, ${revisionOf()} AS revision
     `;
     return draft ? { ok: true, draft } : { ok: false, error: BEING_APPROVED_ERROR };
   } catch (e) {
@@ -119,7 +135,7 @@ export async function replaceAltTextDraft(
       UPDATE alt_text_suggestion
       SET locale = ${suggestion.locale}, text = ${suggestion.text}, created_at = now()
       WHERE id = ${id} AND auth_org_id = ${orgId} AND status = 'draft' AND ${notBeingApproved()}
-      RETURNING id, text
+      RETURNING id, text, ${revisionOf()} AS revision
     `;
     return draft ? { ok: true, draft } : { ok: false, error: STALE_SUGGESTION_ERROR };
   } catch (e) {

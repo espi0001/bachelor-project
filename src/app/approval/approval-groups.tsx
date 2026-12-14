@@ -45,6 +45,8 @@ export type ApprovalAltText = {
   /** The alt_text_suggestion row. */
   id: string;
   text: string;
+  /** Names the suggestion shown, sent with Approve and Reject. */
+  revision: string;
   /** The image the text is for. Null if it is no longer on the product. */
   imageUrl: string | null;
   /** Names the image by its place, e.g. "Main image". */
@@ -337,6 +339,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
                       ref={ref}
                       suggestionId={item.altText.id}
                       text={item.altText.text}
+                      revision={item.altText.revision}
                       imageUrl={item.altText.imageUrl}
                       imageLabel={item.altText.imageLabel}
                       productTitle={productTitle}
