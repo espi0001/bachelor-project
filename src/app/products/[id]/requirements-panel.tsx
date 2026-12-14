@@ -3,7 +3,6 @@
  * status icon, a short detail and a count of how many are met.
  */
 
-import type { ReactNode } from "react";
 import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
 import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
@@ -155,11 +154,9 @@ type RequirementsPanelProps = {
   /** The product's issues from `imageIssues`, including `scan-incomplete` when it applies. */
   issues: ImageIssue[];
   images: ProductImage[];
-  /** The "Fix" control shown on "Clearly shows the product" when the main image breaks it. */
-  mainImageFix?: ReactNode;
 };
 
-export function RequirementsPanel({ issues, images, mainImageFix }: RequirementsPanelProps) {
+export function RequirementsPanel({ issues, images }: RequirementsPanelProps) {
   const isScanIncomplete = issues.some((issue) => issue.ruleId === "scan-incomplete");
   const withCoverage = isScanIncomplete ? [...GROUPS, COVERAGE_GROUP] : GROUPS;
   // With no extra images there is nothing for the extra-image rules to check, and an OK there would read as a pass.
@@ -206,7 +203,6 @@ export function RequirementsPanel({ issues, images, mainImageFix }: Requirements
                     {row.detail}
                   </span>
                 )}
-                {row.id === "main-lifestyle-image" && row.status === "warning" && mainImageFix}
               </li>
             ))}
           </ul>

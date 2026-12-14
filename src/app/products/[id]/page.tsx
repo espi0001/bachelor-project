@@ -1,9 +1,8 @@
 /**
- * Product page: one product from the org's Instant catalog, its images and their issues, the requirements it meets,
- * a fix for the main image and a banner for images awaiting approval. Saves the images as the image check.
+ * Product page: one product from the org's Instant catalog, its main and extra images and their issues, the requirements
+ * it meets, fixes for the main image and a banner for images awaiting approval. Saves the images as the image check.
  */
 
-import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { after } from "next/server";
@@ -16,6 +15,7 @@ import { imageStatus, issueLines } from "@/components/image-issues/image-status"
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
 import { hasUncheckedImageType, imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
+import type { ImageRuleId } from "@/lib/image-rules/catalog";
 import { countAwaitingApprovalForProduct } from "@/lib/awaiting-approval";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
@@ -26,9 +26,16 @@ import { productHref, productIdFromSlug } from "@/lib/product-url";
 import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import type { Product, ProductImage } from "@/lib/product";
 import { ApprovalBanner } from "./approval-banner";
-import { MainImageFixDialog } from "./main-image-fix-dialog";
+import { MainImageCallout } from "./main-image-callout";
+import { imageSizeLabel } from "./image-size-label";
+import type { MainImageFix } from "./main-image-fix-dialog";
+import { MakeMainImageButton } from "./make-main-image-button";
+import { ProductImageFrame } from "./product-image-frame";
 import { ProductSkeleton } from "./product-skeleton";
 import { RequirementsPanel } from "./requirements-panel";
+
+/** The rule the main image fix is for. The callout replaces its issue line under the main image. */
+const MAIN_IMAGE_RULE: ImageRuleId = "main-lifestyle-image";
 
 export const metadata = {
   title: "Product",
@@ -54,7 +61,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   // Instant reads the organization from the session token, so without one it has no products to return.
   const { orgId } = await auth();
   if (!orgId) {
-    return <p className="text-zinc-500">Select an organization first.</p>;
+    return <p className="text-secondary dark:text-zinc-400">Select an organization first.</p>;
   }
 
   // The URL is "{product name}-{id}". Only the id finds the product: names are not unique. It comes from the URL, so
@@ -75,7 +82,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
     if (!(e instanceof InstantApiError)) throw e;
     console.error(e);
     return (
-      <p role="alert" className="text-zinc-500">
+      <p role="alert" className="text-secondary dark:text-zinc-400">
         Instant did not return the product (status {e.status}). Try again in a moment.
       </p>
     );
@@ -114,10 +121,18 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
     savedStyle: isLifestyleStyle(settings.lifestyleStyle) ? settings.lifestyleStyle : null,
     hasOwnDetails: Boolean(settings.visualToneOfVoice?.trim()),
   };
+  const mainNeedsFix = productIssues.some((issue) => issue.ruleId === MAIN_IMAGE_RULE);
+  const candidates = mainImageCandidates(product.images);
+  const candidateIds = new Set(candidates.map((image) => image.id));
+  const fixProps = {
+    candidates,
+    untypedCount: product.images.slice(1).filter(hasUncheckedImageType).length,
+    generateProps,
+  };
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-6 text-sm text-zinc-500">
+      <nav aria-label="Breadcrumb" className="mb-6 text-sm text-secondary dark:text-zinc-400">
         <ol className="flex items-center gap-2">
           <li>
             <Link href="/overview" className="hover:underline">
@@ -134,7 +149,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
       <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-3xl font-semibold">{product.title}</h1>
-          <p className="mt-1 flex items-center gap-2 text-zinc-500">
+          <p className="mt-1 flex items-center gap-2 text-secondary dark:text-zinc-400">
             {imageCount} image{imageCount === 1 ? "" : "s"}
             <span aria-hidden="true">·</span>
             <Badge variant={productStatus.variant}>{productStatus.label}</Badge>
@@ -155,10 +170,10 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
       )}
 
       {/* Images first on small screens: they are what the page is about. */}
-      <div className="grid gap-6 lg:grid-cols-3 lg:items-start">
+      <div className="grid gap-6 xl:grid-cols-3 xl:items-start">
         <section
           aria-labelledby="product-images-heading"
-          className="rounded-xl border border-black/10 p-6 lg:col-span-2 dark:border-white/15"
+          className="rounded-xl border border-default p-6 xl:col-span-2 dark:border-white/15"
         >
           <h2 id="product-images-heading" className="mb-6 text-lg font-semibold">
             Product images
@@ -171,52 +186,118 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
           )}
 
           {imageCount === 0 ? (
-            <p className="text-zinc-500">This product has no images yet.</p>
+            <p className="text-secondary dark:text-zinc-400">This product has no images yet.</p>
           ) : (
-            <ul className="grid grid-cols-2 gap-6 sm:grid-cols-3">
-              {product.images.map((image, i) => (
-                <li key={image.id}>
-                  <figure>
-                    <Image
-                      src={image.url}
-                      alt={image.altText ?? product.title}
-                      width={320}
-                      height={320}
-                      className="aspect-square w-full rounded-md border border-black/10 bg-zinc-100 object-contain dark:border-white/15 dark:bg-zinc-900"
-                    />
-                    <figcaption className="mt-2 text-sm text-zinc-500">
-                      {imageRoleLabel(i, imageCount)} ·{" "}
-                      {image.width && image.height ? `${image.width} × ${image.height} px` : "size unknown"}
-                    </figcaption>
-                  </figure>
-                  <ImageIssueStatus image={image} position={i} />
-                </li>
-              ))}
-            </ul>
+            <div className="flex flex-col gap-8">
+              <MainImage
+                image={product.images[0]}
+                productTitle={product.title}
+                fix={mainNeedsFix ? fixProps : null}
+              />
+
+              {imageCount > 1 && (
+                <div>
+                  <h3 className="mb-4 typography-label text-secondary dark:text-zinc-400">Extra images</h3>
+                  <ul role="list" className="grid grid-cols-2 gap-6 sm:grid-cols-3">
+                    {product.images.slice(1).map((image, extraIndex) => {
+                      const position = extraIndex + 1;
+                      const captionId = `image-caption-${image.id}`;
+                      // Only offered when the main image needs it, so the button is not noise on a good product.
+                      const canBeMain = mainNeedsFix && candidateIds.has(image.id);
+                      return (
+                        <li key={image.id}>
+                          <figure>
+                            <ProductImageFrame image={image} fallbackAlt={product.title} size={320} />
+                            <figcaption id={captionId} className="mt-2 typography-caption-sm text-secondary dark:text-zinc-400">
+                              {imageRoleLabel(position, imageCount)} · {imageSizeLabel(image)}
+                            </figcaption>
+                          </figure>
+                          {canBeMain && (
+                            <div className="mt-2 flex flex-col gap-2 rounded-lg bg-success p-3">
+                              <p className="flex items-start gap-2 typography-caption-sm text-success">
+                                <span aria-hidden="true">✓</span>
+                                Shows only the product, so it works as main image
+                              </p>
+                              <MakeMainImageButton
+                                productId={product.id}
+                                imageId={image.id}
+                                describedBy={captionId}
+                              />
+                            </div>
+                          )}
+                          <ImageIssueStatus image={image} position={position} />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
         </section>
 
         <RequirementsPanel
           issues={productIssues}
           images={product.images}
-          mainImageFix={
-            <MainImageFixDialog
-              candidates={mainImageCandidates(product.images)}
-              untypedCount={product.images.slice(1).filter(hasUncheckedImageType).length}
-              generateProps={generateProps}
-            />
-          }
         />
       </div>
     </>
   );
 }
 
+/**
+ * The main image on its own row, bigger than the extras, so the user sees which image Google shows first. When it does
+ * not clearly show the product, the explanation and the fix sit right next to it.
+ */
+function MainImage({
+  image,
+  productTitle,
+  fix,
+}: {
+  image: ProductImage;
+  productTitle: string;
+  fix: MainImageFix | null;
+}) {
+  // A container query, not a breakpoint: next to the requirements panel the section is narrow even on a wide screen,
+  // and a side-by-side row there leaves the callout's button too little room.
+  return (
+    <div className="@container">
+      <div className="flex flex-col gap-4 @2xl:flex-row @2xl:items-start @2xl:gap-6">
+        <div className="w-full max-w-72 @2xl:w-64 @2xl:shrink-0">
+          <ProductImageFrame image={image} fallbackAlt={productTitle} size={512} isMain />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <div>
+            <h3 className="typography-label">Main image</h3>
+            <p className="typography-caption-sm text-secondary dark:text-zinc-400">
+              First image in Instant · {imageSizeLabel(image)}
+            </p>
+          </div>
+          <ImageIssueStatus image={image} position={0} hideRule={fix ? MAIN_IMAGE_RULE : undefined} />
+          {fix && <MainImageCallout {...fix} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** One image's status badge and the rules it breaks, so the user can see which image needs fixing. */
-function ImageIssueStatus({ image, position }: { image: ProductImage; position: number }) {
+function ImageIssueStatus({
+  image,
+  position,
+  hideRule,
+}: {
+  image: ProductImage;
+  position: number;
+  /** A rule explained elsewhere on the card, so it is not listed twice. */
+  hideRule?: ImageRuleId;
+}) {
   const issues = issuesForImage(image, position);
   const status = imageStatus(issues, [image]);
-  const lines = issueLines(issues, [image]);
+  const lines = issueLines(
+    issues.filter((issue) => issue.ruleId !== hideRule),
+    [image],
+  );
 
   return (
     <div className="mt-2 flex flex-col gap-2">
