@@ -73,15 +73,15 @@ export function SearchableProductTable({ products }: SearchableProductTableProps
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3">
-        {/* The filters sit next to the search field when there is room for both, as in Figma. */}
-        <div className="flex flex-col gap-3 xl:flex-row">
-          {/* Fills the space it has at every width. */}
+        {/* The filters sit at the right of the search field when there is room for both. */}
+        <div className="flex flex-col gap-3 xl:flex-row xl:justify-between">
+          {/* Full width on phones, 320px from sm up, so it does not stretch across the page. */}
           <SearchField
             id="product-search"
             label="Search products"
             value={search}
             onChange={changeSearch}
-            className="w-full xl:w-auto xl:flex-1"
+            className="w-full shrink-0 sm:w-80"
           />
           <ProductFilterBar filters={filters} onChange={changeFilters} firstFilterRef={firstFilterRef} />
         </div>
