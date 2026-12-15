@@ -185,6 +185,7 @@ npm run dev                          # next dev
 npm run build                        # next build (Vercel runs the same)
 npm run lint                         # eslint
 npm test                             # vitest run
+npm run e2e                          # Playwright smoke test, local only (Clerk test user + live Instant)
 npx supabase migration new <name>    # new empty migration
 ```
 
