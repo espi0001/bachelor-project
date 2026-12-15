@@ -32,5 +32,11 @@ next-env.d.ts
 /.stryker-tmp/
 /reports/
 
+# Playwright writes traces and the HTML report here. A trace can contain session data.
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
 # personal Claude Code settings (the shared ones are in .claude/settings.json)
 .claude/settings.local.json
