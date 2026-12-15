@@ -1,4 +1,4 @@
-name: Unit tests
+name: Checks
 
 on:
   pull_request:
@@ -15,4 +15,8 @@ jobs:
       - run: npm ci
         env:
           npm_config_legacy_peer_deps: true
+      - run: npm run lint
       - run: npm test
+      - run: npm run build
+        env:
+          DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/ci
