@@ -1,7 +1,7 @@
 'use server';
 /**
- * Server actions for the product page: upload a source image, generate or upscale an image, choose the main image, and
- * get an AI alt text suggestion for an image and save it in Instant once approved.
+ * Server actions for the product page: upload a source image, generate or upscale an image, choose the main image, get
+ * an AI alt text suggestion and save it in Instant once approved, and check the main image for overlays with Ollama.
  */
 
 import { randomUUID } from "node:crypto";
@@ -29,6 +29,8 @@ import {
   type AltTextSuggestion,
 } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
+import { checkImageOverlays, ollamaModel, OllamaUnavailableError, type OverlayResult } from "@/lib/ollama/client";
+import { saveOverlayCheck } from "@/lib/ollama/stored-checks";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isLifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import {
@@ -483,4 +485,34 @@ export async function approveAltText(
     console.error(`Media ${mediaId} has a new alt text, but nominating it for the Review failed:`, e);
   }
   return { ok: true };
+}
+
+export type CheckMainImageOverlaysResult = { ok: true; result: OverlayResult } | { ok: false; error: string };
+
+/**
+ * Asks the local Ollama model whether the product's main image has promotional text, a watermark or an added logo, and
+ * saves the answer, so the overview shows it too. Only the product id comes from the browser; the image is the first
+ * one Instant has for the product.
+ */
+export async function checkMainImageOverlays(productIdFromBrowser: string): Promise<CheckMainImageOverlaysResult> {
+  const productId = String(productIdFromBrowser);
+  if (!isInstantProductId(productId)) return { ok: false, error: "Invalid product." };
+
+  try {
+    const { orgId } = await auth();
+    if (!orgId) return { ok: false, error: "Select an organization first." };
+
+    const [main] = await getProductImages(productId);
+    if (!main?.url) return { ok: false, error: "The product has no main image." };
+    const result = await checkImageOverlays(await downloadProductImage(main.url));
+    await saveOverlayCheck(orgId, main.id, result, ollamaModel());
+    return { ok: true, result };
+  } catch (e) {
+    console.error(`Checking the main image of ${productId} for overlays failed:`, e);
+    if (e instanceof OllamaUnavailableError) {
+      return { ok: false, error: "Ollama could not check the image. Start it with `ollama serve` and download the model with `ollama pull qwen2.5vl:7b`." };
+    }
+    if (e instanceof InstantApiError && e.status === 404) return { ok: false, error: "The product no longer exists." };
+    return { ok: false, error: "Could not check the image. Try again." };
+  }
 }

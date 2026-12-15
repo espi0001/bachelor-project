@@ -58,6 +58,7 @@ export const ISSUE_TYPE_FILTERS = [
   "tooLarge",
   "fileTooLarge",
   "mainImageUnclear",
+  "overlayFound",
   "noAltText",
 ] as const;
 export type IssueTypeFilter = (typeof ISSUE_TYPE_FILTERS)[number];
@@ -69,6 +70,7 @@ export const ISSUE_TYPE_FILTER_LABEL: Record<IssueTypeFilter, string> = {
   tooLarge: "Image too large",
   fileTooLarge: "File too large",
   mainImageUnclear: "Main image unclear",
+  overlayFound: "Overlay found (AI)",
   noAltText: "No alt text",
 };
 
@@ -80,6 +82,8 @@ const ISSUE_TYPE_RULES: Record<Exclude<IssueTypeFilter, "all">, readonly ImageRu
   tooLarge: ["main-over-maximum", "extra-over-maximum"],
   fileTooLarge: ["main-over-file-size", "extra-over-file-size"],
   mainImageUnclear: ["main-lifestyle-image"],
+  // Only set where the local AI overlay check has run (src/lib/ollama/stored-checks.ts).
+  overlayFound: ["promotional-overlay", "watermark", "added-logo"],
   noAltText: ["no-alt-text"],
 };
 

@@ -1,6 +1,7 @@
 /**
  * Product page: one product from the org's Instant catalog, its main and extra images and their issues, the requirements
- * it meets, fixes for the main image and a banner for images awaiting approval. Saves the images as the image check.
+ * it meets, fixes for the main image, an optional local AI overlay check and a banner for images awaiting approval.
+ * Saves the images as the image check.
  */
 
 import Link from "next/link";
@@ -12,7 +13,13 @@ import { imageRoleLabel } from "@/components/image-role-label";
 import { imageStatus, issueLines } from "@/components/image-issues/image-status";
 import { IssueSummary } from "@/components/image-issues/issue-summary";
 import { Badge } from "@/components/ui/badge";
-import { hasUncheckedImageType, imageIssues, issuesForImage, mainImageCandidates } from "@/lib/image-requirements";
+import {
+  hasUncheckedImageType,
+  imageIssues,
+  issuesForImage,
+  mainImageCandidates,
+  type ImageIssue,
+} from "@/lib/image-requirements";
 import type { ImageRuleId } from "@/lib/image-rules/catalog";
 import { countAwaitingApprovalForProduct } from "@/lib/awaiting-approval";
 import { imageTypesForCategory } from "@/lib/image-types";
@@ -22,9 +29,12 @@ import { getInstantProduct } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
 import { productHref, productIdFromSlug } from "@/lib/product-url";
 import { isLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { isOllamaConfigured, type OverlayResult } from "@/lib/ollama/client";
+import { getStoredOverlayCheck, overlayIssues } from "@/lib/ollama/stored-checks";
 import type { Product, ProductImage } from "@/lib/product";
 import { ApprovalBanner } from "./approval-banner";
 import { MainImageCallout } from "./main-image-callout";
+import { OverlayCheck } from "./overlay-check";
 import { imageSizeLabel } from "./image-size-label";
 import { ImproveImagesMenu } from "./improve-images-menu";
 import { ProductImageFrame } from "./product-image-frame";
@@ -69,6 +79,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   let product: Product | null;
   let settings: OrganizationSettings;
   let awaitingApprovalCount: number;
+  let storedOverlay: OverlayResult | null = null;
   try {
     [product, settings, awaitingApprovalCount] = await Promise.all([
       getInstantProduct(productId),
@@ -85,6 +96,13 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
     );
   }
   if (!product) notFound();
+
+  // The overlay check's saved answer for the current main image. A replaced main image has a new id, so no answer.
+  const overlayCheckEnabled = isOllamaConfigured();
+  if (overlayCheckEnabled && product.images[0]) {
+    storedOverlay = await getStoredOverlayCheck(orgId, product.images[0].id);
+  }
+  const mainOverlayIssues = overlayIssues(storedOverlay);
 
   // An old link (only the id, or a name the product no longer has) goes to the URL with the current name. Not a
   // permanent redirect, because the name can change again. Inside Suspense, so Next redirects in the browser.
@@ -104,9 +122,10 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
 
   const imageCount = product.images.length;
   // Same call as the product list, so the status here matches the badge there.
-  const productIssues = imageIssues(product.images, {
-    mediaHasNextPage: product.mediaHasNextPage,
-  });
+  const productIssues = [
+    ...imageIssues(product.images, { mediaHasNextPage: product.mediaHasNextPage }),
+    ...mainOverlayIssues,
+  ];
   const productStatus = imageStatus(productIssues, product.images);
   // The Generate button in the header and the one in the main image's Fix dialog open the same dialog.
   const generateProps = {
@@ -191,6 +210,8 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
                 image={product.images[0]}
                 productTitle={product.title}
                 needsFix={mainNeedsFix}
+                overlayCheck={overlayCheckEnabled ? { productId: product.id, storedResult: storedOverlay } : null}
+                extraIssues={mainOverlayIssues}
               />
 
               {imageCount > 1 && (
@@ -235,11 +256,17 @@ function MainImage({
   image,
   productTitle,
   needsFix,
+  overlayCheck,
+  extraIssues,
 }: {
   image: ProductImage;
   productTitle: string;
   /** True when the main image does not clearly show the product. Shows the callout instead of the rule's issue line. */
   needsFix: boolean;
+  /** Props for the local AI overlay check, or null when Ollama is not set up here. */
+  overlayCheck: { productId: string; storedResult: OverlayResult | null } | null;
+  /** Issues from outside the image rules, here the overlay check's findings. */
+  extraIssues: ImageIssue[];
 }) {
   // A container query, not a breakpoint: next to the requirements panel the section is narrow even on a wide screen,
   // and a side-by-side row there leaves the callout too little room.
@@ -256,8 +283,14 @@ function MainImage({
               First image in Instant · {imageSizeLabel(image)}
             </p>
           </div>
-          <ImageIssueStatus image={image} position={0} hideRule={needsFix ? MAIN_IMAGE_RULE : undefined} />
+          <ImageIssueStatus
+            image={image}
+            position={0}
+            hideRule={needsFix ? MAIN_IMAGE_RULE : undefined}
+            extraIssues={extraIssues}
+          />
           {needsFix && <MainImageCallout />}
+          {overlayCheck && <OverlayCheck {...overlayCheck} />}
         </div>
       </div>
     </div>
@@ -269,13 +302,16 @@ function ImageIssueStatus({
   image,
   position,
   hideRule,
+  extraIssues = [],
 }: {
   image: ProductImage;
   position: number;
   /** A rule explained elsewhere on the card, so it is not listed twice. */
   hideRule?: ImageRuleId;
+  /** Issues from outside the image rules, e.g. the overlay check's findings. */
+  extraIssues?: ImageIssue[];
 }) {
-  const issues = issuesForImage(image, position);
+  const issues = [...issuesForImage(image, position), ...extraIssues];
   const status = imageStatus(issues, [image]);
   const lines = issueLines(
     issues.filter((issue) => issue.ruleId !== hideRule),

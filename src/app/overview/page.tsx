@@ -1,7 +1,7 @@
 /**
  * Overview of the organization's product images: every product from Instant with the issues its last image check
- * found, search, filters and column sorting, "Sync with Instant" to check new and changed products, how many
- * generated images are awaiting approval, and a notice when Instant has no shop for the organization.
+ * found, search, filters and column sorting, "Sync with Instant" to check new and changed products, the optional local
+ * AI overlay check, how many generated images are awaiting approval, and a notice when Instant has no shop for it.
  */
 
 import { Suspense } from "react";
@@ -21,7 +21,10 @@ import {
   storedImagesForRules,
 } from "@/lib/instant/image-check";
 import { listInstantProducts, type InstantProductSummary } from "@/lib/instant/products";
+import { isOllamaConfigured, type OverlayResult } from "@/lib/ollama/client";
+import { getStoredOverlayChecks, overlayIssues } from "@/lib/ollama/stored-checks";
 import type { Product, ProductImage } from "@/lib/product";
+import { OverlayCheckBar } from "./overlay-check-bar";
 import { OverviewSkeleton } from "./overview-skeleton";
 import { SearchableProductTable } from "./searchable-product-table";
 import { StatCard } from "./stat-card";
@@ -59,6 +62,16 @@ function imagesFor(product: InstantProductSummary, stored: ReturnType<typeof sto
     ? [{ id: `${product.id}-main`, url: product.thumbnailUrl, altText: null, width: null, height: null, fileSize: null, imageType: null }]
     : [];
   return { images: mainImage, issues: product.imageCount === 0 ? imageIssues([]) : [] };
+}
+
+/** Where a product's main image is in the overlay check. Null for a product without a synced main image. */
+function overlayState(
+  mainImageId: string | undefined,
+  overlay: OverlayResult | undefined,
+): "unchecked" | "found" | "clear" | null {
+  if (!mainImageId) return null;
+  if (!overlay) return "unchecked";
+  return overlayIssues(overlay).length > 0 ? "found" : "clear";
 }
 
 /**
@@ -99,17 +112,26 @@ async function OverviewContent() {
     );
   }
 
-  const [stored, latestSync, latestFinishedSync] = await Promise.all([
+  const overlayCheckEnabled = isOllamaConfigured();
+  const [stored, latestSync, latestFinishedSync, overlays] = await Promise.all([
     getStoredImageChecks(orgId),
     getLatestSync(orgId),
     getLatestFinishedSync(orgId),
+    overlayCheckEnabled ? getStoredOverlayChecks(orgId) : null,
   ]);
   const needs = await productsNeedingCheck(products, stored);
   const hasShop = await hasShopPromise;
 
   const reviewed = products.map((summary) => {
     const check = stored.get(summary.id);
-    const { images, issues } = imagesFor(summary, check ? storedImagesForRules(check, summary.thumbnailUrl) : null);
+    const { images, issues: ruleIssues } = imagesFor(
+      summary,
+      check ? storedImagesForRules(check, summary.thumbnailUrl) : null,
+    );
+    // The overlay check answers per image, so only the main image of the last sync counts.
+    const mainImageId = check?.images[0]?.id;
+    const overlay = mainImageId ? overlays?.get(mainImageId) : undefined;
+    const issues = [...ruleIssues, ...overlayIssues(overlay)];
     const product: Product = {
       id: summary.id,
       title: summary.title,
@@ -119,7 +141,13 @@ async function OverviewContent() {
       images,
       mediaHasNextPage: false,
     };
-    return { product, issues, checkNeed: needs.get(summary.id), imageCount: summary.imageCount };
+    return {
+      product,
+      issues,
+      checkNeed: needs.get(summary.id),
+      imageCount: summary.imageCount,
+      overlayState: overlayState(mainImageId, overlay),
+    };
   });
 
   const hasSeverity = (issues: ImageIssue[], severity: ImageIssue["severity"]) =>
@@ -128,6 +156,8 @@ async function OverviewContent() {
   const attention = reviewed.filter((row) => hasSeverity(row.issues, "attention")).length;
   const notChecked = reviewed.filter((row) => row.checkNeed === "not-checked").length;
   const changed = reviewed.filter((row) => row.checkNeed === "images-changed").length;
+  const overlayUnchecked = reviewed.filter((row) => row.overlayState === "unchecked").length;
+  const overlayFound = reviewed.filter((row) => row.overlayState === "found").length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,6 +175,7 @@ async function OverviewContent() {
         changedCount={changed}
         isLastSyncUnfinished={latestSync !== null && latestSync.finishedAt === null}
       />
+      {overlayCheckEnabled && <OverlayCheckBar uncheckedCount={overlayUnchecked} foundCount={overlayFound} />}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total products" value={String(products.length)} />
         <StatCard
