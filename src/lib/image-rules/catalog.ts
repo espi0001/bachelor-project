@@ -55,7 +55,7 @@ export type ImageRule = {
   };
 };
 
-const LAST_CHECKED = "2026-12-04";
+const LAST_CHECKED = "2026-12-16";
 
 const GOOGLE_IMAGE_LINK_URL = "https://support.google.com/merchants/answer/6324350";
 const GOOGLE_ADDITIONAL_IMAGE_LINK_URL = "https://support.google.com/merchants/answer/6324370";
@@ -349,7 +349,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
       "Google disapproves a main image that is not focused on the product. Based on the image's Image type in Instant, not on what the image shows.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Your primary image must clearly display the exact item being sold.",
-    lastChecked: "2026-12-10",
+    lastChecked: "2026-12-16",
   },
   "main-not-exact-item": {
     id: "main-not-exact-item",
@@ -359,7 +359,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Your primary image must clearly display the exact item being sold.",
-    lastChecked: "2026-12-10",
+    lastChecked: "2026-12-16",
   },
   "main-not-product-focused": {
     id: "main-not-product-focused",
@@ -370,7 +370,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Keep your main image focused solely on the product itself.",
-    lastChecked: "2026-12-10",
+    lastChecked: "2026-12-16",
   },
   "unrelated-products": {
     id: "unrelated-products",
@@ -380,7 +380,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     consequence: `Google disapproves the product. ${NEEDS_VISUAL_CHECK}`,
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Don't include any product that's not sold together with the main product.",
-    lastChecked: "2026-12-10",
+    lastChecked: "2026-12-16",
   },
   "lifestyle-image-format": {
     id: "lifestyle-image-format",
@@ -394,7 +394,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
     sourceUrl: "https://support.google.com/merchants/answer/9103186",
     sourceQuote:
       "Use an image with a minimum resolution of 600 x 600 pixels and an aspect ratio between 2:1 and 2:3.",
-    lastChecked: "2026-12-10",
+    lastChecked: "2026-12-16",
   },
 };
 
