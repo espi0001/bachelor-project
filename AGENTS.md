@@ -55,6 +55,8 @@ These are the rules that are expensive to get wrong. The full reasons are in `pr
 - **The user owns git.** Do not create branches, commit, push or open PRs. Suggest a branch name
   or PR text instead.
 - **Vitest runs the unit tests** (`npm test`). Do not add tests unless asked.
+- **`npm run test:integration` tests the `auth_org_id` separation** against the local Supabase database, and refuses
+ any other host. It also runs on PRs against a Postgres the job starts.
 - **`npm run e2e` runs the Playwright smoke test** locally only: it needs the Clerk test user and live Instant, so it is not on PR CI.
 
 ## `.agent-notes/` (local, ignored)
