@@ -1,0 +1,57 @@
+name: Image rules source check
+
+on:
+  schedule:
+    # 1st of each month, 08:00 UTC
+    - cron: "0 8 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        env:
+          npm_config_legacy_peer_deps: true
+      - name: Check catalog quotes against source pages
+        id: check
+        run: npm run check:image-rules
+        continue-on-error: true
+      - name: Open or comment on one GitHub issue
+        if: steps.check.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPORT=image-rules-source-check-report.md
+          TITLE="Image rules source check failed"
+          LABEL="image-rules-source-check"
+
+          if [ ! -f "$REPORT" ]; then
+            echo "Check failed but no report file was written." > "$REPORT"
+            echo "See the workflow log for details." >> "$REPORT"
+          fi
+
+          gh label create "$LABEL" \
+            --description "Monthly image-rules catalog quote drift" \
+            --color "B60205" 2>/dev/null || true
+
+          EXISTING="$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file "$REPORT"
+            echo "Commented on existing issue #$EXISTING"
+          else
+            gh issue create --title "$TITLE" --label "$LABEL" --body-file "$REPORT"
+            echo "Opened a new issue"
+          fi
+
+          exit 1

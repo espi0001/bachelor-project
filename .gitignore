@@ -28,6 +28,9 @@ next-env.d.ts
 # local agent scratch (verification tables, plans)
 /.agent-notes/
 
+# written by npm run check:image-rules when a quote check fails
+/image-rules-source-check-report.md
+
 # Stryker copies the repo here while it runs, and writes its report here
 /.stryker-tmp/
 /reports/
