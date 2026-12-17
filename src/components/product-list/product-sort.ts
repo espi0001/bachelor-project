@@ -52,7 +52,7 @@ export const SORT_COLUMNS = [
   },
   {
     id: "imageStatus",
-    heading: "Status",
+    heading: "Image status",
     ascending: "errors first",
     descending: "OK first",
     compare: compareImageStatus,

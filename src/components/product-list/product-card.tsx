@@ -93,7 +93,7 @@ export function ProductCard({ product, issues, checkNeed, imageCount = product.i
           }
         />
         <RowDetail
-          label="Status"
+          label="Image status"
           className="rows:max-lg:col-start-3 rows:max-xl:row-start-1 lg:max-xl:col-start-4"
           value={
             <>

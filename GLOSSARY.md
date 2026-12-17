@@ -56,3 +56,9 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 
 **Alt-tekstforslag** (`altTextSuggestion`, UI: "alt text") – en alt-tekst, som Instants AI har foreslået til et af produktets billeder, og som venter på godkendelsessiden. Først når brugeren godkender den, gemmes den i Instant og nomineres til Review.
 *Undgå:* alt-tekstkladde, AI-alt-tekst (forslaget er ikke gemt i Instant, før det godkendes)
+
+**Billedstatus** (`imageStatus`, UI: "Image status") – hvor godt et produkts billeder opfylder billedkravene: "Must fix", "Needs attention", "Not checked" eller "OK". Vises som badge i produktlisten og bruges som filter.
+*Undgå:* status (alene), issues, fejl/advarsel, "does not meet requirements" (brugertest viste, at "Status" blev forvekslet med butiksstatus)
+
+**Butiksstatus** (`shopStatus`, UI: "Shop status") – produktets status i butikken, som Instant har den: Active, Draft, Archived eller Unlisted.
+*Undgå:* status (alene), produktstatus
