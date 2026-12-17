@@ -261,47 +261,51 @@ export function ApprovalCard({
             aria-label={`Select ${typeLabel.toLowerCase()} of ${productName}`}
           />
         )}
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 @3xl:flex">
-          {originalUrl ? (
-            <ImagePreview
-              src={originalUrl}
-              alt={originalAlt}
-              crop={originalCrop}
-              unoptimized={isOriginalUnoptimized}
-              className={IMAGE_SIZE_CLASSES}
-            >
-              <CroppedImage
+        {/* A rejected image is done with, so its card shrinks to the heading, the badge and Undo. Left out by a
+            condition in the same place, so React keeps the Undo button and keyboard focus stays on it. */}
+        {!isRejected && (
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 @3xl:flex">
+            {originalUrl ? (
+              <ImagePreview
                 src={originalUrl}
                 alt={originalAlt}
                 crop={originalCrop}
-                displaySize={352}
                 unoptimized={isOriginalUnoptimized}
-                className={IMAGE_BOX_CLASSES}
-              />
-            </ImagePreview>
-          ) : (
-            <PreviewUnavailable />
-          )}
-          {/* Decorative: the alt texts already say which image is the original and which is generated. */}
-          <span aria-hidden="true" className="typography-heading-page text-secondary dark:text-zinc-400">
-            →
-          </span>
-          {imageUrl ? (
-            // unoptimized: a signed link expires, so the image optimizer should not fetch and cache it.
-            <ImagePreview src={imageUrl} alt={generatedAlt} unoptimized className={IMAGE_SIZE_CLASSES}>
-              <Image
-                src={imageUrl}
-                alt={generatedAlt}
-                width={352}
-                height={352}
-                unoptimized
-                className={IMAGE_CLASSES}
-              />
-            </ImagePreview>
-          ) : (
-            <PreviewUnavailable />
-          )}
-        </div>
+                className={IMAGE_SIZE_CLASSES}
+              >
+                <CroppedImage
+                  src={originalUrl}
+                  alt={originalAlt}
+                  crop={originalCrop}
+                  displaySize={352}
+                  unoptimized={isOriginalUnoptimized}
+                  className={IMAGE_BOX_CLASSES}
+                />
+              </ImagePreview>
+            ) : (
+              <PreviewUnavailable />
+            )}
+            {/* Decorative: the alt texts already say which image is the original and which is generated. */}
+            <span aria-hidden="true" className="typography-heading-page text-secondary dark:text-zinc-400">
+              →
+            </span>
+            {imageUrl ? (
+              // unoptimized: a signed link expires, so the image optimizer should not fetch and cache it.
+              <ImagePreview src={imageUrl} alt={generatedAlt} unoptimized className={IMAGE_SIZE_CLASSES}>
+                <Image
+                  src={imageUrl}
+                  alt={generatedAlt}
+                  width={352}
+                  height={352}
+                  unoptimized
+                  className={IMAGE_CLASSES}
+                />
+              </ImagePreview>
+            ) : (
+              <PreviewUnavailable />
+            )}
+          </div>
+        )}
 
         <div className="flex flex-1 flex-col items-start gap-2">
           <Heading className="typography-heading-section text-primary dark:text-zinc-100">{typeLabel}</Heading>
@@ -315,7 +319,7 @@ export function ApprovalCard({
               {productTitle ?? "This product no longer exists."}
             </p>
           )}
-          {shownGeneratedAt && (
+          {shownGeneratedAt && !isRejected && (
             <p className="typography-caption-sm text-secondary dark:text-zinc-400">
               Generated{" "}
               <time dateTime={shownGeneratedAt.toISOString()}>{GENERATED_AT_FORMAT.format(shownGeneratedAt)}</time>
@@ -359,27 +363,29 @@ export function ApprovalCard({
           <div className="flex flex-col gap-2 @3xl:w-40">
             {/* One button that changes label and action, not two buttons swapped by a condition: React then keeps
                 its state when a failed Approve turns the card into "Upload failed", so the error stays visible. */}
-            <ActionButton
-              action={state === "uploadFailed" ? retryUpload.bind(null, imageId) : approveImage.bind(null, imageId, shownPath)}
-              variant="primary"
-              label={state === "uploadFailed" ? "Retry upload" : "Approve"}
-              pendingLabel="Uploading…"
-              onResult={handleUpload}
-              onPendingChange={handleUploadPending}
-              key={`${isRejected}-${isUploaded}`}
-              // A rejected image must be undone first; the server refuses to approve it.
-              disabled={
-                isUploaded || isRejected || isRegenerating || bulkAction !== null || (state !== "uploadFailed" && !imageUrl)
-              }
-            />
+            {!isRejected && (
+              <ActionButton
+                action={state === "uploadFailed" ? retryUpload.bind(null, imageId) : approveImage.bind(null, imageId, shownPath)}
+                variant="primary"
+                label={state === "uploadFailed" ? "Retry upload" : "Approve"}
+                pendingLabel="Uploading…"
+                onResult={handleUpload}
+                onPendingChange={handleUploadPending}
+                // Remounted when the image is uploaded, so an old error from the button does not stay on the card.
+                key={String(isUploaded)}
+                disabled={
+                  isUploaded || isRegenerating || bulkAction !== null || (state !== "uploadFailed" && !imageUrl)
+                }
+              />
+            )}
             {state === "draft" && !imageUrl && !isRegenerating && (
               <p className="typography-body-sm text-secondary dark:text-zinc-400">
                 Preview unavailable. Use Generate again to get a preview before approving.
               </p>
             )}
-            {/* Hidden on a failed upload, which is already approved. Allowed on a rejected image: "not this one,
-                try again" is the natural next step after rejecting. */}
-            {state !== "uploadFailed" && (
+            {/* Hidden on a failed upload, which is already approved, and on a rejected image, whose card only keeps
+                Undo. */}
+            {state !== "uploadFailed" && !isRejected && (
               <ActionButton
                 action={regenerateImage.bind(null, imageId, shownPath)}
                 variant="secondary"

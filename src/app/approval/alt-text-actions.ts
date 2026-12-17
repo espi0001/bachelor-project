@@ -16,6 +16,7 @@ import {
   type AltTextDraftResult,
 } from "@/lib/alt-text-suggestion";
 import { nominateForReview, setMediaAltText } from "@/lib/instant/media";
+import { recheckProductAfterResponse } from "@/lib/instant/image-check";
 import { isMediaOnProduct } from "@/lib/instant/products";
 import type { ApprovalResult } from "./actions";
 
@@ -111,6 +112,9 @@ export async function approveAltTextSuggestion(
     await releaseClaim(id, orgId);
     return { ok: false, error: "The alt text is saved in Instant, but the app could not record it. Approve again." };
   }
+
+  // 7. The image has an alt text now, so the product's stored check is out of date. Checked again for the overview.
+  recheckProductAfterResponse(orgId, draft.instant_product_id);
   return { ok: true };
 }
 

@@ -55,10 +55,6 @@ function ApprovalHeader({ description = NOTHING_SENT_TEXT }: { description?: str
   return <PageHeader title={PAGE_TITLE} description={description} />;
 }
 
-function countLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
-}
-
 type DraftImage = {
   id: string;
   instant_product_id: string;
@@ -238,16 +234,10 @@ async function ApprovalContent() {
     });
   }
 
-  const waiting = [
-    ...(drafts.length > 0 ? [countLabel(drafts.length, "image", "images")] : []),
-    ...(altTextDrafts.length > 0 ? [countLabel(altTextDrafts.length, "alt text", "alt texts")] : []),
-  ].join(" and ");
-  const total = drafts.length + altTextDrafts.length;
-
   return (
     <ApprovalGroups
       title={PAGE_TITLE}
-      description={`${waiting} for ${countLabel(groups.size, "product", "products")} ${total === 1 ? "is" : "are"} waiting. ${NOTHING_SENT_TEXT}`}
+      explanation={NOTHING_SENT_TEXT}
       groups={[...groups.values()]}
     />
   );

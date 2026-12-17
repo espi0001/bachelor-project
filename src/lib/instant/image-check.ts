@@ -1,9 +1,11 @@
 /**
  * The stored image check of an organization's Instant products: which image facts the last sync found, which products
- * need a new check, and saving a check. Used by "Sync with Instant", the overview and the product page.
+ * need a new check, and saving a check. Used by "Sync with Instant", the overview, the product page, and the approval
+ * actions, which check a product again after changing its images.
  */
 
 import "server-only";
+import { after } from "next/server";
 import { sql } from "@/lib/db";
 import type { ProductImage } from "@/lib/product";
 import { instantFetch } from "./client";
@@ -80,6 +82,45 @@ export async function checkProducts(orgId: string, productIds: string[]): Promis
   await mapWithLimit(productIds, MEDIA_REQUESTS_AT_ONCE, async (productId) => {
     await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames));
   });
+}
+
+/** Rechecks running now, by organization and product, and whether another change came in while they ran. */
+const runningRechecks = new Map<string, { runAgain: boolean; done: Promise<void> }>();
+
+/**
+ * Checks one product again after the app changed its images in Instant (an approved image or alt text), so the
+ * overview's counts follow at once instead of after the next sync. Runs after the response, so Approve is not slower
+ * for it. Changes that come in while a check runs share one more check, so "Approve selected" on ten images of one
+ * product checks it about twice, not ten times. Call it from a server action, where `orgId` comes from auth().
+ */
+export function recheckProductAfterResponse(orgId: string, productId: string): void {
+  after(() => recheckProduct(orgId, productId));
+}
+
+async function recheckProduct(orgId: string, productId: string): Promise<void> {
+  const key = `${orgId}:${productId}`;
+  const running = runningRechecks.get(key);
+  if (running) {
+    running.runAgain = true;
+    return running.done;
+  }
+  const entry = { runAgain: false, done: Promise.resolve() };
+  entry.done = (async () => {
+    try {
+      do {
+        entry.runAgain = false;
+        await checkProducts(orgId, [productId]);
+      } while (entry.runAgain);
+    } catch (e) {
+      // Only logged: the change itself is done, and the overview shows "Images changed since last check" until the
+      // product page or a sync checks the product.
+      console.error(`Checking product ${productId} again after a change failed:`, e);
+    } finally {
+      runningRechecks.delete(key);
+    }
+  })();
+  runningRechecks.set(key, entry);
+  return entry.done;
 }
 
 /**

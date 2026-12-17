@@ -81,8 +81,11 @@ function itemsOf(group: ApprovalGroup): ApprovalItem[] {
 
 type ApprovalGroupsProps = {
   title: string;
-  /** The header text with the count of waiting images. */
-  description: string;
+  /**
+   * What approving does, shown in the header after the count of what is awaiting approval. The count is made here, so
+   * it goes down as cards are handled.
+   */
+  explanation: string;
   /** In the order to show them: groups with a failed upload first (see the page's query). */
   groups: ApprovalGroup[];
 };
@@ -95,7 +98,7 @@ const BULK_CONCURRENCY = 3;
 const NOTHING_SELECTED_ID = "approval-nothing-selected";
 const NOTHING_TO_APPROVE_ID = "approval-nothing-to-approve";
 
-export function ApprovalGroups({ title, description, groups }: ApprovalGroupsProps) {
+export function ApprovalGroups({ title, explanation, groups }: ApprovalGroupsProps) {
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   // What happened to each image since the page loaded, reported by its card. An uploaded or rejected image cannot be
@@ -159,10 +162,11 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   const normalizedSearch = searchText.toLowerCase();
   const isGroupVisible = (group: ApprovalGroup) =>
     (group.productTitle ?? DELETED_PRODUCT_TITLE).toLowerCase().includes(normalizedSearch);
+  // Awaiting approval until its card uploads or rejects it, so the counts below go down as soon as that happens.
+  const isAwaitingApproval = (item: ApprovalItem) =>
+    changes[item.key] !== "uploaded" && changes[item.key] !== "rejected";
   const isSelectable = (item: ApprovalItem) =>
-    !(item.kind === "image" && item.image.uploading) &&
-    changes[item.key] !== "uploaded" &&
-    changes[item.key] !== "rejected";
+    !(item.kind === "image" && item.image.uploading) && isAwaitingApproval(item);
   // The card's latest change wins over the state the page loaded with: Generate again or Undo makes a draft of it.
   const isUploadFailed = (image: ApprovalImage) =>
     changes[image.id] === undefined ? image.uploadFailed : changes[image.id] === "uploadFailed";
@@ -171,6 +175,9 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
   // An alt text card checks its own text when the bulk run reaches it, and skips an empty one.
   const canBulkApprove = (item: ApprovalItem) =>
     item.kind === "altText" || (!isUploadFailed(item.image) && hasPreview(item.image));
+
+  const awaitingByGroup = new Map(groups.map((group) => [group.productId, itemsOf(group).filter(isAwaitingApproval)]));
+  const description = awaitingApprovalText([...awaitingByGroup.values()], explanation);
 
   const hasMatches = groups.some(isGroupVisible);
   // Only images the user can see count, so a search never makes the buttons act on hidden images.
@@ -314,6 +321,7 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
             <ProductGroup
               key={group.productId}
               group={group}
+              awaitingApproval={awaitingByGroup.get(group.productId) ?? []}
               hidden={!isGroupVisible(group)}
               groupCheckbox={{
                 checked: selectedCount > 0 && selectedCount === selectable.length,
@@ -393,11 +401,14 @@ export function ApprovalGroups({ title, description, groups }: ApprovalGroupsPro
 
 function ProductGroup({
   group,
+  awaitingApproval,
   hidden,
   groupCheckbox,
   renderCard,
 }: {
   group: ApprovalGroup;
+  /** The group's cards that are not uploaded or rejected yet. */
+  awaitingApproval: ApprovalItem[];
   hidden: boolean;
   groupCheckbox: {
     checked: boolean;
@@ -408,12 +419,7 @@ function ProductGroup({
   renderCard: (item: ApprovalItem, productTitle: string | null) => ReactNode;
 }) {
   const title = group.productTitle ?? DELETED_PRODUCT_TITLE;
-  const imageCount = group.images.length;
-  const altTextCount = group.altTexts.length;
-  const countText = [
-    ...(imageCount > 0 ? [`${imageCount} ${imageCount === 1 ? "image" : "images"}`] : []),
-    ...(altTextCount > 0 ? [`${altTextCount} ${altTextCount === 1 ? "alt text" : "alt texts"}`] : []),
-  ].join(" · ");
+  const countText = awaitingApproval.length === 0 ? "All handled" : awaitingCounts(awaitingApproval).join(" · ");
   const groupId = approvalGroupId(group.productId);
   const headingId = `${groupId}-heading`;
 
@@ -450,6 +456,29 @@ function ProductGroup({
       </ul>
     </section>
   );
+}
+
+function countText(count: number, singular: string, plural: string): string {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/** "2 images" and "1 alt text", leaving out a kind with none. */
+function awaitingCounts(items: ApprovalItem[]): string[] {
+  const images = items.filter((item) => item.kind === "image").length;
+  const altTexts = items.length - images;
+  return [
+    ...(images > 0 ? [countText(images, "image", "images")] : []),
+    ...(altTexts > 0 ? [countText(altTexts, "alt text", "alt texts")] : []),
+  ];
+}
+
+/** The header text, e.g. "2 images and 1 alt text for 2 products are waiting." followed by `explanation`. */
+function awaitingApprovalText(awaitingByGroup: ApprovalItem[][], explanation: string): string {
+  const awaiting = awaitingByGroup.flat();
+  if (awaiting.length === 0) return `Nothing else is waiting. ${explanation}`;
+  const products = awaitingByGroup.filter((items) => items.length > 0).length;
+  const verb = awaiting.length === 1 ? "is" : "are";
+  return `${awaitingCounts(awaiting).join(" and ")} for ${countText(products, "product", "products")} ${verb} waiting. ${explanation}`;
 }
 
 /** One sentence about a bulk run, e.g. "2 approved. 1 could not be approved." Cards can be images or alt texts. */

@@ -37,6 +37,7 @@ import {
   getInstantProductForUpload,
   getProductImages,
 } from "@/lib/instant/products";
+import { recheckProductAfterResponse } from "@/lib/instant/image-check";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { type LifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import { DEFAULT_MODEL_GENDER, isModelGender } from "@/lib/photoroom/model-genders";
@@ -207,6 +208,9 @@ async function uploadToInstant(imageId: string, orgId: string, image: ImageToUpl
   } catch (e) {
     console.error(`Image ${imageId} is on the product as ${sent.mediaId}, but nominating it for the Review failed:`, e);
   }
+
+  // 5. The product has a new image, so its stored check is out of date. Checked again, so the overview counts it.
+  recheckProductAfterResponse(orgId, image.instant_product_id);
   return { ok: true };
 }
 

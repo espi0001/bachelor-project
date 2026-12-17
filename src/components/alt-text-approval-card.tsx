@@ -85,6 +85,7 @@ export function AltTextApprovalCard({
   const [lastChange, setLastChange] = useState<ApprovalChange | null>(null);
 
   const isDraft = state === "draft";
+  const isRejected = state === "rejected";
   const trimmed = text.trim();
   const isTextValid = trimmed !== "" && trimmed.length <= ALT_TEXT_MAX_LENGTH;
   const isBusy = isActing || bulkAction !== null;
@@ -102,7 +103,7 @@ export function AltTextApprovalCard({
 
   function handleRejectOrUndo(result: ApprovalResult) {
     if (!result.ok) return;
-    if (state === "rejected") change("draft", "undone");
+    if (isRejected) change("draft", "undone");
     else change("rejected", "rejected");
   }
 
@@ -158,26 +159,30 @@ export function AltTextApprovalCard({
             aria-label={`Select alt text for ${imageLabel.toLowerCase()} of ${productName}`}
           />
         )}
-        <div className="w-32 shrink-0 @3xl:w-37.5">
-          {imageUrl ? (
-            <ImagePreview src={imageUrl} alt={imageAlt} unoptimized={isUnoptimized} className="w-full">
-              <Image
-                src={imageUrl}
-                alt={imageAlt}
-                width={352}
-                height={352}
-                unoptimized={isUnoptimized}
-                className={IMAGE_CLASSES}
-              />
-            </ImagePreview>
-          ) : (
-            <div
-              className={`${IMAGE_CLASSES} flex items-center justify-center p-2 text-center typography-caption text-secondary dark:text-zinc-400`}
-            >
-              Preview unavailable
-            </div>
-          )}
-        </div>
+        {/* A rejected alt text is done with, so its card shrinks to the heading, the badge and Undo. Left out by a
+            condition in the same place, so React keeps the Undo button and keyboard focus stays on it. */}
+        {!isRejected && (
+          <div className="w-32 shrink-0 @3xl:w-37.5">
+            {imageUrl ? (
+              <ImagePreview src={imageUrl} alt={imageAlt} unoptimized={isUnoptimized} className="w-full">
+                <Image
+                  src={imageUrl}
+                  alt={imageAlt}
+                  width={352}
+                  height={352}
+                  unoptimized={isUnoptimized}
+                  className={IMAGE_CLASSES}
+                />
+              </ImagePreview>
+            ) : (
+              <div
+                className={`${IMAGE_CLASSES} flex items-center justify-center p-2 text-center typography-caption text-secondary dark:text-zinc-400`}
+              >
+                Preview unavailable
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
           <Heading className="typography-heading-section text-primary dark:text-zinc-100">
@@ -209,7 +214,9 @@ export function AltTextApprovalCard({
               </p>
             </div>
           ) : (
-            <p className="typography-body-sm wrap-anywhere text-primary dark:text-zinc-100">{trimmed}</p>
+            !isRejected && (
+              <p className="typography-body-sm wrap-anywhere text-primary dark:text-zinc-100">{trimmed}</p>
+            )
           )}
 
           {/* Announced when it changes, so screen reader users hear the result of the button they clicked. */}
@@ -221,7 +228,7 @@ export function AltTextApprovalCard({
             ) : state === "uploaded" ? (
               <Badge variant="success">Uploaded</Badge>
             ) : (
-              state === "rejected" && <Badge variant="warning">Rejected</Badge>
+              isRejected && <Badge variant="warning">Rejected</Badge>
             )}
             {lastChange === "regenerated" && <span className="sr-only">New alt text suggested.</span>}
           </div>
@@ -237,17 +244,19 @@ export function AltTextApprovalCard({
         </div>
 
         <div className="flex flex-col gap-2 @3xl:w-40">
-          <ActionButton
-            action={approveAltTextSuggestion.bind(null, suggestionId, revision, trimmed)}
-            variant="primary"
-            label="Approve"
-            pendingLabel="Saving…"
-            onResult={handleApprove}
-            onPendingChange={setIsActing}
-            key={state}
-            // isBusy on every button: Generate again with Approve or Reject at once would give conflicting results.
-            disabled={!isDraft || !isTextValid || isBusy}
-          />
+          {!isRejected && (
+            <ActionButton
+              action={approveAltTextSuggestion.bind(null, suggestionId, revision, trimmed)}
+              variant="primary"
+              label="Approve"
+              pendingLabel="Saving…"
+              onResult={handleApprove}
+              onPendingChange={setIsActing}
+              key={state}
+              // isBusy on every button: Generate again with Approve or Reject at once would give conflicting results.
+              disabled={!isDraft || !isTextValid || isBusy}
+            />
+          )}
           {isDraft && !isTextValid && (
             <p className="typography-body-sm text-secondary dark:text-zinc-400">Write an alt text to approve it.</p>
           )}
@@ -265,13 +274,13 @@ export function AltTextApprovalCard({
           {/* Reject turns into Undo on the same button, so keyboard focus stays on it after rejecting. */}
           <ActionButton
             action={
-              state === "rejected"
+              isRejected
                 ? undoRejectAltTextSuggestion.bind(null, suggestionId)
                 : rejectAltTextSuggestion.bind(null, suggestionId, revision)
             }
             variant="secondary"
-            label={state === "rejected" ? "Undo reject" : "Reject"}
-            pendingLabel={state === "rejected" ? "Undoing…" : "Rejecting…"}
+            label={isRejected ? "Undo reject" : "Reject"}
+            pendingLabel={isRejected ? "Undoing…" : "Rejecting…"}
             onResult={handleRejectOrUndo}
             onPendingChange={setIsActing}
             disabled={state === "uploaded" || isBusy}
