@@ -22,7 +22,7 @@ import {
 } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { ImageTypeOption } from "@/components/generate-form/image-type-option";
-import { ModelGenderCard } from "@/components/generate-form/model-gender-card";
+import { ModelGenderOptions } from "@/components/generate-form/model-gender-options";
 import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
 import { ToneOfVoiceCard } from "@/components/generate-form/tone-of-voice-card";
 import { ToneOfVoicePicker } from "@/components/generate-form/tone-of-voice-picker";
@@ -426,7 +426,7 @@ export function GenerateImagesDialog({
                   }}
                 >
                   {(type === "onModel" || type === "lifestyleImage") && modelGenderOf(type) && (
-                    <ModelGenderCard
+                    <ModelGenderOptions
                       name={`${idPrefix}-model-${type}`}
                       value={modelGenders[type]}
                       onChange={(gender) => setModelGenders((current) => ({ ...current, [type]: gender }))}
