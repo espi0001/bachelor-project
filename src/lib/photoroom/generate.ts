@@ -7,6 +7,7 @@ import { isApparel } from "@/lib/image-types";
 import { photoroomEdit, type PhotoroomResult } from "./client";
 import { UPSCALE_FACTOR, UPSCALE_SLOW_MAX_SIDE } from "@/lib/upscale";
 import { LIFESTYLE_STYLES, type LifestyleSettings } from "./lifestyle-styles";
+import { MODEL_PRESETS, type ModelGender } from "./model-genders";
 
 /**
  * Used when the store has neither a lifestyle style nor a visual tone of voice, so a lifestyle image can still be generated.
@@ -61,16 +62,20 @@ function joinPrompt(stylePrompt: string | undefined, visualToneOfVoice: string |
 }
 
 /**
- * Options shared by every image on a model: Photoroom's Virtual Model shows the product on an AI model.
+ * Options shared by every image on a model: Photoroom's Virtual Model shows the product on the AI model of `gender`.
  * Photoroom documents it for clothing, so accessories may look less good.
  * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/virtual-model
  */
-const VIRTUAL_MODEL_OPTIONS = {
-  "virtualModel.mode": "ai.auto",
-  // Portrait 3:4, the same format as the packshot.
-  "virtualModel.size": "PORTRAIT_HD_4_3",
-  outputSize: "1536x2048",
-};
+function virtualModelOptions(gender: ModelGender): Record<string, string> {
+  return {
+    "virtualModel.mode": "ai.auto",
+    // Always the same preset person per gender (see MODEL_PRESETS).
+    "virtualModel.model.preset.name": MODEL_PRESETS[gender],
+    // Portrait 3:4, the same format as the packshot.
+    "virtualModel.size": "PORTRAIT_HD_4_3",
+    outputSize: "1536x2048",
+  };
+}
 
 /**
  * Says only what to show, never what to avoid. An even studio makes the cutout in generateOnModel clean.
@@ -84,9 +89,9 @@ const ON_MODEL_PROMPT =
  * The scene Photoroom makes is removed (its default) and replaced with a fixed colour, because the "studio" scene
  * preset alone did not give a neutral background.
  */
-export function generateOnModel(image: Blob): Promise<PhotoroomResult> {
+export function generateOnModel(image: Blob, gender: ModelGender): Promise<PhotoroomResult> {
   return photoroomEdit(image, {
-    ...VIRTUAL_MODEL_OPTIONS,
+    ...virtualModelOptions(gender),
     "virtualModel.scene.preset.name": "studio",
     "virtualModel.pose": "standing",
     "virtualModel.prompt": ON_MODEL_PROMPT,
@@ -96,13 +101,17 @@ export function generateOnModel(image: Blob): Promise<PhotoroomResult> {
 }
 
 /**
- * The lifestyle image of apparel: the product on an AI model in the scene of the store's lifestyle
+ * The lifestyle image of apparel: the product on the AI model of `gender` in the scene of the store's lifestyle
  * style. Without a style, Photoroom picks the scene and pose at random.
  */
-function generateApparelLifestyleImage(image: Blob, lifestyle: LifestyleSettings): Promise<PhotoroomResult> {
+function generateApparelLifestyleImage(
+  image: Blob,
+  lifestyle: LifestyleSettings,
+  gender: ModelGender,
+): Promise<PhotoroomResult> {
   const style = lifestyle.style ? LIFESTYLE_STYLES[lifestyle.style] : undefined;
   const options: Record<string, string> = {
-    ...VIRTUAL_MODEL_OPTIONS,
+    ...virtualModelOptions(gender),
     // Without these two, Photoroom removes the background, and with it the scene it just made.
     removeBackground: "false",
     referenceBox: "originalImage",
@@ -147,7 +156,7 @@ export async function generateUpscale(image: Blob, longestSide: number, passes: 
 }
 
 /**
- * "Lifestyle" in our app. Apparel is shown on an AI model (see generateApparelLifestyleImage). Anything else, or a
+ * "Lifestyle" in our app. Apparel is shown on the AI model of `gender` (see generateApparelLifestyleImage). Anything else, or a
  * product with no category, is cut out of the chosen source image and placed in a new, realistic AI scene described
  * by the lifestyle style plus the visual tone of voice (a neutral prompt if neither). Works from any source image, not only a packshot.
  * Docs: https://docs.photoroom.com/image-editing-api-plus-plan/positioning
@@ -156,8 +165,9 @@ export function generateLifestyleImage(
   image: Blob,
   lifestyle: LifestyleSettings,
   categoryId: string | null,
+  gender: ModelGender,
 ): Promise<PhotoroomResult> {
-  if (isApparel(categoryId)) return generateApparelLifestyleImage(image, lifestyle);
+  if (isApparel(categoryId)) return generateApparelLifestyleImage(image, lifestyle, gender);
 
   const style = lifestyle.style ? LIFESTYLE_STYLES[lifestyle.style] : undefined;
 

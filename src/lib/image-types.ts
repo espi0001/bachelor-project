@@ -73,6 +73,11 @@ export function imageTypesForCategory(categoryId: string | null): readonly Image
   return isApparel(categoryId) ? APPAREL_IMAGE_TYPES : OTHER_IMAGE_TYPES;
 }
 
+/** True if an image of `type` shows the product on an AI model, so the user can choose the model's gender. */
+export function showsModel(type: ImageType, categoryId: string | null): boolean {
+  return type === "onModel" || (type === "lifestyleImage" && isApparel(categoryId));
+}
+
 export function isImageType(value: unknown): value is ImageType {
   return IMAGE_TYPES.includes(value as ImageType);
 }

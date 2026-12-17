@@ -22,6 +22,7 @@ import {
 } from "@/components/generate-form/dialog-parts";
 import { DialogStep } from "@/components/generate-form/dialog-step";
 import { ImageTypeOption } from "@/components/generate-form/image-type-option";
+import { ModelGenderCard } from "@/components/generate-form/model-gender-card";
 import { SourceThumbnail, type SourcePreview } from "@/components/generate-form/source-thumbnail";
 import { ToneOfVoiceCard } from "@/components/generate-form/tone-of-voice-card";
 import { ToneOfVoicePicker } from "@/components/generate-form/tone-of-voice-picker";
@@ -31,9 +32,19 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPES, IMAGE_TYPE_LABELS, type ImageType } from "@/lib/image-types";
 import type { LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { DEFAULT_MODEL_GENDER, type ModelGender } from "@/lib/photoroom/model-genders";
 import type { ProductImage } from "@/lib/product";
+import { useCloseDialogWhenHidden } from "@/components/use-close-dialog-when-hidden";
 
 type Result = GenerateImageResult & { type: ImageType };
+
+/** The types whose model the user can choose. A lifestyle image only shows a model for apparel (see showsModel). */
+type ModelType = "onModel" | "lifestyleImage";
+
+const DEFAULT_MODEL_GENDERS: Record<ModelType, ModelGender> = {
+  onModel: DEFAULT_MODEL_GENDER,
+  lifestyleImage: DEFAULT_MODEL_GENDER,
+};
 
 export function GenerateImagesDialog({
   productId,
@@ -63,6 +74,7 @@ export function GenerateImagesDialog({
   ref?: Ref<DialogHandle>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useCloseDialogWhenHidden(dialogRef);
   // The product page shows this dialog twice (header and the main image Fix dialog), so fixed ids would clash and
   // aria-describedby could read the other instance's text.
   const idPrefix = useId();
@@ -77,6 +89,11 @@ export function GenerateImagesDialog({
   // Each type's Change button, so focus can go back to it when the user leaves the source picker.
   const changeButtonRefs = useRef<Partial<Record<ImageType, HTMLButtonElement | null>>>({});
   const [selectedTypes, setSelectedTypes] = useState<ImageType[]>(["packshot"]);
+  // The model per type that shows one. Starts as a woman, so not choosing gives the default.
+  const [modelGenders, setModelGenders] = useState(DEFAULT_MODEL_GENDERS);
+  // Only apparel is offered "On model" (see imageTypesForCategory), and only apparel lifestyle images show a model.
+  // The dialog has no category, so it reads apparel from the types; the server decides from the category itself.
+  const isApparel = imageTypes.includes("onModel");
   // State survives a refresh of the product data, so a chosen type may no longer fit the product's category.
   const selected = selectedTypes.filter((type) => imageTypes.includes(type));
   // The source per type, chosen separately for each. Starts as the product's first image, or none if it has
@@ -124,6 +141,12 @@ export function GenerateImagesDialog({
   const generatedCount = results.filter((r) => r.ok).length;
   const isMissingSource = selected.some((type) => !sources[type]);
 
+  /** The model the type's image shows, or undefined for a type without one. */
+  function modelGenderOf(type: ImageType): ModelGender | undefined {
+    if (type === "onModel" || (type === "lifestyleImage" && isApparel)) return modelGenders[type];
+    return undefined;
+  }
+
   /** What a type's source looks like in the dialog. Null if it has none, or its product image is gone. */
   function previewOf(source: PickedSource | null): SourcePreview | null {
     if (!source) return null;
@@ -147,6 +170,7 @@ export function GenerateImagesDialog({
       // A style picked for one run only does not carry over to the next. The organization's style is the dialog's
       // own, not the prop, which can still be stale right after a save.
       setTone((current) => ({ ...current, run: current.organization }));
+      setModelGenders(DEFAULT_MODEL_GENDERS);
     }
     dialogRef.current?.showModal();
   }
@@ -239,6 +263,7 @@ export function GenerateImagesDialog({
             // Only a style picked for this run is sent. Otherwise the server reads Settings, so a change made there
             // since the page loaded still applies.
             type === "lifestyleImage" && style !== organizationStyle ? style : undefined,
+            modelGenderOf(type),
           );
         } catch {
           // The call itself failed (e.g. lost connection or the app was redeployed). Record it and carry on.
@@ -400,6 +425,13 @@ export function GenerateImagesDialog({
                     changeButtonRefs.current[type] = button;
                   }}
                 >
+                  {(type === "onModel" || type === "lifestyleImage") && modelGenderOf(type) && (
+                    <ModelGenderCard
+                      name={`${idPrefix}-model-${type}`}
+                      value={modelGenders[type]}
+                      onChange={(gender) => setModelGenders((current) => ({ ...current, [type]: gender }))}
+                    />
+                  )}
                   {type === "lifestyleImage" && (
                     <ToneOfVoiceCard
                       style={style}

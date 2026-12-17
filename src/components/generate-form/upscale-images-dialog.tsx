@@ -29,6 +29,7 @@ import { Icon } from "@/components/ui/icon";
 import { IMAGE_TYPE_LABELS } from "@/lib/image-types";
 import type { ProductImage } from "@/lib/product";
 import { UPSCALE_BLOCK_LABELS, UPSCALE_TARGET_SIDE, upscalePlan, type UpscalePlan } from "@/lib/upscale";
+import { useCloseDialogWhenHidden } from "@/components/use-close-dialog-when-hidden";
 
 /** A result, with the product image it was upscaled from. */
 type Result = GenerateImageResult & { sourceId: string };
@@ -69,6 +70,7 @@ export function UpscaleImagesDialog({
   ref?: Ref<DialogHandle>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useCloseDialogWhenHidden(dialogRef);
   const router = useRouter();
   const baseId = useId();
   const footerNoteId = `${baseId}-footer-note`;

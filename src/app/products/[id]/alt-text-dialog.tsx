@@ -17,6 +17,7 @@ import { ButtonLink } from "@/components/ui/button-link";
 import { Icon } from "@/components/ui/icon";
 import { approvalHref } from "@/lib/approval-url";
 import type { ProductImage } from "@/lib/product";
+import { useCloseDialogWhenHidden } from "@/components/use-close-dialog-when-hidden";
 
 /** Where one image's suggestion is. Once it is a draft, its card keeps its own state. */
 type RowState =
@@ -41,6 +42,7 @@ export function AltTextDialog({
   ref: Ref<DialogHandle>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useCloseDialogWhenHidden(dialogRef);
   const router = useRouter();
   const baseId = useId();
   // The images shown. Only grows while the page is open, so a refresh behind the dialog does not move or drop cards.

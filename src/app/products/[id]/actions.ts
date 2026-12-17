@@ -12,13 +12,14 @@ import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import { mainImageCandidates, type GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
-import { imageTypesForCategory, isImageType, type ImageType } from "@/lib/image-types";
+import { imageTypesForCategory, isImageType, showsModel, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
 import { getInstantProduct, getProductImages, isMediaOnProduct } from "@/lib/instant/products";
 import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
 import { isInstantProductId } from "@/lib/instant/product-id";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { isLifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { DEFAULT_MODEL_GENDER, isModelGender } from "@/lib/photoroom/model-genders";
 import {
   isSourceImageChoice,
   isSourceImageContentType,
@@ -123,12 +124,15 @@ export async function createSourceImageUpload(
  * `lifestyleStyleFromBrowser` is a style the user picked for this run only: a style id, or "" for no style. Left out,
  * the organization's saved style is used. Its own details always come from the saved settings. A lifestyle image's row
  * records the style and whether own details were used, for the approval card and "Generate again".
+ * `modelGenderFromBrowser` is the model an image on a model shows (see showsModel). Left out, it is a woman. The row
+ * records it, so "Generate again" shows the same person.
  */
 export async function generateImage(
   productIdFromBrowser: string,
   type: ImageType,
   sourceFromBrowser: SourceImageChoice,
   lifestyleStyleFromBrowser?: string,
+  modelGenderFromBrowser?: string,
 ): Promise<GenerateImageResult> {
   // 1. Validate input from the browser.
   if (!isImageType(type)) return { ok: false, error: "Unknown image type." };
@@ -143,6 +147,10 @@ export async function generateImage(
   ) {
     return { ok: false, error: "Choose one of the styles." };
   }
+  if (modelGenderFromBrowser !== undefined && !isModelGender(modelGenderFromBrowser)) {
+    return { ok: false, error: "Choose a woman or a man as the model." };
+  }
+  const modelGender = modelGenderFromBrowser ?? DEFAULT_MODEL_GENDER;
 
   let path: string;
   let size: GeneratedImageSize;
@@ -202,6 +210,8 @@ export async function generateImage(
     const usedStyle = usedLifestyleStyle(lifestyleStyleFromBrowser, settings.lifestyleStyle);
     const usedOwnDetails = Boolean(settings.visualToneOfVoice?.trim());
     if (isLifestyle) toneOfVoice = toneOfVoiceLabel(usedStyle, usedOwnDetails);
+    // The category comes from Instant, so the server decides whether the image shows a model.
+    const hasModel = showsModel(type, product.categoryId);
     ({ path, size } = await generateAndUploadImage({
       source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,
@@ -209,6 +219,7 @@ export async function generateImage(
       categoryId: product.categoryId,
       lifestyleStyle: usedStyle || null,
       visualToneOfVoice: settings.visualToneOfVoice,
+      modelGender,
       sourceSize,
     }));
 
@@ -217,11 +228,11 @@ export async function generateImage(
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO generated_image
           (auth_org_id, instant_product_id, type, source_image_id, source_storage_path, source_crop, storage_path,
-           width, height, file_size, lifestyle_style, used_own_details)
+           width, height, file_size, lifestyle_style, used_own_details, model_gender)
         VALUES
           (${orgId}, ${product.id}, ${type}, ${source.mediaId}, ${source.storagePath}, ${crop ? sql.json(crop) : null},
            ${path}, ${size.width}, ${size.height}, ${size.fileSize}, ${isLifestyle ? usedStyle : null},
-           ${isLifestyle ? usedOwnDetails : null})
+           ${isLifestyle ? usedOwnDetails : null}, ${hasModel ? modelGender : null})
         RETURNING id
       `;
       imageId = row.id;

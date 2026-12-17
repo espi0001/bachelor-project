@@ -12,6 +12,7 @@ import type { ImageType } from "@/lib/image-types";
 import type { PhotoroomResult } from "@/lib/photoroom/client";
 import { generateLifestyleImage, generateOnModel, generatePackshot, generateUpscale } from "@/lib/photoroom/generate";
 import { isLifestyleStyle, type LifestyleSettings } from "@/lib/photoroom/lifestyle-styles";
+import type { ModelGender } from "@/lib/photoroom/model-genders";
 import { uploadGeneratedImage } from "@/lib/supabase/storage";
 import { UPSCALE_SLOW_MAX_SIDE, UPSCALE_TARGET_SIDE, upscalePlan } from "@/lib/upscale";
 
@@ -19,14 +20,15 @@ type Generator = (
   image: Blob,
   lifestyle: LifestyleSettings,
   categoryId: string | null,
+  modelGender: ModelGender,
 ) => Promise<PhotoroomResult>;
 
 // Only lifestyle images use the lifestyle style, the visual tone of voice and the category (apparel goes on a model).
-// Packshots and on-model images must look neutral, whatever the store's style.
+// Packshots and on-model images must look neutral, whatever the store's style. Only images on a model use the gender.
 // Upscale is not here: it needs the source's size instead (see generateAndUploadImage).
 const GENERATORS: Record<Exclude<ImageType, "upscale">, Generator> = {
   packshot: generatePackshot,
-  onModel: generateOnModel,
+  onModel: (image, _lifestyle, _categoryId, modelGender) => generateOnModel(image, modelGender),
   lifestyleImage: generateLifestyleImage,
 };
 
@@ -119,6 +121,7 @@ export async function generateAndUploadImage({
   categoryId,
   lifestyleStyle,
   visualToneOfVoice,
+  modelGender,
   sourceSize,
 }: {
   source: Blob;
@@ -133,6 +136,8 @@ export async function generateAndUploadImage({
   /** As saved in the organization's settings. An id the code no longer knows counts as no style. */
   lifestyleStyle: string | null;
   visualToneOfVoice: string | null;
+  /** The model the product is shown on, for types that show one (see showsModel). Ignored by the others. */
+  modelGender: ModelGender;
   /** The source's size in pixels, from the shop. Only used by upscale, which picks its passes from it. */
   sourceSize?: { width: number | null; height: number | null };
 }): Promise<{ path: string; size: GeneratedImageSize }> {
@@ -147,7 +152,7 @@ export async function generateAndUploadImage({
     result = await resizeToUpscaleTarget(upscaled);
   } else {
     const style = isLifestyleStyle(lifestyleStyle) ? lifestyleStyle : null;
-    result = await GENERATORS[type](source, { style, visualToneOfVoice }, categoryId);
+    result = await GENERATORS[type](source, { style, visualToneOfVoice }, categoryId, modelGender);
   }
 
   // A content type can carry extra parameters (e.g. "image/png; charset=binary"); only the first part counts.

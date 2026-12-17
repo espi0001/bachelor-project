@@ -30,6 +30,9 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Opskaleret billede** (`upscale`) – et af produktets billeder fra Shopify, gjort større med AI uden at blive ændret ellers, så det når kravet på 500 × 500 px. I appen: "Upscale".
 *Undgå:* forstørret billede, HD-billede
 
+**Model** (`modelGender`, UI: "Model") – den AI-model, et modelbillede eller et livsstilsbillede af tøj og accessories viser produktet på: en kvinde eller en mand, altid den samme person for hvert køn. Vælger brugeren ikke, bliver det kvinden.
+*Undgå:* mannequin, person, avatar
+
 **Packshot** (`packshot`) – et billede af produktet alene på en neutral baggrund.
 *Undgå:* produktbillede (dækker alle billedtyper), studiebillede
 
