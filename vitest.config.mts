@@ -10,6 +10,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    exclude: ["**/node_modules/**", "**/.stryker-tmp/**", "e2e/**", "**/*.integration.test.ts"],
+    exclude: ["**/node_modules/**", "**/.stryker-tmp/**", "**/*.integration.test.ts"],
   },
 });

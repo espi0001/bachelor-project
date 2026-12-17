@@ -7,6 +7,7 @@ import {
   type ImageStatusLabel,
 } from "@/components/image-issues/image-status";
 import type { ImageIssue } from "@/lib/image-requirements";
+import type { CheckNeed } from "@/lib/instant/image-check";
 import type { ProductImage } from "@/lib/product";
 
 export type SortDirection = "ascending" | "descending";
@@ -52,7 +53,7 @@ export const SORT_COLUMNS = [
   },
   {
     id: "imageStatus",
-    heading: "Status",
+    heading: "Image status",
     ascending: "errors first",
     descending: "OK first",
     compare: compareImageStatus,
@@ -98,15 +99,17 @@ export function columnSortLabel(sort: ColumnSort): string {
   return `sorted by ${column.heading.toLowerCase()} ${column[sort.direction]}`;
 }
 
+/** `checkNeed` gives a product that was never synced the same status and issue count as its card. */
 export function toSortableProduct(
   product: { title: string; images: ProductImage[] },
   issues: ImageIssue[],
+  checkNeed?: CheckNeed,
 ): SortableProduct {
   return {
     title: product.title,
     imageCount: product.images.length,
-    imageStatus: imageStatus(issues, product.images).label,
-    issueCount: issueLines(issues, product.images).length,
+    imageStatus: imageStatus(issues, product.images, checkNeed).label,
+    issueCount: checkNeed === "not-checked" ? issues.length : issueLines(issues, product.images).length,
   };
 }
 
