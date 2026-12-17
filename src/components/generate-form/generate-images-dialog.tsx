@@ -420,6 +420,7 @@ export function GenerateImagesDialog({
                   >
                     {modelGender && (
                       <ModelGenderOptions
+                        typeLabel={IMAGE_TYPE_LABELS[type]}
                         name={`${idPrefix}-model-${type}`}
                         value={modelGender}
                         onChange={(gender) => setModelGenders((current) => ({ ...current, [type]: gender }))}
