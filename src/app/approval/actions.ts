@@ -15,6 +15,7 @@ import {
   IMAGE_TYPE_ALT_TEXTS,
   imageTypesForCategory,
   instantImageTypeName,
+  isApparel,
   isImageType,
   showsModel,
 } from "@/lib/image-types";
@@ -594,9 +595,10 @@ export async function regenerateImage(
   const isLifestyle = type === "lifestyleImage";
   let usedStyle: LifestyleStyle | "" = "";
   let usedOwnDetails = false;
-  // The same person as the first time. A row from before the choice existed gets the default, as it did then.
+  // The same person as the first time. A row from before the choice existed was made with Photoroom's own default
+  // model, not a fixed preset, so it now gets the default woman and the person can change once.
   const modelGender = isModelGender(image.model_gender) ? image.model_gender : DEFAULT_MODEL_GENDER;
-  const hasModel = showsModel(type, categoryId);
+  const hasModel = showsModel(type, isApparel(categoryId));
   try {
     const settings = await getOrganizationSettings(orgId);
     usedStyle = usedLifestyleStyle(image.lifestyle_style, settings.lifestyleStyle);

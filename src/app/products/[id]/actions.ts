@@ -12,7 +12,7 @@ import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import { mainImageCandidates, type GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
-import { imageTypesForCategory, isImageType, showsModel, type ImageType } from "@/lib/image-types";
+import { imageTypesForCategory, isApparel, isImageType, showsModel, type ImageType } from "@/lib/image-types";
 import { downloadProductImage } from "@/lib/instant/images";
 import { getInstantProduct, getProductImages, isMediaOnProduct } from "@/lib/instant/products";
 import { moveProductMedia, nominateForReview } from "@/lib/instant/media";
@@ -211,7 +211,7 @@ export async function generateImage(
     const usedOwnDetails = Boolean(settings.visualToneOfVoice?.trim());
     if (isLifestyle) toneOfVoice = toneOfVoiceLabel(usedStyle, usedOwnDetails);
     // The category comes from Instant, so the server decides whether the image shows a model.
-    const hasModel = showsModel(type, product.categoryId);
+    const hasModel = showsModel(type, isApparel(product.categoryId));
     ({ path, size } = await generateAndUploadImage({
       source: crop ? await cropImage(source.photoroomImage, crop) : source.photoroomImage,
       type,

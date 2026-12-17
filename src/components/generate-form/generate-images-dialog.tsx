@@ -30,21 +30,13 @@ import { withFocusNote } from "@/lib/source-image";
 import { SourceImagePicker, type PickedSource } from "@/components/generate-form/source-image-picker";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { IMAGE_TYPES, IMAGE_TYPE_LABELS, type ImageType } from "@/lib/image-types";
+import { IMAGE_TYPES, IMAGE_TYPE_LABELS, showsModel, type ImageType } from "@/lib/image-types";
 import type { LifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
 import { DEFAULT_MODEL_GENDER, type ModelGender } from "@/lib/photoroom/model-genders";
 import type { ProductImage } from "@/lib/product";
 import { useCloseDialogWhenHidden } from "@/components/use-close-dialog-when-hidden";
 
 type Result = GenerateImageResult & { type: ImageType };
-
-/** The types whose model the user can choose. A lifestyle image only shows a model for apparel (see showsModel). */
-type ModelType = "onModel" | "lifestyleImage";
-
-const DEFAULT_MODEL_GENDERS: Record<ModelType, ModelGender> = {
-  onModel: DEFAULT_MODEL_GENDER,
-  lifestyleImage: DEFAULT_MODEL_GENDER,
-};
 
 export function GenerateImagesDialog({
   productId,
@@ -89,8 +81,8 @@ export function GenerateImagesDialog({
   // Each type's Change button, so focus can go back to it when the user leaves the source picker.
   const changeButtonRefs = useRef<Partial<Record<ImageType, HTMLButtonElement | null>>>({});
   const [selectedTypes, setSelectedTypes] = useState<ImageType[]>(["packshot"]);
-  // The model per type that shows one. Starts as a woman, so not choosing gives the default.
-  const [modelGenders, setModelGenders] = useState(DEFAULT_MODEL_GENDERS);
+  // The model the user chose per type. A type without a choice gets the default (a woman), see modelGenderOf.
+  const [modelGenders, setModelGenders] = useState<Partial<Record<ImageType, ModelGender>>>({});
   // Only apparel is offered "On model" (see imageTypesForCategory), and only apparel lifestyle images show a model.
   // The dialog has no category, so it reads apparel from the types; the server decides from the category itself.
   const isApparel = imageTypes.includes("onModel");
@@ -143,8 +135,7 @@ export function GenerateImagesDialog({
 
   /** The model the type's image shows, or undefined for a type without one. */
   function modelGenderOf(type: ImageType): ModelGender | undefined {
-    if (type === "onModel" || (type === "lifestyleImage" && isApparel)) return modelGenders[type];
-    return undefined;
+    return showsModel(type, isApparel) ? (modelGenders[type] ?? DEFAULT_MODEL_GENDER) : undefined;
   }
 
   /** What a type's source looks like in the dialog. Null if it has none, or its product image is gone. */
@@ -170,7 +161,7 @@ export function GenerateImagesDialog({
       // A style picked for one run only does not carry over to the next. The organization's style is the dialog's
       // own, not the prop, which can still be stale right after a save.
       setTone((current) => ({ ...current, run: current.organization }));
-      setModelGenders(DEFAULT_MODEL_GENDERS);
+      setModelGenders({});
     }
     dialogRef.current?.showModal();
   }
@@ -413,36 +404,39 @@ export function GenerateImagesDialog({
           >
             {/* A group instead of a fieldset, because its heading sits in the fixed part above the scroll area. */}
             <div role="group" aria-labelledby={ids.imageTypesHeading} className="flex flex-col gap-3">
-              {imageTypes.map((type) => (
-                <ImageTypeOption
-                  key={type}
-                  label={IMAGE_TYPE_LABELS[type]}
-                  checked={selected.includes(type)}
-                  onCheckedChange={(checked) => toggle(type, checked)}
-                  source={previewOf(sources[type])}
-                  onChangeSource={() => openPicker(type)}
-                  changeButtonRef={(button) => {
-                    changeButtonRefs.current[type] = button;
-                  }}
-                >
-                  {(type === "onModel" || type === "lifestyleImage") && modelGenderOf(type) && (
-                    <ModelGenderOptions
-                      name={`${idPrefix}-model-${type}`}
-                      value={modelGenders[type]}
-                      onChange={(gender) => setModelGenders((current) => ({ ...current, [type]: gender }))}
-                    />
-                  )}
-                  {type === "lifestyleImage" && (
-                    <ToneOfVoiceCard
-                      style={style}
-                      hasOwnDetails={hasOwnDetails}
-                      isOnlyThisRun={style !== organizationStyle}
-                      onChange={openStylePicker}
-                      changeButtonRef={toneOfVoiceButtonRef}
-                    />
-                  )}
-                </ImageTypeOption>
-              ))}
+              {imageTypes.map((type) => {
+                const modelGender = modelGenderOf(type);
+                return (
+                  <ImageTypeOption
+                    key={type}
+                    label={IMAGE_TYPE_LABELS[type]}
+                    checked={selected.includes(type)}
+                    onCheckedChange={(checked) => toggle(type, checked)}
+                    source={previewOf(sources[type])}
+                    onChangeSource={() => openPicker(type)}
+                    changeButtonRef={(button) => {
+                      changeButtonRefs.current[type] = button;
+                    }}
+                  >
+                    {modelGender && (
+                      <ModelGenderOptions
+                        name={`${idPrefix}-model-${type}`}
+                        value={modelGender}
+                        onChange={(gender) => setModelGenders((current) => ({ ...current, [type]: gender }))}
+                      />
+                    )}
+                    {type === "lifestyleImage" && (
+                      <ToneOfVoiceCard
+                        style={style}
+                        hasOwnDetails={hasOwnDetails}
+                        isOnlyThisRun={style !== organizationStyle}
+                        onChange={openStylePicker}
+                        changeButtonRef={toneOfVoiceButtonRef}
+                      />
+                    )}
+                  </ImageTypeOption>
+                );
+              })}
             </div>
           </DialogStep>
         )}
