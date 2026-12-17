@@ -12,6 +12,7 @@ import type { ProductImage } from "@/lib/product";
 import { imageSizeLabel } from "./image-size-label";
 import { ProductImageFrame } from "./product-image-frame";
 import { useChooseMainImage } from "./use-choose-main-image";
+import { useCloseDialogWhenHidden } from "@/components/use-close-dialog-when-hidden";
 
 /** What the fix needs. The page passes it to the "Improve images" menu, which opens the dialog through `ref`. */
 export type MainImageFix = Omit<MainImageFixDialogProps, "ref">;
@@ -38,6 +39,7 @@ export function MainImageFixDialog({
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useCloseDialogWhenHidden(dialogRef);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { choose, isPending, error, clearError } = useChooseMainImage(productId);
   // The choice is only valid while the image is still a candidate, e.g. after the page reloaded its data.

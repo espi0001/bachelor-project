@@ -11,7 +11,14 @@ import { cropImage } from "@/lib/crop-image";
 import { generateAndUploadImage } from "@/lib/generated-image";
 import type { GeneratedImageSize } from "@/lib/image-requirements";
 import { PHOTOROOM_QUOTA_MESSAGE, PhotoroomQuotaError } from "@/lib/photoroom/client";
-import { IMAGE_TYPE_ALT_TEXTS, imageTypesForCategory, instantImageTypeName, isImageType } from "@/lib/image-types";
+import {
+  IMAGE_TYPE_ALT_TEXTS,
+  imageTypesForCategory,
+  instantImageTypeName,
+  isApparel,
+  isImageType,
+  showsModel,
+} from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
 import { downloadProductImage, getInstantMediaUrl } from "@/lib/instant/images";
 import {
@@ -32,6 +39,7 @@ import {
 } from "@/lib/instant/products";
 import { getOrganizationSettings } from "@/lib/organization-settings";
 import { type LifestyleStyle, toneOfVoiceLabel, usedLifestyleStyle } from "@/lib/photoroom/lifestyle-styles";
+import { DEFAULT_MODEL_GENDER, isModelGender } from "@/lib/photoroom/model-genders";
 import { isCropArea } from "@/lib/source-image";
 import {
   createSignedImageUrls,
@@ -475,11 +483,13 @@ type ImageToRegenerate = {
   source_crop: unknown;
   /** The style the image was made with: a style id, or '' for none. Null if not recorded, e.g. made before it was. */
   lifestyle_style: string | null;
+  /** The model the image shows: 'female' or 'male'. Null if it shows none, or was made before it was recorded. */
+  model_gender: string | null;
 };
 
 /**
  * Generates a draft or rejected image again from the same source, type and lifestyle style (the organization's current
- * style if the row has none recorded), with the organization's current own details. The new file replaces the old one on the same row, which becomes a draft again; the
+ * style if the row has none recorded) and model, with the organization's current own details. The new file replaces the old one on the same row, which becomes a draft again; the
  * old file is deleted. If generating fails, the row and its file are left as they were. The image ID comes from the
  * browser, so every query only matches an image of the org.
  * `shownPathFromBrowser` is the file the user saw (see STALE_IMAGE_ERROR).
@@ -501,7 +511,7 @@ export async function regenerateImage(
   let image: ImageToRegenerate;
   try {
     const [row] = await sql<ImageToRegenerate[]>`
-      SELECT type, instant_product_id, source_image_id, source_storage_path, source_crop, lifestyle_style
+      SELECT type, instant_product_id, source_image_id, source_storage_path, source_crop, lifestyle_style, model_gender
       FROM generated_image
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
@@ -585,6 +595,10 @@ export async function regenerateImage(
   const isLifestyle = type === "lifestyleImage";
   let usedStyle: LifestyleStyle | "" = "";
   let usedOwnDetails = false;
+  // The same person as the first time. A row from before the choice existed was made with Photoroom's own default
+  // model, not a fixed preset, so it now gets the default woman and the person can change once.
+  const modelGender = isModelGender(image.model_gender) ? image.model_gender : DEFAULT_MODEL_GENDER;
+  const hasModel = showsModel(type, isApparel(categoryId));
   try {
     const settings = await getOrganizationSettings(orgId);
     usedStyle = usedLifestyleStyle(image.lifestyle_style, settings.lifestyleStyle);
@@ -597,6 +611,7 @@ export async function regenerateImage(
       categoryId,
       lifestyleStyle: usedStyle || null,
       visualToneOfVoice: settings.visualToneOfVoice,
+      modelGender,
       sourceSize,
     }));
   } catch (e) {
@@ -614,7 +629,8 @@ export async function regenerateImage(
       UPDATE generated_image
       SET storage_path = ${newPath}, status = 'draft', generated_at = now(),
           width = ${size.width}, height = ${size.height}, file_size = ${size.fileSize},
-          lifestyle_style = ${isLifestyle ? usedStyle : null}, used_own_details = ${isLifestyle ? usedOwnDetails : null}
+          lifestyle_style = ${isLifestyle ? usedStyle : null}, used_own_details = ${isLifestyle ? usedOwnDetails : null},
+          model_gender = ${hasModel ? modelGender : null}
       WHERE id = ${imageId}
         AND auth_org_id = ${orgId}
         AND status IN ('draft', 'rejected')

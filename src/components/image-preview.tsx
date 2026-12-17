@@ -5,6 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { CroppedImage } from "@/components/cropped-image";
 import { Button } from "@/components/ui/button";
 import type { CropArea } from "@/lib/source-image";
+import { useCloseDialogWhenHidden } from "@/components/use-close-dialog-when-hidden";
 
 const WHOLE_IMAGE: CropArea = { x: 0, y: 0, width: 1, height: 1 };
 // The box the image is fitted into. It leaves room for the close button outside the image (48px above it on phones,
@@ -27,6 +28,7 @@ type ImagePreviewProps = {
 
 export function ImagePreview({ children, src, alt, unoptimized = false, crop, className }: ImagePreviewProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  useCloseDialogWhenHidden(dialogRef);
   // Outside the image, so it never covers it (a small image would be hidden behind it): on phones above its top right
   // corner, in line with its right edge, since there is no room beside it; from sm up diagonally out from the corner.
   // sm:bottom-auto, or top and bottom together would stretch the button. No hover fill: `!` because the secondary
