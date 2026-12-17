@@ -148,7 +148,7 @@ async function OverviewContent() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Total products" value={String(products.length)} />
         <StatCard
-          label="Does not meet requirements"
+          label="Must fix"
           value={String(failing)}
           status={failing > 0 ? "error" : undefined}
         />
@@ -164,7 +164,7 @@ async function OverviewContent() {
       </div>
       <SearchableProductTable
         products={reviewed.map(({ product, issues, checkNeed, imageCount }) => ({
-          ...toSortableProduct(product, issues),
+          ...toSortableProduct(product, issues, checkNeed),
           // An unchecked product only has its thumbnail in `images`, so the count comes from Instant's list.
           imageCount,
           status: product.status,

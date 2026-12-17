@@ -1,5 +1,5 @@
 "use client";
-/** A dropdown that shows its name and chosen value on one button, e.g. "Status: All" (Figma "Toolbar", 153:881). */
+/** A dropdown that shows its name and chosen value on one button, e.g. "Shop status: Any" (Figma "Toolbar", 153:881). */
 
 import type { Ref } from "react";
 import { Icon } from "@/components/ui/icon";
@@ -29,7 +29,7 @@ export function FilterSelect<T extends string>({
       </span>
       <Icon name="chevron-down" size="xs" className="text-secondary dark:text-zinc-400" />
       {/* A native select for keyboard and screen readers, invisible on top of the text, because
-          a select cannot show "Status: All" while its list only says "All". */}
+          a select cannot show "Shop status: Any" while its list only says "Any". */}
       <select
         ref={ref}
         aria-label={label}

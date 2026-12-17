@@ -25,14 +25,13 @@ type ProductCardProps = {
   imageCount?: number;
 };
 
-const NOT_CHECKED_STATUS = { variant: "warning", label: "Not checked yet" } as const;
 const IMAGES_CHANGED_NOTE = "Images changed since last check";
 
 export function ProductCard({ product, issues, checkNeed, imageCount = product.images.length }: ProductCardProps) {
   const isNotChecked = checkNeed === "not-checked";
   const lines = isNotChecked ? issues : issueLines(issues, product.images);
   const hasIssue = lines.length > 0;
-  const status = isNotChecked && !hasIssue ? NOT_CHECKED_STATUS : imageStatus(issues, product.images);
+  const status = imageStatus(issues, product.images, checkNeed);
   const badImages = isNotChecked ? 0 : imagesWithIssues(product.images);
 
   return (
@@ -93,7 +92,7 @@ export function ProductCard({ product, issues, checkNeed, imageCount = product.i
           }
         />
         <RowDetail
-          label="Status"
+          label="Image status"
           className="rows:max-lg:col-start-3 rows:max-xl:row-start-1 lg:max-xl:col-start-4"
           value={
             <>

@@ -4,12 +4,12 @@
 import type { Ref } from "react";
 import { FilterSelect } from "@/components/filter-select";
 import {
+  IMAGE_STATUS_FILTERS,
+  IMAGE_STATUS_FILTER_LABEL,
   ISSUE_FILTERS,
   ISSUE_FILTER_LABEL,
-  ISSUE_TYPE_FILTERS,
-  ISSUE_TYPE_FILTER_LABEL,
-  STATUS_FILTERS,
-  STATUS_FILTER_LABEL,
+  SHOP_STATUS_FILTERS,
+  SHOP_STATUS_FILTER_LABEL,
   type ProductFilters,
 } from "@/lib/product-filters";
 
@@ -20,31 +20,32 @@ type ProductFilterBarProps = {
   firstFilterRef?: Ref<HTMLSelectElement>;
 };
 
+// The first two names match the list's columns, so a value seen in the list can be found in a filter.
 export function ProductFilterBar({ filters, onChange, firstFilterRef }: ProductFilterBarProps) {
   return (
     // Stacked on phones, side by side from sm up.
     <div role="group" aria-label="Filter products" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
       <FilterSelect
         ref={firstFilterRef}
-        label="Issues"
-        value={filters.issues}
+        label="Image status"
+        value={filters.imageStatus}
+        options={IMAGE_STATUS_FILTERS}
+        optionLabels={IMAGE_STATUS_FILTER_LABEL}
+        onChange={(imageStatus) => onChange({ ...filters, imageStatus })}
+      />
+      <FilterSelect
+        label="Issue"
+        value={filters.issue}
         options={ISSUE_FILTERS}
         optionLabels={ISSUE_FILTER_LABEL}
-        onChange={(issues) => onChange({ ...filters, issues })}
+        onChange={(issue) => onChange({ ...filters, issue })}
       />
       <FilterSelect
-        label="Issue type"
-        value={filters.issueType}
-        options={ISSUE_TYPE_FILTERS}
-        optionLabels={ISSUE_TYPE_FILTER_LABEL}
-        onChange={(issueType) => onChange({ ...filters, issueType })}
-      />
-      <FilterSelect
-        label="Status"
-        value={filters.status}
-        options={STATUS_FILTERS}
-        optionLabels={STATUS_FILTER_LABEL}
-        onChange={(status) => onChange({ ...filters, status })}
+        label="Shop status"
+        value={filters.shopStatus}
+        options={SHOP_STATUS_FILTERS}
+        optionLabels={SHOP_STATUS_FILTER_LABEL}
+        onChange={(shopStatus) => onChange({ ...filters, shopStatus })}
       />
     </div>
   );

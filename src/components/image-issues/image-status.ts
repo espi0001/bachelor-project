@@ -5,6 +5,7 @@
 
 import { issuesForImage, type GeneratedImageSize, type ImageIssue } from "@/lib/image-requirements";
 import { imageRule } from "@/lib/image-rules/catalog";
+import type { CheckNeed } from "@/lib/instant/image-check";
 import type { ProductImage } from "@/lib/product";
 import type { BadgeVariant } from "@/components/ui/badge";
 import type { IssueLine } from "./issue-summary";
@@ -30,14 +31,17 @@ export function hasUnknownFileSize(images: ProductImage[]): boolean {
 }
 
 /**
- * An error always wins. Without one, an image with no size or no file size says Not checked, because the rules
- * that need them were skipped for it; a warning or OK would claim more than was checked.
+ * An error always wins. Without one, a product that was never synced, or an image with no size or no file size,
+ * says Not checked, because the rules were skipped for it; a warning or OK would claim more than was checked.
+ * The list's filter uses the same label, so a product shown as Not checked is found under Not checked.
  */
 export function imageStatus(
   issues: ImageIssue[],
   images: ProductImage[],
+  checkNeed?: CheckNeed,
 ): { variant: BadgeVariant; label: ImageStatusLabel } {
   if (issues.some((issue) => issue.severity === "error")) return { variant: "error", label: "Must fix" };
+  if (checkNeed === "not-checked" && issues.length === 0) return { variant: "warning", label: "Not checked" };
   if (hasUnknownSize(images) || hasUnknownFileSize(images)) return { variant: "warning", label: "Not checked" };
   if (issues.length > 0) return { variant: "warning", label: "Needs attention" };
   return { variant: "success", label: "OK" };
