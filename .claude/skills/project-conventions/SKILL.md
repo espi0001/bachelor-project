@@ -186,7 +186,6 @@ npm run build                        # next build (Vercel runs the same)
 npm run lint                         # eslint
 npm test                             # vitest run
 npm run test:integration             # data separation tests against the local Supabase database (also on PRs)
-npm run e2e                          # Playwright smoke test, local only (Clerk test user + live Instant)
 npx supabase migration new <name>    # new empty migration
 ```
 
