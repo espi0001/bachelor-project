@@ -11,13 +11,10 @@ import {
   matchesShopStatus,
 } from "./product-filters";
 
-// No external spec. Status words map to Shopify's ACTIVE, DRAFT, ARCHIVED, and UNLISTED.
+// No external spec. Shop status words map to Shopify's ACTIVE, DRAFT, ARCHIVED, and UNLISTED.
 // Issue kinds match catalog rule ids, so a reworded sentence does not change the filter.
 
-function issue(
-  ruleId: ImageIssue["ruleId"],
-  severity: ImageIssue["severity"],
-): ImageIssue {
+function issue(ruleId: ImageIssue["ruleId"], severity: ImageIssue["severity"]): ImageIssue {
   return { ruleId, severity, text: "ignored" };
 }
 
@@ -27,7 +24,7 @@ const clean = {
   imageStatus: "OK" as const,
 };
 
-it("matches a status only to itself, and all to every status", () => {
+it("matches a shop status only to itself, and any to every shop status", () => {
   expect(matchesShopStatus("ACTIVE", "active")).toBe(true);
   expect(matchesShopStatus("DRAFT", "active")).toBe(false);
   expect(matchesShopStatus("ARCHIVED", "all")).toBe(true);
@@ -36,10 +33,7 @@ it("matches a status only to itself, and all to every status", () => {
 
 it("matches image status, without treating attention as must fix", () => {
   const both = {
-    issues: [
-      issue("main-under-minimum", "error"),
-      issue("no-alt-text", "attention"),
-    ],
+    issues: [issue("main-under-minimum", "error"), issue("no-alt-text", "attention")],
     imageStatus: "Must fix" as const,
   };
   const attention = {
@@ -53,15 +47,8 @@ it("matches image status, without treating attention as must fix", () => {
   expect(matchesImageStatus(both, "ok")).toBe(false);
   expect(matchesImageStatus(attention, "mustFix")).toBe(false);
   expect(matchesImageStatus(clean, "ok")).toBe(true);
-  expect(
-    matchesImageStatus(
-      { issues: [], imageStatus: "Not checked" },
-      "notChecked",
-    ),
-  ).toBe(true);
-  expect(
-    matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "ok"),
-  ).toBe(false);
+  expect(matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "notChecked")).toBe(true);
+  expect(matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "ok")).toBe(false);
 });
 
 it("matches an issue kind on the rule id", () => {
@@ -69,35 +56,17 @@ it("matches an issue kind on the rule id", () => {
 
   expect(matchesIssue(small, "all")).toBe(true);
   expect(matchesIssue(small, "tooSmall")).toBe(true);
-  expect(matchesIssue([issue("main-under-minimum", "error")], "tooSmall")).toBe(
-    true,
-  );
-  expect(matchesIssue([issue("main-over-maximum", "error")], "tooLarge")).toBe(
-    true,
-  );
-  expect(
-    matchesIssue([issue("extra-over-maximum", "attention")], "tooLarge"),
-  ).toBe(true);
+  expect(matchesIssue([issue("main-under-minimum", "error")], "tooSmall")).toBe(true);
+  expect(matchesIssue([issue("main-over-maximum", "error")], "tooLarge")).toBe(true);
+  expect(matchesIssue([issue("extra-over-maximum", "attention")], "tooLarge")).toBe(true);
   expect(matchesIssue(small, "tooLarge")).toBe(false);
-  expect(
-    matchesIssue([issue("main-over-file-size", "attention")], "fileTooLarge"),
-  ).toBe(true);
-  expect(
-    matchesIssue([issue("extra-over-file-size", "attention")], "fileTooLarge"),
-  ).toBe(true);
-  expect(
-    matchesIssue(
-      [
-        issue("extra-under-minimum", "attention"),
-        issue("no-alt-text", "attention"),
-      ],
-      "tooSmall",
-    ),
-  ).toBe(true);
-  expect(matchesIssue([issue("no-image", "error")], "noImage")).toBe(true);
-  expect(matchesIssue([issue("no-alt-text", "attention")], "noAltText")).toBe(
+  expect(matchesIssue([issue("main-over-file-size", "attention")], "fileTooLarge")).toBe(true);
+  expect(matchesIssue([issue("extra-over-file-size", "attention")], "fileTooLarge")).toBe(true);
+  expect(matchesIssue([issue("extra-under-minimum", "attention"), issue("no-alt-text", "attention")], "tooSmall")).toBe(
     true,
   );
+  expect(matchesIssue([issue("no-image", "error")], "noImage")).toBe(true);
+  expect(matchesIssue([issue("no-alt-text", "attention")], "noAltText")).toBe(true);
 });
 
 it("requires every filter to match", () => {
@@ -122,8 +91,6 @@ it("requires every filter to match", () => {
       shopStatus: "active",
     }),
   ).toBe(false);
-  expect(
-    hasProductFilters({ imageStatus: "all", issue: "all", shopStatus: "all" }),
-  ).toBe(false);
+  expect(hasProductFilters({ imageStatus: "all", issue: "all", shopStatus: "all" })).toBe(false);
   expect(hasProductFilters(failingStatus)).toBe(true);
 });

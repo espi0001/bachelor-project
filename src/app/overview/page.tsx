@@ -164,7 +164,7 @@ async function OverviewContent() {
       </div>
       <SearchableProductTable
         products={reviewed.map(({ product, issues, checkNeed, imageCount }) => ({
-          ...toSortableProduct(product, issues),
+          ...toSortableProduct(product, issues, checkNeed),
           // An unchecked product only has its thumbnail in `images`, so the count comes from Instant's list.
           imageCount,
           status: product.status,

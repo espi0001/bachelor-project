@@ -21,18 +21,10 @@ type ProductFilterBarProps = {
 };
 
 // The first two names match the list's columns, so a value seen in the list can be found in a filter.
-export function ProductFilterBar({
-  filters,
-  onChange,
-  firstFilterRef,
-}: ProductFilterBarProps) {
+export function ProductFilterBar({ filters, onChange, firstFilterRef }: ProductFilterBarProps) {
   return (
     // Stacked on phones, side by side from sm up.
-    <div
-      role="group"
-      aria-label="Filter products"
-      className="flex flex-col gap-3 sm:flex-row sm:flex-wrap"
-    >
+    <div role="group" aria-label="Filter products" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
       <FilterSelect
         ref={firstFilterRef}
         label="Image status"

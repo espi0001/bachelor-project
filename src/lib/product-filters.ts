@@ -8,13 +8,7 @@ import type { Product } from "@/lib/product";
 // The product's status in the shop, as Instant has it. Called "Shop status" in the UI, because "Status" alone
 // was read as the image status in the list (user test).
 
-export const SHOP_STATUS_FILTERS = [
-  "all",
-  "active",
-  "draft",
-  "archived",
-  "unlisted",
-] as const;
+export const SHOP_STATUS_FILTERS = ["all", "active", "draft", "archived", "unlisted"] as const;
 export type ShopStatusFilter = (typeof SHOP_STATUS_FILTERS)[number];
 
 export const SHOP_STATUS_FILTER_LABEL: Record<ShopStatusFilter, string> = {
@@ -30,27 +24,15 @@ const PRODUCT_STATUS = {
   draft: "DRAFT",
   archived: "ARCHIVED",
   unlisted: "UNLISTED",
-} as const satisfies Record<
-  Exclude<ShopStatusFilter, "all">,
-  Product["status"]
->;
+} as const satisfies Record<Exclude<ShopStatusFilter, "all">, Product["status"]>;
 
-export function matchesShopStatus(
-  status: Product["status"],
-  filter: ShopStatusFilter,
-): boolean {
+export function matchesShopStatus(status: Product["status"], filter: ShopStatusFilter): boolean {
   return filter === "all" || PRODUCT_STATUS[filter] === status;
 }
 
 // The image status, with the same words as the badge in the list
 
-export const IMAGE_STATUS_FILTERS = [
-  "all",
-  "mustFix",
-  "needsAttention",
-  "notChecked",
-  "ok",
-] as const;
+export const IMAGE_STATUS_FILTERS = ["all", "mustFix", "needsAttention", "notChecked", "ok"] as const;
 export type ImageStatusFilter = (typeof IMAGE_STATUS_FILTERS)[number];
 
 export const IMAGE_STATUS_FILTER_LABEL: Record<ImageStatusFilter, string> = {
@@ -70,10 +52,8 @@ export function matchesImageStatus(
   filter: ImageStatusFilter,
 ): boolean {
   if (filter === "all") return true;
-  if (filter === "mustFix")
-    return product.issues.some((issue) => issue.severity === "error");
-  if (filter === "needsAttention")
-    return product.issues.some((issue) => issue.severity === "attention");
+  if (filter === "mustFix") return product.issues.some((issue) => issue.severity === "error");
+  if (filter === "needsAttention") return product.issues.some((issue) => issue.severity === "attention");
   if (filter === "notChecked") return product.imageStatus === "Not checked";
   return product.imageStatus === "OK";
 }
@@ -102,10 +82,7 @@ export const ISSUE_FILTER_LABEL: Record<IssueFilter, string> = {
 };
 
 // Matched on the catalog's rule ids, so rewording an issue text in the catalog does not break a filter.
-const ISSUE_RULES: Record<
-  Exclude<IssueFilter, "all">,
-  readonly ImageRuleId[]
-> = {
+const ISSUE_RULES: Record<Exclude<IssueFilter, "all">, readonly ImageRuleId[]> = {
   noImage: ["no-image"],
   tooSmall: ["main-under-minimum", "extra-under-minimum"],
   // Pixels and file size are separate limits with separate fixes (resize vs. compress), so they get separate filters.
@@ -115,14 +92,8 @@ const ISSUE_RULES: Record<
   noAltText: ["no-alt-text"],
 };
 
-export function matchesIssue(
-  issues: ImageIssue[],
-  filter: IssueFilter,
-): boolean {
-  return (
-    filter === "all" ||
-    issues.some((issue) => ISSUE_RULES[filter].includes(issue.ruleId))
-  );
+export function matchesIssue(issues: ImageIssue[], filter: IssueFilter): boolean {
+  return filter === "all" || issues.some((issue) => ISSUE_RULES[filter].includes(issue.ruleId));
 }
 
 // All filters together
