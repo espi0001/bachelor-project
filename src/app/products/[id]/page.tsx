@@ -131,7 +131,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
       <nav aria-label="Breadcrumb" className="mb-6 text-sm text-secondary dark:text-zinc-400">
         <ol className="flex items-center gap-2">
           <li>
-            <Link href="/overview" className="hover:underline">
+            <Link href="/overview" className="rounded-sm focus-ring hover:underline">
               Overview
             </Link>
           </li>

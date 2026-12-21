@@ -154,7 +154,7 @@ async function ApprovalContent() {
         <ApprovalHeader />
         <p className="text-secondary">
           Nothing is waiting for approval.{" "}
-          <Link href="/overview" className="underline">
+          <Link href="/overview" className="rounded-sm focus-ring underline hover:text-primary dark:hover:text-zinc-200">
             Generate images from a product
           </Link>
           .

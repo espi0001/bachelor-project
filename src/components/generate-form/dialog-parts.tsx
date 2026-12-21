@@ -32,7 +32,7 @@ const IN_PROGRESS_LABELS: Record<DialogKind, string> = { generate: "Generating â
 // and transition-discrete keeps the dialog on screen (display, overlay) until the slide down is done.
 // Firefox does not support the overlay transition yet, so it closes without sliding. No slide with reduced motion.
 export const DIALOG_CLASS_NAME = [
-  "m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto bg-surface p-4 text-primary backdrop:bg-black/40 open:flex",
+  "m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto bg-surface light-surface p-4 text-primary backdrop:bg-black/40 open:flex",
   "sm:m-auto sm:h-[min(48rem,calc(100dvh-4rem))] sm:max-w-4xl sm:rounded-xl sm:p-8 sm:shadow-xl",
   "max-sm:motion-safe:transition-[translate,display,overlay] max-sm:motion-safe:transition-discrete",
   "max-sm:motion-safe:duration-300 max-sm:motion-safe:ease-[cubic-bezier(0.76,0,0.24,1)]",

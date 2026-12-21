@@ -336,7 +336,7 @@ export function UpscaleImagesDialog({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <p className="typography-body-sm text-secondary">
                   Images you don&apos;t approve or reject now wait on the{" "}
-                  <Link href="/approval" className="underline hover:text-primary">
+                  <Link href="/approval" className="rounded-sm focus-ring underline hover:text-primary">
                     Approval page
                   </Link>
                   .
