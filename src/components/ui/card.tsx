@@ -10,7 +10,7 @@ type CardProps = ComponentPropsWithoutRef<"div"> & {
 export function Card({ as: Element = "div", className = "", ...props }: CardProps) {
   return (
     <Element
-      className={`rounded-lg border border-default bg-surface dark:border-white/15 dark:bg-zinc-950 ${className}`}
+      className={`rounded-lg border border-default bg-surface dark:border-white/15 dark:bg-zinc-950 dark:dark-surface ${className}`}
       {...props}
     />
   );

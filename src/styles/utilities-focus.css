@@ -17,3 +17,10 @@
 @utility light-surface {
     --focus-ring-color: var(--color-instant-blue);
 }
+
+/* The opposite, for a dark container inside a light-surface, such as the crop canvas.
+   Brand blue on zinc-900 is below 3:1, so focus rings inside go back to blue-400.
+   Use `dark:dark-surface` for a container that is only dark in dark mode, such as Card. */
+@utility dark-surface {
+    --focus-ring-color: var(--color-blue-400);
+}

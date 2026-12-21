@@ -178,7 +178,7 @@ export function CropEditor({
     >
       {/* From sm up the canvas fills the space between the intro and the info box, so nothing scrolls. On mobile
           the step scrolls as a whole, so it gets a height of its own. */}
-      <div className="h-[55dvh] rounded-lg bg-zinc-900 p-4 sm:h-full sm:min-h-60">
+      <div className="h-[55dvh] rounded-lg bg-zinc-900 dark-surface p-4 sm:h-full sm:min-h-60">
         {/* A size container, so the image box below can be as large as fits both its width and height. */}
         <div className="flex size-full items-center justify-center" style={{ containerType: "size" }}>
           {/* Exactly the image's proportions, so the frame's shares of this box are shares of the image. */}
