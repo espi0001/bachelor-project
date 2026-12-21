@@ -70,7 +70,7 @@ export function MainImageFixDialog({
         ref={dialogRef}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="m-auto w-[min(40rem,calc(100%-2rem))] flex-col gap-5 rounded-xl bg-surface p-6 text-primary shadow-xl backdrop:bg-overlay open:flex"
+        className="m-auto w-[min(40rem,calc(100%-2rem))] flex-col gap-5 rounded-xl bg-surface light-surface p-6 text-primary shadow-xl backdrop:bg-overlay open:flex"
       >
         <div className="flex items-start justify-between gap-4">
           <h2 id={titleId} className="typography-heading-section">

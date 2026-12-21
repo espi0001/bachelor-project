@@ -1,7 +1,19 @@
 /* Focus ring for links and buttons: the same 2px brand-blue outline everywhere, shown only on keyboard focus.
-   Brand blue has only 2.9:1 contrast on the dark page, below WCAG AA's 3:1, so dark mode uses blue-400 (7.5:1). */
+   Brand blue has only 2.9:1 contrast on the dark page, below WCAG AA's 3:1, so dark mode uses blue-400 (7.5:1).
+   An element marked `light-surface` sets --focus-ring-color, so focus inside it keeps brand blue even in dark mode. */
 @utility focus-ring {
     &:focus-visible {
-        @apply outline-2 outline-offset-2 outline-instant-blue dark:outline-blue-400;
+        @apply outline-2 outline-offset-2;
+        outline-color: var(--focus-ring-color, var(--color-instant-blue));
+
+        @variant dark {
+            outline-color: var(--focus-ring-color, var(--color-blue-400));
+        }
     }
+}
+
+/* For a container that stays white in dark mode, such as the dialogs (Figma has no dark mode yet).
+   Blue-400 on white is only about 2.5:1, so focus rings inside use brand blue (about 6:1). */
+@utility light-surface {
+    --focus-ring-color: var(--color-instant-blue);
 }
