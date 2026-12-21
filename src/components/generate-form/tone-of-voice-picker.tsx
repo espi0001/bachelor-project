@@ -77,7 +77,7 @@ export function ToneOfVoicePicker({
             {hasOwnDetails
               ? "Your own details from Settings are added to the style you choose."
               : "The lifestyle image is made in the style you choose."}{" "}
-            <Link href="/settings" className="underline hover:text-primary">
+            <Link href="/settings" className="rounded-sm focus-ring underline hover:text-primary">
               Edit your own details in Settings
             </Link>
           </p>

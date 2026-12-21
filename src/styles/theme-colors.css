@@ -10,6 +10,10 @@
     /* Brand — Figma instant/blue */
     --color-instant-blue: #0f3bfe;
 
+    /* Dark mode page colours. Figma has no dark mode yet, so these keep the values the app already had. */
+    --color-dark-page: #0a0a0a;
+    --color-dark-text: #ededed;
+
     /* Text */
     --text-color-primary: var(--color-zinc-800);
     --text-color-secondary: var(--color-zinc-500);
