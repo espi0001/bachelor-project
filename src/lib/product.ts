@@ -15,6 +15,11 @@ export type ProductImage = {
   fileSize: number | null;
   /** The name of the option in Instant's "Image type" field, e.g. "Packshot". Null when the image has no type. */
   imageType: string | null;
+  /**
+   * True when the image is one flat color. Found by downloading the image when the image check is saved, so Instant
+   * never has it: missing or null means not checked.
+   */
+  isSingleColor?: boolean | null;
 };
 
 export type Product = {

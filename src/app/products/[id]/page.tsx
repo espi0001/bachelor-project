@@ -17,7 +17,7 @@ import type { ImageRuleId } from "@/lib/image-rules/catalog";
 import { countAwaitingApprovalForProduct, type ProductAwaitingApproval } from "@/lib/awaiting-approval";
 import { imageTypesForCategory } from "@/lib/image-types";
 import { InstantApiError } from "@/lib/instant/client";
-import { saveImageCheck } from "@/lib/instant/image-check";
+import { getStoredImageCheck, saveImageCheck, type StoredImageCheck } from "@/lib/instant/image-check";
 import { getInstantProduct } from "@/lib/instant/products";
 import { getOrganizationSettings, type OrganizationSettings } from "@/lib/organization-settings";
 import { productHref, productIdFromSlug } from "@/lib/product-url";
@@ -69,11 +69,13 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   let product: Product | null;
   let settings: OrganizationSettings;
   let awaitingApproval: ProductAwaitingApproval;
+  let storedCheck: StoredImageCheck | null;
   try {
-    [product, settings, awaitingApproval] = await Promise.all([
+    [product, settings, awaitingApproval, storedCheck] = await Promise.all([
       getInstantProduct(productId),
       getOrganizationSettings(orgId),
       countAwaitingApprovalForProduct(orgId, productId),
+      getStoredImageCheck(orgId, productId),
     ]);
   } catch (e) {
     if (!(e instanceof InstantApiError)) throw e;
@@ -85,6 +87,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
     );
   }
   if (!product) notFound();
+  product = withStoredSingleColor(product, storedCheck);
 
   // An old link (only the id, or a name the product no longer has) goes to the URL with the current name. Not a
   // permanent redirect, because the name can change again. Inside Suspense, so Next redirects in the browser.
@@ -262,6 +265,19 @@ function MainImage({
       </div>
     </div>
   );
+}
+
+/**
+ * Adds the single-color result of the last saved check to each image. Instant does not know it, and downloading every
+ * image here would slow the page, so it comes from the check (the sync, or this page's last visit). A new image has
+ * none yet and shows Not checked until the check below has run.
+ */
+function withStoredSingleColor(product: Product, check: StoredImageCheck | null): Product {
+  const singleColorById = new Map(check?.images.map((image) => [image.id, image.isSingleColor ?? null]));
+  return {
+    ...product,
+    images: product.images.map((image) => ({ ...image, isSingleColor: singleColorById.get(image.id) ?? null })),
+  };
 }
 
 /** One image's status badge and the rules it breaks, so the user can see which image needs fixing. */
