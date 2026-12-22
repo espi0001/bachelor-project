@@ -50,6 +50,17 @@ You can start editing the page by modifying `src/app/page.tsx`. The page auto-up
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Accessibility tests (WCAG 2.2 AA)
+
+`npm run test:a11y` checks every page with [axe](https://github.com/dequelabs/axe-core) in Playwright, in light and dark mode. On a product page it also opens each dialog in "Improve images" and checks it. It builds and starts the app on port 3000, or reuses a server that is already running there.
+
+- First time: `npx playwright install chromium`.
+- The signed-in pages need `E2E_CLERK_USER_EMAIL` in `.env.local`: the email of a Clerk test user who is a member of an organization with at least one product. The test signs in with `CLERK_SECRET_KEY`, so no password is needed. Without it only the public pages are checked.
+- The report is in `playwright-report/` (`npx playwright show-report`).
+- The PR check needs the GitHub secrets `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `E2E_CLERK_USER_EMAIL` and `INSTANT_API_URL`.
+
+axe finds only part of the WCAG errors. Keyboard use, screen readers, zoom and reflow still have to be checked by hand.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

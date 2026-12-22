@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.mts",
+    "test:a11y": "playwright test",
     "check:image-rules": "tsx --tsconfig tsconfig.json scripts/check-image-rules.ts",
     "mutate": "stryker run",
     "dev:all": "supabase start && next dev"
@@ -23,6 +24,9 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@clerk/testing": "^2.3.22",
+    "@playwright/test": "^1.66.1",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/turbopack": "^4",

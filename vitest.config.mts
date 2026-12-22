@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    exclude: ["**/node_modules/**", "**/.stryker-tmp/**", "**/*.integration.test.ts"],
+    // e2e/ holds the Playwright tests, which `npm run test:a11y` runs.
+    exclude: ["**/node_modules/**", "**/.stryker-tmp/**", "**/*.integration.test.ts", "e2e/**"],
   },
 });

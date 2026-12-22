@@ -37,3 +37,8 @@ next-env.d.ts
 
 # personal Claude Code settings (the shared ones are in .claude/settings.json)
 .claude/settings.local.json
+
+# Playwright: the saved test-user session, and the results and report of a run
+/playwright/.auth/
+/test-results/
+/playwright-report/
