@@ -56,8 +56,8 @@ export function VisualToneOfVoiceForm({ initialStyle, initialText }: VisualToneO
           Your own details (optional)
         </label>
         <p id="visual-tone-of-voice-hint" className="typography-body-sm text-secondary dark:text-zinc-400">
-          Add to the style above, for example colours. If you chose No style, describe the whole look: mood, light,
-          background and colours.
+          Add to the style above, for example colors. If you chose No style, describe the whole look: mood, light,
+          background and colors.
         </p>
         <textarea
           id="visual-tone-of-voice"

@@ -6,7 +6,7 @@
 import { hasUnknownFileSize, hasUnknownSize } from "@/components/image-issues/image-status";
 import { Card } from "@/components/ui/card";
 import { StatusIcon, type StatusIconVariant } from "@/components/ui/status-icon";
-import { hasUncheckedImageType, type ImageIssue } from "@/lib/image-requirements";
+import { hasUncheckedImageType, showsOnlyOneColor, type ImageIssue } from "@/lib/image-requirements";
 import { imageRule, type ImageRuleId } from "@/lib/image-rules/catalog";
 import type { ProductImage } from "@/lib/product";
 
@@ -36,7 +36,13 @@ const GROUPS: { heading: string; rules: { id: ImageRuleId; label: string }[] }[]
       { id: "too-many-extra-images", label: `At most ${MAX_EXTRA_IMAGES} images` },
     ],
   },
-  { heading: "Product", rules: [{ id: "no-image", label: imageRule("no-image").requirementText }] },
+  {
+    heading: "Product",
+    rules: [
+      { id: "no-image", label: imageRule("no-image").requirementText },
+      { id: "single-color-image", label: imageRule("single-color-image").requirementText },
+    ],
+  },
   // Alt text is a WCAG rule, not a Google one, so it gets its own group.
   { heading: "Accessibility", rules: [{ id: "no-alt-text", label: imageRule("no-alt-text").requirementText }] },
 ];
@@ -55,7 +61,9 @@ const EXTRA_IMAGE_RULES: ImageRuleId[] = [
   "extra-over-file-size",
   "too-many-extra-images",
 ];
-const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = [...EXTRA_IMAGE_RULES, "no-alt-text"];
+// Rules that look at every image, the main image included.
+const ALL_IMAGE_RULES: ImageRuleId[] = ["no-alt-text", "single-color-image"];
+const RULES_OVER_EXTRA_IMAGES: ImageRuleId[] = [...EXTRA_IMAGE_RULES, ...ALL_IMAGE_RULES];
 
 // Rules that need an image's width and height, or its file size. The shop can leave either out.
 const DIMENSION_RULES: ImageRuleId[] = [
@@ -78,7 +86,8 @@ const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
 /**
  * A rule with no issue has only passed if it saw every image it covers. It has not when the product has no images,
  * when the scan stopped before the last images, or (for size and file-size rules) when an image it covers had no
- * size or file size, or (for the image type rule) when the main image has no known Image type. Main-image rules cover
+ * size or file size, or (for the image type rule) when the main image has no known Image type, or (for the
+ * single-color rule) when an image could not be downloaded or has not been checked yet. Main-image rules cover
  * only the first image; extra-image rules cover the rest. Same reasoning as `imageStatus`, so the checklist never shows
  * OK for something that was not checked. Only the checklist marks a missing Image type: most shop images have none, so
  * the product's badge would otherwise say Not checked for almost every product.
@@ -97,6 +106,8 @@ function rowStatus(
   if (DIMENSION_RULES.includes(id) && hasUnknownSize(coveredImages)) return "not-checked";
   if (FILE_SIZE_RULES.includes(id) && hasUnknownFileSize(coveredImages)) return "not-checked";
   if (id === "main-lifestyle-image" && hasUncheckedImageType(images[0])) return "not-checked";
+  // Only the checklist marks an image the single-color check could not download, for the same reason as Image type.
+  if (id === "single-color-image" && images.some((image) => image.isSingleColor == null)) return "not-checked";
   return "success";
 }
 
@@ -141,6 +152,11 @@ function rowDetail(id: ImageRuleId, status: StatusIconVariant, images: ProductIm
     }
     case "too-many-extra-images":
       return `${extras.length} of ${MAX_EXTRA_IMAGES}`;
+    case "single-color-image": {
+      // Says what is wrong, not just a count: "1 image" alone did not explain the row.
+      const count = images.filter(showsOnlyOneColor).length;
+      return count > 0 ? `${count} ${count === 1 ? "is" : "are"} one color` : null;
+    }
     case "no-alt-text": {
       const count = images.filter((image) => !image.altText?.trim()).length;
       return count > 0 ? `${count} missing` : null;

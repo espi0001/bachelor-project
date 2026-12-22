@@ -6,11 +6,12 @@
 import "server-only";
 import { sql } from "@/lib/db";
 import type { ProductImage } from "@/lib/product";
+import { checkSingleColor } from "@/lib/single-color-image";
 import { instantFetch } from "./client";
 import { getProductImages, imageTypeNameLookup, knownFileSize, mapWithLimit, type InstantProductSummary } from "./products";
 
 /** One image as product_image_check stores it. No URL: an image uploaded to Instant has a URL that expires. */
-type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText" | "imageType">;
+type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText" | "imageType" | "isSingleColor">;
 
 /** What the last check found for one product. */
 export type StoredImageCheck = {
@@ -43,6 +44,10 @@ type InstantMediaPage = {
 // How many products are checked at the same time inside one batch.
 const MEDIA_REQUESTS_AT_ONCE = 8;
 
+// How many images of one product are downloaded at the same time for the single-color check. With
+// MEDIA_REQUESTS_AT_ONCE products at once, that is at most 32 downloads.
+const IMAGE_DOWNLOADS_AT_ONCE = 4;
+
 /** The stored check of every product of the organization, by Instant product id. */
 export async function getStoredImageChecks(orgId: string): Promise<Map<string, StoredImageCheck>> {
   const rows = await sql<{ instant_product_id: string; images: StoredImage[]; checked_at: Date }[]>`
@@ -53,15 +58,30 @@ export async function getStoredImageChecks(orgId: string): Promise<Map<string, S
   return new Map(rows.map((row) => [row.instant_product_id, { images: row.images, checkedAt: row.checked_at }]));
 }
 
-/** Saves what a check found for one product, replacing the previous check. */
+/** The stored check of one product of the organization, or null if it was never checked. */
+export async function getStoredImageCheck(orgId: string, productId: string): Promise<StoredImageCheck | null> {
+  const [row] = await sql<{ images: StoredImage[]; checked_at: Date }[]>`
+    SELECT images, checked_at
+    FROM product_image_check
+    WHERE auth_org_id = ${orgId} AND instant_product_id = ${productId}
+  `;
+  return row ? { images: row.images, checkedAt: row.checked_at } : null;
+}
+
+/**
+ * Saves what a check found for one product, replacing the previous check. Downloads each image for the single-color
+ * check first, because Instant does not know it. An image that cannot be downloaded is saved as not checked.
+ */
 export async function saveImageCheck(orgId: string, productId: string, images: ProductImage[]): Promise<void> {
-  const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }) => ({
+  const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, (image) => checkSingleColor(image.url));
+  const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }, i) => ({
     id,
     width,
     height,
     fileSize,
     altText,
     imageType,
+    isSingleColor: singleColors[i],
   }));
   await sql`
     INSERT INTO product_image_check (auth_org_id, instant_product_id, images, checked_at)
@@ -112,8 +132,8 @@ async function imageChangesSince(since: Date): Promise<Map<string, Date>> {
 }
 
 /**
- * Which products need a new check, and why: no stored check yet (or one saved before file sizes or image types were
- * stored), an image changed in Instant after the product was checked, or Instant has a different number of images
+ * Which products need a new check, and why: no stored check yet (or one saved before file sizes, image types or the
+ * single-color result were stored), an image changed in Instant after the product was checked, or Instant has a different number of images
  * than the check found (an image was added or removed).
  */
 export async function productsNeedingCheck(
@@ -130,9 +150,12 @@ export async function productsNeedingCheck(
 
   for (const product of products) {
     const check = stored.get(product.id);
-    // A check saved before file sizes or image types were stored has no such key at all. A null value is a real
-    // "Instant has none", which a new check would not change.
-    if (!check || check.images.some((image) => !("fileSize" in image) || !("imageType" in image))) {
+    // A check saved before file sizes, image types or the single-color result were stored has no such key at all. A
+    // null value is a real "Instant has none" (or "could not be downloaded"), which a new check would not change.
+    if (
+      !check ||
+      check.images.some((image) => !("fileSize" in image) || !("imageType" in image) || !("isSingleColor" in image))
+    ) {
       needs.set(product.id, "not-checked");
       continue;
     }
@@ -153,6 +176,7 @@ export function storedImagesForRules(check: StoredImageCheck, thumbnailUrl: stri
     url: i === 0 ? (thumbnailUrl ?? "") : "",
     fileSize: knownFileSize(image.fileSize),
     imageType: image.imageType ?? null,
+    isSingleColor: image.isSingleColor ?? null,
   }));
 }
 

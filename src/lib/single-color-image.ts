@@ -1,0 +1,78 @@
+/**
+ * Finds product images that are only one flat color, such as a color swatch uploaded as a variant image, which
+ * Google disapproves. Runs when an image check is saved, since it has to download the image.
+ */
+
+import "server-only";
+import sharp from "sharp";
+import { downloadProductImage } from "@/lib/instant/images";
+
+/**
+ * Shrinking first averages out JPEG noise and keeps the work small. 32 × 32 is enough: a product in the image still
+ * spreads the colors far more than a flat swatch does.
+ */
+const SAMPLE_SIDE = 32;
+
+/** Width asked from Shopify's CDN, so the check downloads a few KB instead of a file of up to 16 MB. */
+const CDN_PREVIEW_WIDTH = 64;
+
+/**
+ * Highest standard deviation (0–255) a color channel may have for the image to count as one color. A flat swatch
+ * saved as JPEG lands around 0–1; a product on a plain background lands far above. A guess, to be tuned on real shops.
+ */
+const MAX_CHANNEL_STDEV = 3;
+
+/** Google rejects images over 64 megapixels anyway, so a larger file is not decoded. */
+const MAX_INPUT_PIXELS = 70_000_000;
+
+/** Shopify's CDN resizes on request. A signed Instant (R2) link would break if the query changed, so it is left alone. */
+function previewUrl(url: string): string {
+  const parsed = new URL(url);
+  if (parsed.hostname !== "cdn.shopify.com") return url;
+  parsed.searchParams.set("width", String(CDN_PREVIEW_WIDTH));
+  return parsed.toString();
+}
+
+/** Standard deviation of every `channels`-th byte of `pixels`, starting at `offset`. */
+function channelStdev(pixels: Buffer, channels: number, offset: number): number {
+  let sum = 0;
+  let sumOfSquares = 0;
+  let count = 0;
+  for (let i = offset; i < pixels.length; i += channels) {
+    sum += pixels[i];
+    sumOfSquares += pixels[i] * pixels[i];
+    count++;
+  }
+  const mean = sum / count;
+  return Math.sqrt(Math.max(0, sumOfSquares / count - mean * mean));
+}
+
+/** True when every color channel of the image barely varies. Throws if sharp cannot read the image. */
+export async function isSingleColorImage(image: Blob): Promise<boolean> {
+  const input = Buffer.from(await image.arrayBuffer());
+  // Measured on the raw output, not with sharp's stats(): stats() reads the input image and ignores flatten and resize.
+  const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
+    // A transparent PNG with one colored shape would otherwise count its see-through pixels as color.
+    .flatten({ background: "#ffffff" })
+    .resize(SAMPLE_SIDE, SAMPLE_SIDE, { fit: "fill" })
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  for (let channel = 0; channel < info.channels; channel++) {
+    if (channelStdev(data, info.channels, channel) > MAX_CHANNEL_STDEV) return false;
+  }
+  return true;
+}
+
+/**
+ * Downloads the image and checks whether it is one color. Null when it could not be downloaded or read, so the rule
+ * shows Not checked for it instead of passing it.
+ */
+export async function checkSingleColor(url: string): Promise<boolean | null> {
+  if (!url) return null;
+  try {
+    return await isSingleColorImage(await downloadProductImage(previewUrl(url)));
+  } catch (e) {
+    console.error("Checking the image for a single color failed:", e);
+    return null;
+  }
+}
