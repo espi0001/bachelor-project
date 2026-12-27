@@ -20,16 +20,22 @@ function isAllowedImageUrl(url: URL): boolean {
 /**
  * Downloads a product image that Instant returned into memory. An image uploaded to Instant has a signed URL that
  * expires after 30 minutes, so call this right after fetching the product. Throws if the host is not one Instant
- * uses, or the download fails.
+ * uses, or the download fails, times out (`timeoutMs`, 30 seconds by default) or is aborted by `signal`.
  */
-export async function downloadProductImage(url: string): Promise<Blob> {
+export async function downloadProductImage(
+  url: string,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+): Promise<Blob> {
   // The URL comes from Instant, but checking the host means this can never be used to fetch other addresses.
   if (!isAllowedImageUrl(new URL(url))) throw new Error(`Not an Instant image host: ${new URL(url).hostname}`);
 
   const res = await fetch(url, {
     headers: { accept: ACCEPT },
     cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    signal: AbortSignal.any([
+      AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS),
+      ...(options.signal ? [options.signal] : []),
+    ]),
   });
   if (!res.ok) throw new Error(`Downloading the image failed (${res.status})`);
   return res.blob();

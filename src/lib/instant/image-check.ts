@@ -47,6 +47,13 @@ type InstantMediaPage = {
 // How many products are checked at the same time inside one batch.
 const MEDIA_REQUESTS_AT_ONCE = 8;
 
+/**
+ * The longest the single-color downloads of one request may take together. Vercel stops a function after 300 seconds,
+ * and a sync batch also waits for Instant, so this keeps well clear of that limit. Images not reached in time are
+ * saved as not checked and retried by the next sync.
+ */
+const DOWNLOAD_BUDGET_MS = 60_000;
+
 // How many images of one product are downloaded at the same time for the single-color check. With
 // MEDIA_REQUESTS_AT_ONCE products at once, that is at most 32 downloads.
 const IMAGE_DOWNLOADS_AT_ONCE = 4;
@@ -76,14 +83,18 @@ export async function getStoredImageCheck(orgId: string, productId: string): Pro
  * check first, because Instant does not know it. An image that cannot be downloaded is saved as not checked.
  * `fetchedAt` is when the images were read from Instant, taken before that request: the downloads can take a while,
  * and an image edited in Instant meanwhile must still count as changed after this check (see productsNeedingCheck).
+ * `deadline` ends the downloads; a caller that checks several products in one request passes one shared deadline.
  */
 export async function saveImageCheck(
   orgId: string,
   productId: string,
   images: ProductImage[],
   fetchedAt: Date,
+  deadline: AbortSignal = AbortSignal.timeout(DOWNLOAD_BUDGET_MS),
 ): Promise<void> {
-  const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, (image) => checkSingleColor(image.url));
+  const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, (image) =>
+    checkSingleColor(image.url, deadline),
+  );
   const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }, i) => ({
     id,
     width,
@@ -109,9 +120,11 @@ export async function saveImageCheck(
  */
 export async function checkProducts(orgId: string, productIds: string[]): Promise<void> {
   const imageTypeNames = imageTypeNameLookup();
+  // One deadline for the whole batch, since the batch is one request with one time limit.
+  const deadline = AbortSignal.timeout(DOWNLOAD_BUDGET_MS);
   await mapWithLimit(productIds, MEDIA_REQUESTS_AT_ONCE, async (productId) => {
     const fetchedAt = new Date();
-    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames), fetchedAt);
+    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames), fetchedAt, deadline);
   });
 }
 

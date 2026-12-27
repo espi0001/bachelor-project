@@ -22,6 +22,12 @@ const CDN_PREVIEW_WIDTH = 64;
  */
 const MAX_CHANNEL_STDEV = 3;
 
+/**
+ * Per image. A 64 px preview arrives in well under a second, so a download this slow is stuck, and waiting the usual
+ * 30 seconds would hold up the whole sync batch.
+ */
+const DOWNLOAD_TIMEOUT_MS = 10_000;
+
 /** Google rejects images over 64 megapixels anyway, so a larger file is not decoded. */
 const MAX_INPUT_PIXELS = 70_000_000;
 
@@ -72,15 +78,17 @@ export async function isSingleColorImage(image: Blob): Promise<boolean> {
 }
 
 /**
- * Downloads the image and checks whether it is one color. Null when it could not be downloaded or read, so the rule
- * shows Not checked for it instead of passing it.
+ * Downloads the image and checks whether it is one color. Null when it could not be downloaded or read, or when
+ * `deadline` has passed, so the rule shows Not checked for it instead of passing it, and the next sync tries again.
  */
-export async function checkSingleColor(url: string): Promise<boolean | null> {
-  if (!url) return null;
+export async function checkSingleColor(url: string, deadline: AbortSignal): Promise<boolean | null> {
+  if (!url || deadline.aborted) return null;
   try {
-    return await isSingleColorImage(await downloadProductImage(previewUrl(url)));
+    const image = await downloadProductImage(previewUrl(url), { signal: deadline, timeoutMs: DOWNLOAD_TIMEOUT_MS });
+    return await isSingleColorImage(image);
   } catch (e) {
-    console.error("Checking the image for a single color failed:", e);
+    // After the deadline every unfinished download fails at once; one line per image would only be noise.
+    if (!deadline.aborted) console.error("Checking the image for a single color failed:", e);
     return null;
   }
 }
