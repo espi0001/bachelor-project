@@ -6,11 +6,12 @@
 import "server-only";
 import { sql } from "@/lib/db";
 import type { ProductImage } from "@/lib/product";
+import { checkSingleColor } from "@/lib/single-color-image";
 import { instantFetch } from "./client";
 import { getProductImages, imageTypeNameLookup, knownFileSize, mapWithLimit, type InstantProductSummary } from "./products";
 
 /** One image as product_image_check stores it. No URL: an image uploaded to Instant has a URL that expires. */
-type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText" | "imageType">;
+type StoredImage = Pick<ProductImage, "id" | "width" | "height" | "fileSize" | "altText" | "imageType" | "isSingleColor">;
 
 /** What the last check found for one product. */
 export type StoredImageCheck = {
@@ -18,8 +19,11 @@ export type StoredImageCheck = {
   checkedAt: Date;
 };
 
-/** Why a product needs a new check. */
-export type CheckNeed = "not-checked" | "images-changed";
+/**
+ * Why a product needs a new check. "check-failed": an image could not be downloaded for the single-color check last
+ * time. The stored issues still hold, so the list shows them as usual, but the next sync tries again.
+ */
+export type CheckNeed = "not-checked" | "images-changed" | "check-failed";
 
 /** One run of "Sync with Instant". finishedAt is null while it runs, or when it was stopped before the end. */
 export type ProductSync = {
@@ -43,6 +47,17 @@ type InstantMediaPage = {
 // How many products are checked at the same time inside one batch.
 const MEDIA_REQUESTS_AT_ONCE = 8;
 
+/**
+ * The longest the single-color downloads of one request may take together. Vercel stops a function after 300 seconds,
+ * and a sync batch also waits for Instant, so this keeps well clear of that limit. Images not reached in time are
+ * saved as not checked and retried by the next sync.
+ */
+const DOWNLOAD_BUDGET_MS = 60_000;
+
+// How many images of one product are downloaded at the same time for the single-color check. With
+// MEDIA_REQUESTS_AT_ONCE products at once, that is at most 32 downloads.
+const IMAGE_DOWNLOADS_AT_ONCE = 4;
+
 /** The stored check of every product of the organization, by Instant product id. */
 export async function getStoredImageChecks(orgId: string): Promise<Map<string, StoredImageCheck>> {
   const rows = await sql<{ instant_product_id: string; images: StoredImage[]; checked_at: Date }[]>`
@@ -53,21 +68,64 @@ export async function getStoredImageChecks(orgId: string): Promise<Map<string, S
   return new Map(rows.map((row) => [row.instant_product_id, { images: row.images, checkedAt: row.checked_at }]));
 }
 
-/** Saves what a check found for one product, replacing the previous check. */
-export async function saveImageCheck(orgId: string, productId: string, images: ProductImage[]): Promise<void> {
-  const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }) => ({
+/** The stored check of one product of the organization, or null if it was never checked. */
+export async function getStoredImageCheck(orgId: string, productId: string): Promise<StoredImageCheck | null> {
+  const [row] = await sql<{ images: StoredImage[]; checked_at: Date }[]>`
+    SELECT images, checked_at
+    FROM product_image_check
+    WHERE auth_org_id = ${orgId} AND instant_product_id = ${productId}
+  `;
+  return row ? { images: row.images, checkedAt: row.checked_at } : null;
+}
+
+/**
+ * The single-color result of the last check for this image, when it is still valid: the image was checked, and Instant
+ * has not changed it since. Null otherwise, so it is downloaded again. Without this, a retry would start from the first
+ * image every time, and when the deadline keeps running out, the last images would never be reached.
+ */
+function earlierSingleColor(image: ProductImage, previous: StoredImageCheck | null): boolean | null {
+  // No date from Instant means the app cannot tell whether the image changed, so it checks it again.
+  if (!previous || !image.changedAt) return null;
+  if (new Date(image.changedAt) > previous.checkedAt) return null;
+  return previous.images.find((stored) => stored.id === image.id)?.isSingleColor ?? null;
+}
+
+/**
+ * Saves what a check found for one product, replacing the previous check. Downloads each image for the single-color
+ * check first, because Instant does not know it, unless the last check already has a result for an unchanged image.
+ * An image that cannot be downloaded is saved as not checked.
+ * `fetchedAt` is when the images were read from Instant, taken before that request: the downloads can take a while,
+ * and an image edited in Instant meanwhile must still count as changed after this check (see productsNeedingCheck).
+ * `deadline` ends the downloads; a caller that checks several products in one request passes one shared deadline.
+ */
+export async function saveImageCheck(
+  orgId: string,
+  productId: string,
+  images: ProductImage[],
+  fetchedAt: Date,
+  deadline: AbortSignal = AbortSignal.timeout(DOWNLOAD_BUDGET_MS),
+): Promise<void> {
+  const previous = await getStoredImageCheck(orgId, productId);
+  const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, async (image) => {
+    const earlier = earlierSingleColor(image, previous);
+    return earlier ?? (await checkSingleColor(image.url, deadline));
+  });
+  const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }, i) => ({
     id,
     width,
     height,
     fileSize,
     altText,
     imageType,
+    isSingleColor: singleColors[i],
   }));
   await sql`
     INSERT INTO product_image_check (auth_org_id, instant_product_id, images, checked_at)
-    VALUES (${orgId}, ${productId}, ${sql.json(stored)}, now())
+    VALUES (${orgId}, ${productId}, ${sql.json(stored)}, ${fetchedAt})
     ON CONFLICT (auth_org_id, instant_product_id)
     DO UPDATE SET images = EXCLUDED.images, checked_at = EXCLUDED.checked_at
+    -- The sync and the product page can check the same product at once. The slower one must not replace a newer read.
+    WHERE product_image_check.checked_at <= EXCLUDED.checked_at
   `;
 }
 
@@ -77,8 +135,11 @@ export async function saveImageCheck(orgId: string, productId: string, images: P
  */
 export async function checkProducts(orgId: string, productIds: string[]): Promise<void> {
   const imageTypeNames = imageTypeNameLookup();
+  // One deadline for the whole batch, since the batch is one request with one time limit.
+  const deadline = AbortSignal.timeout(DOWNLOAD_BUDGET_MS);
   await mapWithLimit(productIds, MEDIA_REQUESTS_AT_ONCE, async (productId) => {
-    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames));
+    const fetchedAt = new Date();
+    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames), fetchedAt, deadline);
   });
 }
 
@@ -112,8 +173,8 @@ async function imageChangesSince(since: Date): Promise<Map<string, Date>> {
 }
 
 /**
- * Which products need a new check, and why: no stored check yet (or one saved before file sizes or image types were
- * stored), an image changed in Instant after the product was checked, or Instant has a different number of images
+ * Which products need a new check, and why: no stored check yet (or one saved before file sizes, image types or the
+ * single-color result were stored), an image changed in Instant after the product was checked, or Instant has a different number of images
  * than the check found (an image was added or removed).
  */
 export async function productsNeedingCheck(
@@ -130,15 +191,23 @@ export async function productsNeedingCheck(
 
   for (const product of products) {
     const check = stored.get(product.id);
-    // A check saved before file sizes or image types were stored has no such key at all. A null value is a real
-    // "Instant has none", which a new check would not change.
-    if (!check || check.images.some((image) => !("fileSize" in image) || !("imageType" in image))) {
+    // A check saved before file sizes, image types or the single-color result were stored has no such key at all. A
+    // null file size or image type is a real "Instant has none", which a new check would not change. A null
+    // single-color result is a failed download, retried below.
+    if (
+      !check ||
+      check.images.some((image) => !("fileSize" in image) || !("imageType" in image) || !("isSingleColor" in image))
+    ) {
       needs.set(product.id, "not-checked");
       continue;
     }
     const changedAt = changes.get(product.id);
     if ((changedAt && changedAt > check.checkedAt) || product.imageCount !== check.images.length) {
       needs.set(product.id, "images-changed");
+    } else if (check.images.some((image) => image.isSingleColor === null)) {
+      // A failed download is often temporary (a timeout, the CDN down), so try again. An image that can never be
+      // read is downloaded again on every sync; that costs one small download, and it still shows Not checked.
+      needs.set(product.id, "check-failed");
     }
   }
   return needs;
@@ -153,6 +222,7 @@ export function storedImagesForRules(check: StoredImageCheck, thumbnailUrl: stri
     url: i === 0 ? (thumbnailUrl ?? "") : "",
     fileSize: knownFileSize(image.fileSize),
     imageType: image.imageType ?? null,
+    isSingleColor: image.isSingleColor ?? null,
   }));
 }
 

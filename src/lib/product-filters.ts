@@ -67,6 +67,7 @@ export const ISSUE_FILTERS = [
   "tooLarge",
   "fileTooLarge",
   "mainImageUnclear",
+  "singleColor",
   "noAltText",
 ] as const;
 export type IssueFilter = (typeof ISSUE_FILTERS)[number];
@@ -78,6 +79,7 @@ export const ISSUE_FILTER_LABEL: Record<IssueFilter, string> = {
   tooLarge: "Image too large",
   fileTooLarge: "File too large",
   mainImageUnclear: "Main image unclear",
+  singleColor: "Image only one color",
   noAltText: "No alt text",
 };
 
@@ -89,6 +91,7 @@ const ISSUE_RULES: Record<Exclude<IssueFilter, "all">, readonly ImageRuleId[]> =
   tooLarge: ["main-over-maximum", "extra-over-maximum"],
   fileTooLarge: ["main-over-file-size", "extra-over-file-size"],
   mainImageUnclear: ["main-lifestyle-image"],
+  singleColor: ["single-color-image"],
   noAltText: ["no-alt-text"],
 };
 

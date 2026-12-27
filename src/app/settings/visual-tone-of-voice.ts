@@ -11,5 +11,5 @@ export const VISUAL_TONE_OF_VOICE_TEMPLATE = [
   "Mood: e.g. calm and Scandinavian",
   "Light: e.g. soft morning daylight from the side",
   "Background: e.g. a light wooden table in a bright living room",
-  "Colours: e.g. warm whites, sand and pale green",
+  "Colors: e.g. warm whites, sand and pale green",
 ].join("\n");

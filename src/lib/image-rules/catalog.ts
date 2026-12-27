@@ -287,10 +287,13 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   },
   "single-color-image": {
     id: "single-color-image",
-    severity: "not_checked",
-    issueText: "Single-colour image not checked",
-    requirementText: "The image is not a single square of colour",
-    consequence: `Google disapproves the product, except in some paint categories. ${NEEDS_VISUAL_CHECK}`,
+    // A warning, not an error: Google allows it in some paint categories, and the check is a measured guess (how
+    // little the colors vary), not a person looking at the image.
+    severity: "attention",
+    issueText: "Image only one color, like a swatch",
+    requirementText: "No images of only one color",
+    consequence:
+      "Google disapproves the product, except in some paint categories. Found by measuring how little the image's colors vary, e.g. a color swatch.",
     sourceUrl: GOOGLE_IMAGE_LINK_URL,
     sourceQuote: "Don't use a single-color image that is only a square of color.",
     lastChecked: LAST_CHECKED,

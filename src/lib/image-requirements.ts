@@ -80,6 +80,14 @@ export function hasUncheckedImageType(image: ProductImage): boolean {
   return !isProductOnlyType(image) && !isLifestyleType(image);
 }
 
+/**
+ * True when the image check found the image to be one flat color. Only a stored `true` counts: an image that was not
+ * checked is skipped, not passed.
+ */
+export function showsOnlyOneColor(image: ProductImage): boolean {
+  return image.isSingleColor === true;
+}
+
 function lacksAlt(image: ProductImage): boolean {
   return image.altText === null || image.altText.trim() === "";
 }
@@ -94,7 +102,8 @@ function issueFrom(id: ImageRuleId): ImageIssue {
 
 /**
  * One entry per problem kind, errors first.
- * Size rules skip images with no width or height: Instant has neither when Shopify did not host the file.
+ * Size rules skip images with no width or height: Instant has neither when Shopify did not host the file. The
+ * single-color rule skips images the image check could not download.
  * Alt text is checked on every image, including those without dimensions.
  */
 export function imageIssues(images: ProductImage[], options: ImageIssueOptions = {}): ImageIssue[] {
@@ -130,6 +139,7 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
   if (extras.some(isOverFileSize)) attention.push(issueFrom("extra-over-file-size"));
   if (extras.length > MAX_EXTRA_IMAGES) attention.push(issueFrom("too-many-extra-images"));
   if (images.some(lacksAlt)) attention.push(issueFrom("no-alt-text"));
+  if (images.some(showsOnlyOneColor)) attention.push(issueFrom("single-color-image"));
   if (options.mediaHasNextPage) attention.push(issueFrom("scan-incomplete"));
 
   return [...errors, ...attention];
@@ -157,12 +167,16 @@ export function issuesForImage(image: ProductImage, position: number): ImageIssu
   }
   if (isOverFileSize(image)) issues.push(issueFrom(isMain ? "main-over-file-size" : "extra-over-file-size"));
   if (isMain && isLifestyleType(image)) issues.push(issueFrom("main-lifestyle-image"));
+  if (showsOnlyOneColor(image)) issues.push(issueFrom("single-color-image"));
   if (lacksAlt(image)) issues.push(issueFrom("no-alt-text"));
 
   return issues;
 }
 
-/** How many of the product's images break a rule on their own: size, pixel count, file size, image type or alt text. */
+/**
+ * How many of the product's images break a rule on their own: size, pixel count, file size, image type, single color
+ * or alt text.
+ */
 export function imagesWithIssues(images: ProductImage[]): number {
   return images.filter((image, index) => issuesForImage(image, index).length > 0).length;
 }

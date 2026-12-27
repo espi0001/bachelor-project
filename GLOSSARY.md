@@ -48,8 +48,11 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 **Visual tone of voice** (`visualToneOfVoice`) – butikkens egen beskrivelse af, hvordan dens livsstilsbilleder skal se ud. Med en lifestyle style lægges den oven i stilens prompt; uden en er den hele prompten.
 *Undgå:* tone of voice (det er Instants tekst-tone), stilprofil, brand style
 
-**Billedtjek** (`imageCheck`) – de fakta om et produkts billeder (størrelse, alt-tekst, rækkefølge), som den seneste synkronisering fandt, og som billedkravene vurderes ud fra.
+**Billedtjek** (`imageCheck`) – de fakta om et produkts billeder (størrelse, filstørrelse, billedtype, alt-tekst, rækkefølge, og om billedet er ensfarvet), som billedkravene vurderes ud fra. Gemmes ved synkronisering, og når produktsiden vises.
 *Undgå:* scanning, analyse
+
+**Ensfarvet billede** (`isSingleColor`, UI: "Only one color") – et billede, der kun er én flade i én farve, fx en farveprøve uploadet som variantbillede. Google afviser produktet. Appen finder det ved at måle, hvor lidt billedets farver varierer, ikke ved at se på billedet.
+*Undgå:* farveprøve (det er kun den typiske årsag), swatch, tomt billede
 
 **Synkronisering** (`sync`) – når brugeren trykker "Sync with Instant", og appen tjekker billederne på de produkter, der er nye eller har ændrede billeder i Instant.
 *Undgå:* import, opdatering
