@@ -35,17 +35,20 @@ function failedSummary(failedCount: number): string | null {
 }
 
 export function SyncBar({ lastChecked, newCount, changedCount, failedCount, isLastSyncUnfinished }: SyncBarProps) {
-  const { state, start } = useSync();
+  const { state, isRefreshing, start } = useSync();
   // Failed checks count too, or a sync with only those left would say "up to date" and disable the button.
   const toCheck = newCount + changedCount + failedCount;
-  const isSyncing = state.status === "syncing";
+  // Right after a sync the counts are still the old ones until the page has refreshed, so the bar waits for that
+  // instead of offering a sync that would find nothing to do.
+  const isBusy = state.status === "syncing" || isRefreshing;
   const isUpToDate = toCheck === 0 && !isLastSyncUnfinished;
   // Before the first sync every product is new, so "new since the last check" would not make sense.
   const summary = lastChecked ? changeSummary(newCount, changedCount) : null;
   const failedText = lastChecked ? failedSummary(failedCount) : null;
 
   let label = "Sync with Instant";
-  if (isSyncing) label = state.total === 0 ? "Syncing…" : `Syncing… ${state.checked} of ${state.total}`;
+  if (isRefreshing) label = "Updating results…";
+  else if (state.status === "syncing") label = state.total === 0 ? "Syncing…" : `Syncing… ${state.checked} of ${state.total}`;
   else if (isLastSyncUnfinished && toCheck > 0) label = `Continue sync (${toCheck} left)`;
 
   return (
@@ -62,7 +65,7 @@ export function SyncBar({ lastChecked, newCount, changedCount, failedCount, isLa
         </p>
         {summary && <p className="typography-body-sm text-secondary dark:text-zinc-400">{summary}</p>}
         {failedText && <p className="typography-body-sm text-secondary dark:text-zinc-400">{failedText}</p>}
-        {isLastSyncUnfinished && !isSyncing && (
+        {isLastSyncUnfinished && !isBusy && (
           <p className="typography-body-sm text-secondary dark:text-zinc-400">The last sync did not finish.</p>
         )}
         {state.status === "failed" && (
@@ -72,7 +75,7 @@ export function SyncBar({ lastChecked, newCount, changedCount, failedCount, isLa
         )}
       </div>
       <div className="flex flex-col gap-1 sm:items-end">
-        {isUpToDate && !isSyncing && (
+        {isUpToDate && !isBusy && (
           <p id="sync-up-to-date" className="typography-body-sm text-secondary dark:text-zinc-400">
             Every product is up to date.
           </p>
@@ -80,7 +83,7 @@ export function SyncBar({ lastChecked, newCount, changedCount, failedCount, isLa
         <Button
           variant="secondary"
           onClick={start}
-          disabled={isSyncing || isUpToDate}
+          disabled={isBusy || isUpToDate}
           aria-describedby={isUpToDate ? "sync-up-to-date" : undefined}
         >
           {label}
