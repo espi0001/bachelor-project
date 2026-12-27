@@ -79,8 +79,21 @@ export async function getStoredImageCheck(orgId: string, productId: string): Pro
 }
 
 /**
+ * The single-color result of the last check for this image, when it is still valid: the image was checked, and Instant
+ * has not changed it since. Null otherwise, so it is downloaded again. Without this, a retry would start from the first
+ * image every time, and when the deadline keeps running out, the last images would never be reached.
+ */
+function earlierSingleColor(image: ProductImage, previous: StoredImageCheck | null): boolean | null {
+  // No date from Instant means the app cannot tell whether the image changed, so it checks it again.
+  if (!previous || !image.changedAt) return null;
+  if (new Date(image.changedAt) > previous.checkedAt) return null;
+  return previous.images.find((stored) => stored.id === image.id)?.isSingleColor ?? null;
+}
+
+/**
  * Saves what a check found for one product, replacing the previous check. Downloads each image for the single-color
- * check first, because Instant does not know it. An image that cannot be downloaded is saved as not checked.
+ * check first, because Instant does not know it, unless the last check already has a result for an unchanged image.
+ * An image that cannot be downloaded is saved as not checked.
  * `fetchedAt` is when the images were read from Instant, taken before that request: the downloads can take a while,
  * and an image edited in Instant meanwhile must still count as changed after this check (see productsNeedingCheck).
  * `deadline` ends the downloads; a caller that checks several products in one request passes one shared deadline.
@@ -92,9 +105,11 @@ export async function saveImageCheck(
   fetchedAt: Date,
   deadline: AbortSignal = AbortSignal.timeout(DOWNLOAD_BUDGET_MS),
 ): Promise<void> {
-  const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, (image) =>
-    checkSingleColor(image.url, deadline),
-  );
+  const previous = await getStoredImageCheck(orgId, productId);
+  const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, async (image) => {
+    const earlier = earlierSingleColor(image, previous);
+    return earlier ?? (await checkSingleColor(image.url, deadline));
+  });
   const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }, i) => ({
     id,
     width,

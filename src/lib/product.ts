@@ -20,6 +20,8 @@ export type ProductImage = {
    * never has it: missing or null means not checked.
    */
   isSingleColor?: boolean | null;
+  /** When Instant last changed the image, as an ISO date. Lets the image check reuse an earlier result. */
+  changedAt?: string | null;
 };
 
 export type Product = {

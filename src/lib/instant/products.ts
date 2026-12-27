@@ -58,6 +58,8 @@ type InstantProductMedia = {
     height: number | null;
     /** Bytes. -1 for an image hosted by Shopify, where Instant does not know the size. */
     file_size: number | null;
+    /** When the media last changed. Typed as optional: the app only reads it to skip work, never to decide a rule. */
+    updated_at?: string;
     fields: { alt?: InstantField; image_type?: InstantSelectField };
   };
 };
@@ -155,6 +157,7 @@ export async function getProductImages(
           height: media.height,
           fileSize: knownFileSize(media.file_size),
           imageType: typeField && optionKey ? await imageTypeNames(typeField.id, optionKey) : null,
+          changedAt: media.updated_at ?? null,
         };
       }),
   );
