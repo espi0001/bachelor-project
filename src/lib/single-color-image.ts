@@ -47,13 +47,11 @@ function channelStdev(pixels: Buffer, channels: number, offset: number): number 
   return Math.sqrt(Math.max(0, sumOfSquares / count - mean * mean));
 }
 
-/** True when every color channel of the image barely varies. Throws if sharp cannot read the image. */
-export async function isSingleColorImage(image: Blob): Promise<boolean> {
-  const input = Buffer.from(await image.arrayBuffer());
+/** True when every color channel of the image, laid on `background`, barely varies. */
+async function isOneColorOn(input: Buffer, background: string): Promise<boolean> {
   // Measured on the raw output, not with sharp's stats(): stats() reads the input image and ignores flatten and resize.
   const { data, info } = await sharp(input, { limitInputPixels: MAX_INPUT_PIXELS })
-    // A transparent PNG with one colored shape would otherwise count its see-through pixels as color.
-    .flatten({ background: "#ffffff" })
+    .flatten({ background })
     .resize(SAMPLE_SIDE, SAMPLE_SIDE, { fit: "fill" })
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -61,6 +59,16 @@ export async function isSingleColorImage(image: Blob): Promise<boolean> {
     if (channelStdev(data, info.channels, channel) > MAX_CHANNEL_STDEV) return false;
   }
   return true;
+}
+
+/**
+ * True when the image is one color on both a white and a black background. One background is not enough: a white
+ * product cut out on a transparent background is all white on white, but its shape shows on black. Throws if sharp
+ * cannot read the image.
+ */
+export async function isSingleColorImage(image: Blob): Promise<boolean> {
+  const input = Buffer.from(await image.arrayBuffer());
+  return (await isOneColorOn(input, "#ffffff")) && (await isOneColorOn(input, "#000000"));
 }
 
 /**

@@ -128,6 +128,7 @@ async function OverviewContent() {
   const attention = reviewed.filter((row) => hasSeverity(row.issues, "attention")).length;
   const notChecked = reviewed.filter((row) => row.checkNeed === "not-checked").length;
   const changed = reviewed.filter((row) => row.checkNeed === "images-changed").length;
+  const failed = reviewed.filter((row) => row.checkNeed === "check-failed").length;
 
   return (
     <div className="flex flex-col gap-6">
@@ -143,6 +144,7 @@ async function OverviewContent() {
         lastChecked={latestFinishedSync?.finishedAt ? LAST_CHECKED_FORMAT.format(latestFinishedSync.finishedAt) : null}
         newCount={notChecked}
         changedCount={changed}
+        failedCount={failed}
         isLastSyncUnfinished={latestSync !== null && latestSync.finishedAt === null}
       />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

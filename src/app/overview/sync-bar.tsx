@@ -13,6 +13,8 @@ type SyncBarProps = {
   lastChecked: string | null;
   newCount: number;
   changedCount: number;
+  /** Products with an image the last check could not download. The next sync tries them again. */
+  failedCount: number;
   /** True when the newest sync never reached the end (the tab was closed), or someone else is syncing right now. */
   isLastSyncUnfinished: boolean;
 };
@@ -25,13 +27,22 @@ function changeSummary(newCount: number, changedCount: number): string | null {
   return parts.length > 0 ? `${parts.join(" and ")} since the last check.` : null;
 }
 
-export function SyncBar({ lastChecked, newCount, changedCount, isLastSyncUnfinished }: SyncBarProps) {
+// Its own line: these did not change since the last check, the check itself could not finish.
+function failedSummary(failedCount: number): string | null {
+  if (failedCount === 0) return null;
+  const products = `${failedCount} product${failedCount === 1 ? "" : "s"}`;
+  return `${products} with images that could not be checked. Sync to try again.`;
+}
+
+export function SyncBar({ lastChecked, newCount, changedCount, failedCount, isLastSyncUnfinished }: SyncBarProps) {
   const { state, start } = useSync();
-  const toCheck = newCount + changedCount;
+  // Failed checks count too, or a sync with only those left would say "up to date" and disable the button.
+  const toCheck = newCount + changedCount + failedCount;
   const isSyncing = state.status === "syncing";
   const isUpToDate = toCheck === 0 && !isLastSyncUnfinished;
   // Before the first sync every product is new, so "new since the last check" would not make sense.
   const summary = lastChecked ? changeSummary(newCount, changedCount) : null;
+  const failedText = lastChecked ? failedSummary(failedCount) : null;
 
   let label = "Sync with Instant";
   if (isSyncing) label = state.total === 0 ? "Syncing…" : `Syncing… ${state.checked} of ${state.total}`;
@@ -50,6 +61,7 @@ export function SyncBar({ lastChecked, newCount, changedCount, isLastSyncUnfinis
             : "Not checked yet. Sync with Instant to check the images of every product."}
         </p>
         {summary && <p className="typography-body-sm text-secondary dark:text-zinc-400">{summary}</p>}
+        {failedText && <p className="typography-body-sm text-secondary dark:text-zinc-400">{failedText}</p>}
         {isLastSyncUnfinished && !isSyncing && (
           <p className="typography-body-sm text-secondary dark:text-zinc-400">The last sync did not finish.</p>
         )}
