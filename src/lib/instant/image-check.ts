@@ -19,8 +19,11 @@ export type StoredImageCheck = {
   checkedAt: Date;
 };
 
-/** Why a product needs a new check. */
-export type CheckNeed = "not-checked" | "images-changed";
+/**
+ * Why a product needs a new check. "check-failed": an image could not be downloaded for the single-color check last
+ * time. The stored issues still hold, so the list shows them as usual, but the next sync tries again.
+ */
+export type CheckNeed = "not-checked" | "images-changed" | "check-failed";
 
 /** One run of "Sync with Instant". finishedAt is null while it runs, or when it was stopped before the end. */
 export type ProductSync = {
@@ -71,8 +74,15 @@ export async function getStoredImageCheck(orgId: string, productId: string): Pro
 /**
  * Saves what a check found for one product, replacing the previous check. Downloads each image for the single-color
  * check first, because Instant does not know it. An image that cannot be downloaded is saved as not checked.
+ * `fetchedAt` is when the images were read from Instant, taken before that request: the downloads can take a while,
+ * and an image edited in Instant meanwhile must still count as changed after this check (see productsNeedingCheck).
  */
-export async function saveImageCheck(orgId: string, productId: string, images: ProductImage[]): Promise<void> {
+export async function saveImageCheck(
+  orgId: string,
+  productId: string,
+  images: ProductImage[],
+  fetchedAt: Date,
+): Promise<void> {
   const singleColors = await mapWithLimit(images, IMAGE_DOWNLOADS_AT_ONCE, (image) => checkSingleColor(image.url));
   const stored: StoredImage[] = images.map(({ id, width, height, fileSize, altText, imageType }, i) => ({
     id,
@@ -85,9 +95,11 @@ export async function saveImageCheck(orgId: string, productId: string, images: P
   }));
   await sql`
     INSERT INTO product_image_check (auth_org_id, instant_product_id, images, checked_at)
-    VALUES (${orgId}, ${productId}, ${sql.json(stored)}, now())
+    VALUES (${orgId}, ${productId}, ${sql.json(stored)}, ${fetchedAt})
     ON CONFLICT (auth_org_id, instant_product_id)
     DO UPDATE SET images = EXCLUDED.images, checked_at = EXCLUDED.checked_at
+    -- The sync and the product page can check the same product at once. The slower one must not replace a newer read.
+    WHERE product_image_check.checked_at <= EXCLUDED.checked_at
   `;
 }
 
@@ -98,7 +110,8 @@ export async function saveImageCheck(orgId: string, productId: string, images: P
 export async function checkProducts(orgId: string, productIds: string[]): Promise<void> {
   const imageTypeNames = imageTypeNameLookup();
   await mapWithLimit(productIds, MEDIA_REQUESTS_AT_ONCE, async (productId) => {
-    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames));
+    const fetchedAt = new Date();
+    await saveImageCheck(orgId, productId, await getProductImages(productId, imageTypeNames), fetchedAt);
   });
 }
 
@@ -151,7 +164,8 @@ export async function productsNeedingCheck(
   for (const product of products) {
     const check = stored.get(product.id);
     // A check saved before file sizes, image types or the single-color result were stored has no such key at all. A
-    // null value is a real "Instant has none" (or "could not be downloaded"), which a new check would not change.
+    // null file size or image type is a real "Instant has none", which a new check would not change. A null
+    // single-color result is a failed download, retried below.
     if (
       !check ||
       check.images.some((image) => !("fileSize" in image) || !("imageType" in image) || !("isSingleColor" in image))
@@ -162,6 +176,10 @@ export async function productsNeedingCheck(
     const changedAt = changes.get(product.id);
     if ((changedAt && changedAt > check.checkedAt) || product.imageCount !== check.images.length) {
       needs.set(product.id, "images-changed");
+    } else if (check.images.some((image) => image.isSingleColor === null)) {
+      // A failed download is often temporary (a timeout, the CDN down), so try again. An image that can never be
+      // read is downloaded again on every sync; that costs one small download, and it still shows Not checked.
+      needs.set(product.id, "check-failed");
     }
   }
   return needs;

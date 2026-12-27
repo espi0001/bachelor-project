@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { after } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { imageRoleLabel } from "@/components/image-role-label";
@@ -70,6 +70,10 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   let settings: OrganizationSettings;
   let awaitingApproval: ProductAwaitingApproval;
   let storedCheck: StoredImageCheck | null;
+  // Before Instant is asked, so an edit made while the page loads still counts as newer than the saved check.
+  // connection() tells Next the time belongs to this request; with cacheComponents, new Date() is refused without it.
+  await connection();
+  const fetchedAt = new Date();
   try {
     [product, settings, awaitingApproval, storedCheck] = await Promise.all([
       getInstantProduct(productId),
@@ -99,7 +103,7 @@ async function ProductDetail({ urlSlug }: { urlSlug: string }) {
   const checkedProduct = product;
   after(async () => {
     try {
-      await saveImageCheck(orgId, checkedProduct.id, checkedProduct.images);
+      await saveImageCheck(orgId, checkedProduct.id, checkedProduct.images, fetchedAt);
     } catch (e) {
       console.error(`Saving the image check of ${checkedProduct.id} failed:`, e);
     }
