@@ -6,8 +6,10 @@ import type { ProductImage } from "@/lib/product";
 
 const MAIN_MIN_SIDE = imageRule("main-under-minimum").thresholds!.minSide!;
 const EXTRA_MIN_SIDE = imageRule("extra-under-minimum").thresholds!.minSide!;
-const MAX_PIXELS = imageRule("main-over-maximum").thresholds!.maxPixels!;
-const MAX_FILE_BYTES = imageRule("main-over-file-size").thresholds!.maxBytes!;
+const MAIN_MAX_PIXELS = imageRule("main-over-maximum").thresholds!.maxPixels!;
+const EXTRA_MAX_PIXELS = imageRule("extra-over-maximum").thresholds!.maxPixels!;
+const MAIN_MAX_FILE_BYTES = imageRule("main-over-file-size").thresholds!.maxBytes!;
+const EXTRA_MAX_FILE_BYTES = imageRule("extra-over-file-size").thresholds!.maxBytes!;
 const MAX_EXTRA_IMAGES = imageRule("too-many-extra-images").thresholds!.maxCount!;
 
 export type ImageIssue = {
@@ -39,8 +41,8 @@ function shorterThan(width: number, height: number, side: number): boolean {
 }
 
 /** False when Instant has no file size, so the file-size rules skip the image instead of passing it. */
-function isOverFileSize(image: ProductImage): boolean {
-  return image.fileSize !== null && image.fileSize > MAX_FILE_BYTES;
+function isOverFileSize(image: ProductImage, maxBytes: number): boolean {
+  return image.fileSize !== null && image.fileSize > maxBytes;
 }
 
 // Instant's image types for a product shown on its own, and for a product in a scene. A type the catalog added itself
@@ -117,9 +119,9 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
 
   if (main && hasDimensions(main)) {
     if (shorterThan(main.width, main.height, MAIN_MIN_SIDE)) errors.push(issueFrom("main-under-minimum"));
-    if (main.width * main.height > MAX_PIXELS) errors.push(issueFrom("main-over-maximum"));
+    if (main.width * main.height > MAIN_MAX_PIXELS) errors.push(issueFrom("main-over-maximum"));
   }
-  if (main && isOverFileSize(main)) attention.push(issueFrom("main-over-file-size"));
+  if (main && isOverFileSize(main, MAIN_MAX_FILE_BYTES)) attention.push(issueFrom("main-over-file-size"));
   if (main && isLifestyleType(main)) attention.push(issueFrom("main-lifestyle-image"));
 
   let extraBelowMinimum = false;
@@ -127,7 +129,7 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
 
   for (const image of extras) {
     if (!hasDimensions(image)) continue;
-    if (image.width * image.height > MAX_PIXELS) {
+    if (image.width * image.height > EXTRA_MAX_PIXELS) {
       extraAboveMaximum = true;
       continue;
     }
@@ -136,7 +138,9 @@ export function imageIssues(images: ProductImage[], options: ImageIssueOptions =
 
   if (extraBelowMinimum) attention.push(issueFrom("extra-under-minimum"));
   if (extraAboveMaximum) attention.push(issueFrom("extra-over-maximum"));
-  if (extras.some(isOverFileSize)) attention.push(issueFrom("extra-over-file-size"));
+  if (extras.some((image) => isOverFileSize(image, EXTRA_MAX_FILE_BYTES))) {
+    attention.push(issueFrom("extra-over-file-size"));
+  }
   if (extras.length > MAX_EXTRA_IMAGES) attention.push(issueFrom("too-many-extra-images"));
   if (images.some(lacksAlt)) attention.push(issueFrom("no-alt-text"));
   if (images.some(showsOnlyOneColor)) attention.push(issueFrom("single-color-image"));
@@ -154,7 +158,7 @@ export function issuesForImage(image: ProductImage, position: number): ImageIssu
   const isMain = position === 0;
 
   if (hasDimensions(image)) {
-    const isOverMaximum = image.width * image.height > MAX_PIXELS;
+    const isOverMaximum = image.width * image.height > (isMain ? MAIN_MAX_PIXELS : EXTRA_MAX_PIXELS);
     if (isMain) {
       if (shorterThan(image.width, image.height, MAIN_MIN_SIDE)) issues.push(issueFrom("main-under-minimum"));
       if (isOverMaximum) issues.push(issueFrom("main-over-maximum"));
@@ -165,7 +169,9 @@ export function issuesForImage(image: ProductImage, position: number): ImageIssu
       issues.push(issueFrom("extra-under-minimum"));
     }
   }
-  if (isOverFileSize(image)) issues.push(issueFrom(isMain ? "main-over-file-size" : "extra-over-file-size"));
+  if (isOverFileSize(image, isMain ? MAIN_MAX_FILE_BYTES : EXTRA_MAX_FILE_BYTES)) {
+    issues.push(issueFrom(isMain ? "main-over-file-size" : "extra-over-file-size"));
+  }
   if (isMain && isLifestyleType(image)) issues.push(issueFrom("main-lifestyle-image"));
   if (showsOnlyOneColor(image)) issues.push(issueFrom("single-color-image"));
   if (lacksAlt(image)) issues.push(issueFrom("no-alt-text"));

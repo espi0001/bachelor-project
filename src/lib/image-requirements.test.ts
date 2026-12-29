@@ -2,7 +2,14 @@
 
 import { expect, it } from "vitest";
 
-import { imageIssues, imagesWithIssues, issuesForImage, type ImageIssueOptions } from "./image-requirements";
+import {
+  hasUncheckedImageType,
+  imageIssues,
+  imagesWithIssues,
+  issuesForImage,
+  mainImageCandidates,
+  type ImageIssueOptions,
+} from "./image-requirements";
 import type { ProductImage } from "./product";
 
 // Google, https://support.google.com/merchants/answer/12159030 :
@@ -12,6 +19,8 @@ import type { ProductImage } from "./product";
 // the smaller reading, because Google does not say 1000 versus 1024.
 // "Include up to 10 additional images": https://support.google.com/merchants/answer/6324370
 // No image is this project's rule: a product with no image_link is an error.
+// Image types are the option names of Instant's "Image type" field. "Packshot" and "On model studio" show the product
+// alone; "Lifestyle" and "On model lifestyle" show it in a scene. Any other name is the catalog's own.
 
 function picture(
   id: string,
@@ -21,6 +30,10 @@ function picture(
   altText: string | null = "Red shoe",
 ): ProductImage {
   return { id, url: `https://cdn.example/${id}.jpg`, altText, width, height, fileSize, imageType: null };
+}
+
+function typed(id: string, imageType: string | null): ProductImage {
+  return { ...picture(id, 500, 500), imageType };
 }
 
 function ruleIds(images: ProductImage[], options?: ImageIssueOptions) {
@@ -140,4 +153,54 @@ it("counts images that break a rule on their own", () => {
   expect(imagesWithIssues([])).toBe(0);
   expect(imagesWithIssues([good, good])).toBe(0);
   expect(imagesWithIssues([bad, good])).toBe(1);
+});
+
+it("flags a main image whose Image type is a lifestyle type, and no other type", () => {
+  for (const type of ["Lifestyle", "On model lifestyle"]) {
+    expect(ruleIds([typed("main", type)])).toEqual(["main-lifestyle-image"]);
+    expect(issuesForImage(typed("main", type), 0).map((issue) => issue.ruleId)).toEqual(["main-lifestyle-image"]);
+  }
+  for (const type of ["Packshot", "On model studio", "Detail", null]) {
+    expect(ruleIds([typed("main", type)])).toEqual([]);
+    expect(issuesForImage(typed("main", type), 0)).toEqual([]);
+  }
+});
+
+it("accepts a lifestyle type on an extra image", () => {
+  expect(ruleIds([typed("main", "Packshot"), typed("extra", "Lifestyle")])).toEqual([]);
+  expect(issuesForImage(typed("extra", "Lifestyle"), 1)).toEqual([]);
+});
+
+it("offers only later images that show the product alone as a new main image", () => {
+  const images = [
+    typed("main", "Packshot"),
+    typed("lifestyle", "Lifestyle"),
+    typed("packshot", "Packshot"),
+    typed("model-lifestyle", "On model lifestyle"),
+    typed("studio", "On model studio"),
+    typed("own-type", "Detail"),
+    typed("no-type", null),
+  ];
+
+  expect(mainImageCandidates(images).map((image) => image.id)).toEqual(["packshot", "studio"]);
+});
+
+it("treats a missing or unknown Image type as unchecked", () => {
+  expect(hasUncheckedImageType(typed("no-type", null))).toBe(true);
+  expect(hasUncheckedImageType(typed("own-type", "Detail"))).toBe(true);
+  expect(hasUncheckedImageType(typed("packshot", "Packshot"))).toBe(false);
+  expect(hasUncheckedImageType(typed("lifestyle", "Lifestyle"))).toBe(false);
+});
+
+it("flags a single-color image in any position, and skips images that were not checked", () => {
+  const swatch = { ...picture("swatch", 500, 500), isSingleColor: true };
+  const checked = { ...picture("checked", 500, 500), isSingleColor: false };
+  const unchecked = picture("unchecked", 500, 500);
+
+  expect(ruleIds([swatch])).toEqual(["single-color-image"]);
+  expect(ruleIds([checked, swatch])).toEqual(["single-color-image"]);
+  expect(ruleIds([checked, unchecked])).toEqual([]);
+  expect(issuesForImage(swatch, 1).map((issue) => issue.ruleId)).toEqual(["single-color-image"]);
+  expect(issuesForImage(checked, 1)).toEqual([]);
+  expect(issuesForImage(unchecked, 1)).toEqual([]);
 });
