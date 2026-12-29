@@ -32,7 +32,7 @@ export function matchesShopStatus(status: Product["status"], filter: ShopStatusF
 
 // The image status, with the same words as the badge in the list
 
-export const IMAGE_STATUS_FILTERS = ["all", "mustFix", "needsAttention", "notChecked", "ok"] as const;
+export const IMAGE_STATUS_FILTERS = ["all", "mustFix", "needsAttention", "notChecked", "notFullyChecked", "ok"] as const;
 export type ImageStatusFilter = (typeof IMAGE_STATUS_FILTERS)[number];
 
 export const IMAGE_STATUS_FILTER_LABEL: Record<ImageStatusFilter, string> = {
@@ -40,12 +40,13 @@ export const IMAGE_STATUS_FILTER_LABEL: Record<ImageStatusFilter, string> = {
   mustFix: "Must fix",
   needsAttention: "Needs attention",
   notChecked: "Not checked",
+  notFullyChecked: "Not fully checked",
   ok: "OK",
 };
 
 /**
  * Must fix and Needs attention match on the issues, the same way the overview counts them, so a product with both
- * matches both. Not checked and OK match the badge, because they are not issues.
+ * matches both. Not checked, Not fully checked and OK match the badge, because they are not issues.
  */
 export function matchesImageStatus(
   product: { issues: ImageIssue[]; imageStatus: ImageStatusLabel },
@@ -55,6 +56,7 @@ export function matchesImageStatus(
   if (filter === "mustFix") return product.issues.some((issue) => issue.severity === "error");
   if (filter === "needsAttention") return product.issues.some((issue) => issue.severity === "attention");
   if (filter === "notChecked") return product.imageStatus === "Not checked";
+  if (filter === "notFullyChecked") return product.imageStatus === "Not fully checked";
   return product.imageStatus === "OK";
 }
 

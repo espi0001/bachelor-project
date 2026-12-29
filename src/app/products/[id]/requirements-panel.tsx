@@ -81,6 +81,7 @@ const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
   error: "text-error dark:text-red-400",
   warning: "text-warning dark:text-amber-300",
   "not-checked": "text-secondary dark:text-zinc-400",
+  "cannot-check": "text-secondary dark:text-zinc-400",
 };
 
 /**
@@ -90,7 +91,8 @@ const DETAIL_CLASSES: Record<StatusIconVariant, string> = {
  * single-color rule) when an image could not be downloaded or has not been checked yet. Main-image rules cover
  * only the first image; extra-image rules cover the rest. Same reasoning as `imageStatus`, so the checklist never shows
  * OK for something that was not checked. Only the checklist marks a missing Image type: most shop images have none, so
- * the product's badge would otherwise say Not checked for almost every product.
+ * the product's badge would otherwise say so for almost every product.
+ * A missing size or file size is "cannot-check", not "not-checked": another sync would not find it.
  */
 function rowStatus(
   id: ImageRuleId,
@@ -103,8 +105,8 @@ function rowStatus(
   if (images.length === 0 && id !== "no-image") return "not-checked";
   if (isScanIncomplete && RULES_OVER_EXTRA_IMAGES.includes(id)) return "not-checked";
   const coveredImages = EXTRA_IMAGE_RULES.includes(id) ? images.slice(1) : images.slice(0, 1);
-  if (DIMENSION_RULES.includes(id) && hasUnknownSize(coveredImages)) return "not-checked";
-  if (FILE_SIZE_RULES.includes(id) && hasUnknownFileSize(coveredImages)) return "not-checked";
+  if (DIMENSION_RULES.includes(id) && hasUnknownSize(coveredImages)) return "cannot-check";
+  if (FILE_SIZE_RULES.includes(id) && hasUnknownFileSize(coveredImages)) return "cannot-check";
   if (id === "main-lifestyle-image" && hasUncheckedImageType(images[0])) return "not-checked";
   // Only the checklist marks an image the single-color check could not download, for the same reason as Image type.
   if (id === "single-color-image" && images.some((image) => image.isSingleColor == null)) return "not-checked";
@@ -124,6 +126,7 @@ function formatMegabytes(bytes: number): string {
 /** The short text at the end of a row, e.g. the main image's size when it is too small. Null when there is none. */
 function rowDetail(id: ImageRuleId, status: StatusIconVariant, images: ProductImage[]): string | null {
   if (status === "not-checked") return "Not checked";
+  if (status === "cannot-check") return "Can't check";
   const [main, ...extras] = images;
   const sized = extras.filter((image) => image.width !== null && image.height !== null);
 
