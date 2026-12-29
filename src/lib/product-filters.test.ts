@@ -49,6 +49,10 @@ it("matches image status, without treating attention as must fix", () => {
   expect(matchesImageStatus(clean, "ok")).toBe(true);
   expect(matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "notChecked")).toBe(true);
   expect(matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "ok")).toBe(false);
+  expect(matchesImageStatus(clean, "notChecked")).toBe(false);
+  expect(matchesImageStatus({ issues: [issue("no-image", "error")], imageStatus: "Must fix" }, "needsAttention")).toBe(
+    false,
+  );
 });
 
 it("matches an issue kind on the rule id", () => {
@@ -67,6 +71,8 @@ it("matches an issue kind on the rule id", () => {
   );
   expect(matchesIssue([issue("no-image", "error")], "noImage")).toBe(true);
   expect(matchesIssue([issue("no-alt-text", "attention")], "noAltText")).toBe(true);
+  expect(matchesIssue([issue("main-lifestyle-image", "attention")], "mainImageUnclear")).toBe(true);
+  expect(matchesIssue([issue("single-color-image", "attention")], "singleColor")).toBe(true);
 });
 
 it("requires every filter to match", () => {

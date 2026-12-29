@@ -68,3 +68,6 @@ Faste begreber i projektet. Brug de samme ord i kode, UI, Jira, rapporten og sam
 
 **Butiksstatus** (`shopStatus`, UI: "Shop status") – produktets status i butikken, som Instant har den: Active, Draft, Archived eller Unlisted. På produktet hedder feltet `status`, fordi det er Instants navn.
 *Undgå:* status (alene), produktstatus
+
+**Regelkatalog** (`IMAGE_RULES`) – den samlede liste over regler, som et produkts billeder vurderes ud fra, hver med kilde og dato for, hvornår den sidst blev tjekket.
+*Undgå:* kravkatalog, kravliste
