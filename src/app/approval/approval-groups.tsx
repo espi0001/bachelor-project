@@ -36,7 +36,7 @@ export type ApprovalImage = {
   generatedUrl: string | null;
   storagePath: string;
   generatedAt: Date;
-  /** Null for images generated before the size was saved; the card shows them as not checked. */
+  /** Null for images generated before the size was saved; the card shows that they can't be checked. */
   size: GeneratedImageSize | null;
 };
 

@@ -1,5 +1,5 @@
 /**
- * The image status of a product or a single image (Must fix, Needs attention, OK, Not checked) and the issue lines shown under it.
+ * The image status of a product or a single image (IMAGE_STATUS_LABELS) and the issue lines shown under it.
  * Used by the product list, the overview, the product page and the approval card.
  */
 
@@ -11,7 +11,7 @@ import type { BadgeVariant } from "@/components/ui/badge";
 import type { IssueLine } from "./issue-summary";
 
 /** Worst first. Sorting the product list by status uses this order. */
-export const IMAGE_STATUS_LABELS = ["Must fix", "Not checked", "Needs attention", "OK"] as const;
+export const IMAGE_STATUS_LABELS = ["Must fix", "Not checked", "Needs attention", "Not fully checked", "OK"] as const;
 export type ImageStatusLabel = (typeof IMAGE_STATUS_LABELS)[number];
 
 const SIZE_UNKNOWN: IssueLine = { severity: "not_checked", text: imageRule("size-unknown").issueText };
@@ -31,9 +31,10 @@ export function hasUnknownFileSize(images: ProductImage[]): boolean {
 }
 
 /**
- * An error always wins. Without one, a product that was never synced, or an image with no size or no file size,
- * says Not checked, because the rules were skipped for it; a warning or OK would claim more than was checked.
- * The list's filter uses the same label, so a product shown as Not checked is found under Not checked.
+ * An error always wins. Without one, a product that was never synced says Not checked, and an image with no size or no
+ * file size says Not fully checked. They are separate, because a sync fixes the first but never the second. A warning
+ * wins over Not fully checked, because the user can fix it. OK does not, because it would claim more than was checked.
+ * The list's filter uses the same labels, so a product is found under the status its badge shows.
  */
 export function imageStatus(
   issues: ImageIssue[],
@@ -42,30 +43,31 @@ export function imageStatus(
 ): { variant: BadgeVariant; label: ImageStatusLabel } {
   if (issues.some((issue) => issue.severity === "error")) return { variant: "error", label: "Must fix" };
   if (checkNeed === "not-checked" && issues.length === 0) return { variant: "warning", label: "Not checked" };
-  if (hasUnknownSize(images) || hasUnknownFileSize(images)) return { variant: "warning", label: "Not checked" };
   if (issues.length > 0) return { variant: "warning", label: "Needs attention" };
+  // Info, not warning: the user cannot do anything about it.
+  if (hasUnknownSize(images) || hasUnknownFileSize(images)) return { variant: "info", label: "Not fully checked" };
   return { variant: "success", label: "OK" };
 }
 
 /**
- * The lines under the badge, in the badge's order: errors, then "Image size unknown" and "File size unknown" when
- * they apply, then warnings.
+ * The lines under the badge, in the badge's order: errors, then warnings, then the missing image size and
+ * file size when they apply.
  */
 export function issueLines(issues: ImageIssue[], images: ProductImage[]): IssueLine[] {
-  const notChecked = [
+  const cannotCheck = [
     ...(hasUnknownSize(images) ? [SIZE_UNKNOWN] : []),
     ...(hasUnknownFileSize(images) ? [FILE_SIZE_UNKNOWN] : []),
   ];
-  if (notChecked.length === 0) return issues;
+  if (cannotCheck.length === 0) return issues;
   const errors = issues.filter((issue) => issue.severity === "error");
   const warnings = issues.filter((issue) => issue.severity !== "error");
-  return [...errors, ...notChecked, ...warnings];
+  return [...errors, ...warnings, ...cannotCheck];
 }
 
 /**
  * The status of a generated image, checked with the same rules as a product's own images. It is checked as an extra
  * image, because the upload attaches it after the product's existing images. A null size (an image generated before sizes
- * were saved) gives Not checked.
+ * were saved) gives Not fully checked.
  */
 export function generatedImageStatus(size: GeneratedImageSize | null): {
   status: { variant: BadgeVariant; label: string };

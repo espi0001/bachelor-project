@@ -193,7 +193,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   "size-unknown": {
     id: "size-unknown",
     severity: "not_checked",
-    issueText: "Image size unknown",
+    issueText: "Image size not available, so it can't be checked",
     requirementText: "Every image has a known size",
     consequence:
       "Instant has no width or height for this image (Shopify gives none for images it does not host), so the size rules could not be checked for it.",
@@ -204,7 +204,7 @@ export const IMAGE_RULES: Record<ImageRuleId, ImageRule> = {
   "file-size-unknown": {
     id: "file-size-unknown",
     severity: "not_checked",
-    issueText: "File size unknown",
+    issueText: "File size not available, so it can't be checked",
     requirementText: "Every image has a known file size",
     consequence: "Instant has no file size for this image, so the file-size rules could not be checked for it.",
     sourceUrl: "https://shopify.dev/docs/api/admin-graphql/latest/objects/MediaImageOriginalSource",

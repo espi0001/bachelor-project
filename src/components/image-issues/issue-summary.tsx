@@ -18,7 +18,7 @@ const SEVERITY_MARK: Record<IssueLine["severity"], { glyph: string; classes: str
 const SEVERITY_LABEL: Record<IssueLine["severity"], string> = {
   error: "Error:",
   attention: "Warning:",
-  not_checked: "Not checked:",
+  not_checked: "Info:",
 };
 
 type IssueSummaryProps = {
