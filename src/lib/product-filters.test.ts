@@ -50,6 +50,8 @@ it("matches image status, without treating attention as must fix", () => {
   expect(matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "notChecked")).toBe(true);
   expect(matchesImageStatus({ issues: [], imageStatus: "Not checked" }, "ok")).toBe(false);
   expect(matchesImageStatus(clean, "notChecked")).toBe(false);
+  expect(matchesImageStatus({ issues: [], imageStatus: "Not fully checked" }, "notFullyChecked")).toBe(true);
+  expect(matchesImageStatus(clean, "notFullyChecked")).toBe(false);
   expect(matchesImageStatus({ issues: [issue("no-image", "error")], imageStatus: "Must fix" }, "needsAttention")).toBe(
     false,
   );
